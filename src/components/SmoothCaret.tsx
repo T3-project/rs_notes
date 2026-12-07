@@ -1,0 +1,259 @@
+import { useEffect, useRef, type RefObject } from 'react';
+import type { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
+
+interface SmoothCaretProps {
+  editor: Editor | null;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  enabled: boolean;
+}
+
+/** A visual companion to the native selection. Never writes to the document,
+ * selection, focus or IME; native rendering takes over whenever it is safer. */
+export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+  const caretRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const caret = caretRef.current;
+    if (!editor || editor.isDestroyed || !enabled || !scroller || !caret) return;
+
+    const dom = editor.view.dom;
+    const doc = dom.ownerDocument;
+    const win = doc.defaultView;
+    if (!win) return;
+    const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
+    let disposed = false;
+    let composing = editor.view.composing;
+    let windowFocused = doc.hasFocus();
+    let frame: number | null = null;
+    let blinkTimer: number | null = null;
+    let visible = false;
+    let lastPosition = '';
+    let interruptedPosition: { transform: string; height: string } | null = null;
+    let resumeAnimation: Animation | null = null;
+
+    const visualPosition = () => {
+      const style = win.getComputedStyle(caret);
+      return { transform: style.transform, height: style.height };
+    };
+
+    const hide = () => {
+      // Remove the native-caret override synchronously, especially for IME and
+      // focus-on-hover. A hidden overlay also cannot enlarge the scroll area.
+      scroller.classList.remove('smooth-caret-active');
+      caret.hidden = true;
+      visible = false;
+      caret.dataset.blinking = 'false';
+      interruptedPosition = null;
+      resumeAnimation?.cancel();
+      resumeAnimation = null;
+      if (blinkTimer !== null) win.clearTimeout(blinkTimer);
+      blinkTimer = null;
+    };
+
+    const canShow = (verifyPosition = true) => {
+      if (disposed || editor.isDestroyed || !editor.isEditable || reducedMotion.matches
+        || composing || editor.view.composing || !windowFocused || !dom.isConnected
+        || doc.visibilityState !== 'visible' || !doc.hasFocus() || !editor.view.hasFocus()) return false;
+      const selection = editor.state.selection;
+      const nativeSelection = doc.getSelection();
+      if (!(selection instanceof TextSelection) || !selection.empty || !selection.$head.parent.isTextblock
+        || !nativeSelection?.rangeCount || !nativeSelection.isCollapsed
+        || !nativeSelection.focusNode || !dom.contains(nativeSelection.focusNode)) return false;
+      if (!verifyPosition) return true;
+      try {
+        // Native selectionchange can precede the editor transaction. Keep the
+        // real caret until both agree, rather than drawing at a stale position.
+        return editor.view.posAtDOM(nativeSelection.focusNode, nativeSelection.focusOffset) === selection.head;
+      } catch {
+        return false;
+      }
+    };
+
+    const update = () => {
+      frame = null;
+      if (!canShow(false)) return hide();
+      if (!canShow()) {
+        // Yield to the native caret while model/DOM selection reconcile, but
+        // retain the last visual origin for a smooth return on the next event.
+        const origin = interruptedPosition ?? (visible ? visualPosition() : null);
+        hide();
+        interruptedPosition = origin;
+        return;
+      }
+
+      let rect: { left: number; right: number; top: number; bottom: number };
+      try {
+        rect = editor.view.coordsAtPos(editor.state.selection.head, 1);
+      } catch {
+        // A native selection can briefly lead the editor's DOM reconciliation.
+        return hide();
+      }
+      if (![rect.left, rect.right, rect.top, rect.bottom].every(Number.isFinite)
+        || rect.bottom <= rect.top) return hide();
+
+      const scrollRect = scroller.getBoundingClientRect();
+      const originX = scrollRect.left + scroller.clientLeft;
+      const originY = scrollRect.top + scroller.clientTop;
+      let left = originX;
+      let right = originX + scroller.clientWidth;
+      let top = originY;
+      let bottom = originY + scroller.clientHeight;
+
+      // The overlay lives outside contenteditable, so honor the clipping of
+      // nested table/code scrollers as well as the main document viewport.
+      const focusNode = doc.getSelection()?.focusNode;
+      let ancestor = focusNode?.nodeType === 1 ? focusNode as Element : focusNode?.parentElement;
+      while (ancestor && ancestor !== scroller) {
+        const style = win.getComputedStyle(ancestor);
+        const clipsX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
+        const clipsY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+        if (clipsX || clipsY) {
+          const bounds = ancestor.getBoundingClientRect();
+          if (clipsX) {
+            left = Math.max(left, bounds.left + ancestor.clientLeft);
+            right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+          }
+          if (clipsY) {
+            top = Math.max(top, bounds.top + ancestor.clientTop);
+            bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+          }
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (rect.left < left || rect.left + 2 > right || rect.top < top || rect.bottom > bottom) return hide();
+
+      const x = rect.left - originX + scroller.scrollLeft;
+      const y = rect.top - originY + scroller.scrollTop;
+      const height = rect.bottom - rect.top;
+      const position = `${x}:${y}:${height}`;
+      const resumeFrom = interruptedPosition
+        ?? (resumeAnimation && position !== lastPosition ? visualPosition() : null);
+      caret.dataset.animate = visible || resumeFrom ? 'true' : 'false';
+      caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      caret.style.height = `${height}px`;
+      caret.hidden = false;
+      scroller.classList.add('smooth-caret-active');
+      if (resumeFrom) {
+        interruptedPosition = null;
+        resumeAnimation?.cancel();
+        // display:none correctly removes a hidden caret from scroll overflow,
+        // but resets CSS transitions; an explicit short animation bridges that
+        // single reconciliation gap without keeping an offscreen element alive.
+        const animation = caret.animate([
+          resumeFrom,
+          { transform: caret.style.transform, height: caret.style.height },
+        ], { duration: 90, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        resumeAnimation = animation;
+        animation.onfinish = () => {
+          if (resumeAnimation === animation) resumeAnimation = null;
+        };
+      }
+
+      if (!visible || position !== lastPosition) {
+        caret.dataset.blinking = 'false';
+        if (blinkTimer !== null) win.clearTimeout(blinkTimer);
+        blinkTimer = win.setTimeout(() => {
+          blinkTimer = null;
+          if (!disposed && visible) caret.dataset.blinking = 'true';
+        }, 550);
+      }
+      lastPosition = position;
+      visible = true;
+    };
+
+    const schedule = () => {
+      // Range/cell/node selections must immediately regain their native caret.
+      // Input capture runs before the editor reconciles its model. Check position
+      // agreement in the measurement frame, so normal typing keeps its animation.
+      if (!canShow(false)) return hide();
+      if (frame === null) frame = win.requestAnimationFrame(update);
+    };
+    const startComposition = () => {
+      composing = true;
+      hide();
+    };
+    const endComposition = () => {
+      composing = false;
+      // The editor's own compositionend handler runs after this capture hook.
+      if (frame === null) frame = win.requestAnimationFrame(update);
+    };
+    const keydown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) startComposition();
+    };
+    const input = (event: Event) => {
+      const inputEvent = event as InputEvent;
+      if (inputEvent.isComposing) return startComposition();
+      if (!editor.view.composing && inputEvent.inputType !== 'insertCompositionText') composing = false;
+      schedule();
+    };
+    const focus = () => {
+      windowFocused = doc.hasFocus();
+      if (!editor.view.composing) composing = false;
+      schedule();
+    };
+    const windowBlur = () => {
+      windowFocused = false;
+      hide();
+    };
+    const visibility = () => {
+      if (doc.visibilityState === 'hidden') hide();
+      else schedule();
+    };
+    const motion = () => {
+      if (reducedMotion.matches) hide();
+      else schedule();
+    };
+
+    editor.on('selectionUpdate', schedule);
+    editor.on('transaction', schedule);
+    editor.on('focus', focus);
+    editor.on('blur', hide);
+    editor.on('destroy', hide);
+    dom.addEventListener('compositionstart', startComposition, true);
+    dom.addEventListener('compositionupdate', startComposition, true);
+    dom.addEventListener('compositionend', endComposition, true);
+    dom.addEventListener('keydown', keydown, true);
+    dom.addEventListener('input', input, true);
+    dom.addEventListener('focusout', hide, true);
+    doc.addEventListener('selectionchange', schedule);
+    doc.addEventListener('visibilitychange', visibility);
+    scroller.addEventListener('scroll', schedule, { capture: true, passive: true });
+    win.addEventListener('blur', windowBlur);
+    win.addEventListener('focus', focus);
+    win.addEventListener('resize', schedule);
+    reducedMotion.addEventListener('change', motion);
+    const resize = new ResizeObserver(schedule);
+    resize.observe(scroller);
+    resize.observe(dom);
+    schedule();
+
+    return () => {
+      disposed = true;
+      if (frame !== null) win.cancelAnimationFrame(frame);
+      hide();
+      editor.off('selectionUpdate', schedule);
+      editor.off('transaction', schedule);
+      editor.off('focus', focus);
+      editor.off('blur', hide);
+      editor.off('destroy', hide);
+      dom.removeEventListener('compositionstart', startComposition, true);
+      dom.removeEventListener('compositionupdate', startComposition, true);
+      dom.removeEventListener('compositionend', endComposition, true);
+      dom.removeEventListener('keydown', keydown, true);
+      dom.removeEventListener('input', input, true);
+      dom.removeEventListener('focusout', hide, true);
+      doc.removeEventListener('selectionchange', schedule);
+      doc.removeEventListener('visibilitychange', visibility);
+      scroller.removeEventListener('scroll', schedule, true);
+      win.removeEventListener('blur', windowBlur);
+      win.removeEventListener('focus', focus);
+      win.removeEventListener('resize', schedule);
+      reducedMotion.removeEventListener('change', motion);
+      resize.disconnect();
+    };
+  }, [editor, enabled, scrollRef]);
+
+  return <span ref={caretRef} className="editor-smooth-caret" aria-hidden="true" hidden />;
+}

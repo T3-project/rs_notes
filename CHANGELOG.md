@@ -1,5 +1,18 @@
 # Thay đổi
 
+## 0.1.4
+
+- Thay titlebar riêng bằng các thanh công cụ cùng hàng. Nút đóng/thu nhỏ hình tròn đi theo cột đầu tiên đang hiển thị; giữ vùng kéo, nhấp đúp maximize, resize tám hướng và radius 8px.
+- Đưa toolbar Tiptap vào header bằng portal, không khởi tạo lại editor khi thu gọn cột. Menu Aa giữ các lệnh định dạng khi không đủ chiều rộng.
+- Chỉnh tỷ lệ cột, màu sáng/tối, độ tương phản và nhịp chữ; giảm khoảng trống phía trên tài liệu, chuyển thông tin lưu xuống chân trang.
+- Thêm caret hiển thị chuyển động mượt cho selection văn bản thu gọn. Tự nhường caret native khi composition, key229, mất focus, chọn vùng/bảng, chỉ đọc và giảm chuyển động; không sửa nội dung, selection hay vòng đời bộ gõ.
+- Thêm cuộn mượt bánh xe cho danh sách/nội dung, giữ cử chỉ chính xác và các thao tác native; dừng animation khi người dùng gõ, kéo thanh cuộn hoặc caret tự cuộn vào vùng nhìn thấy.
+- Chữ nội dung mặc định 550, bold700; tôn trọng prefers-reduced-motion.
+- Giữ nguyên mã native IME và lưu trữ của 0.1.3. Người dùng đã xác nhận 0.1.3 build và hoạt động tốt trên máy đích.
+- Ghi cách đối chiếu ký tự phản hồi terminal lọt ra prompt Fish bằng phiên tạm `fish --features=no-query-term`; không sửa cấu hình shell toàn cục.
+
+Xác minh 0.1.4: build TypeScript/Vite đạt, 22/22 kiểm thử logic và 22/22 Playwright đạt. Kiểm tra bố cục sáng/tối và cửa sổ hẹp; các trường hợp composition là sự kiện giả lập trong Chromium. Native WebKitGTK/Mutter của bản UI mới cần chạy trên máy đích.
+
 ## 0.1.3
 
 - Linux: thêm adapter dùng API public `WebKitInputMethodContext` và `GtkIMMulticontext`; gắn GdkWindow kể cả khi webview đã realize, chuyển tiếp vòng đời bộ gõ và giải phóng các signal/context khi bỏ adapter.

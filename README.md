@@ -1,32 +1,47 @@
 # Mộc Notes
 
-## Bản 0.1.3 — preedit và mất focus với Fcitx5
+## Bản 0.1.4 — thanh công cụ liền khung và cảm giác viết
 
-Bản vá này áp dụng lên **0.1.2** và chỉ thay đổi cách tích hợp bộ gõ trên Linux:
+Bản vá này áp dụng lên **0.1.3**.
 
-- Giữ chữ đang ghép ở con trỏ, ẩn riêng gạch chân preedit bằng một underline native trong suốt. Chữ và định dạng gạch chân do người dùng chọn trong ghi chú không bị sửa.
-- Khi GTK dùng module `fcitx`, cho bộ gõ hoàn tất focus-out trước handler mặc định của WebKit, để WebKit không xác nhận một từ rồi lại nhận thêm chính từ đó từ Fcitx.
-- Giữ focus on hover. Không bắt cửa sổ lấy lại focus, không giả lập phím Space, không dò/xóa các từ trùng nhau trong tài liệu.
-- Các module GTK khác, bao gồm `wayland`, giữ thứ tự focus-out thông thường.
-- Giữ khung cửa sổ riêng, nút đóng/thu nhỏ và góc 8px của 0.1.2; dùng nguyên identifier và dữ liệu SQLite hiện có.
+- Bỏ dải tiêu đề riêng trong màn hình chính. Nút đóng/thu nhỏ hình tròn nằm trong thanh công cụ của cột đầu tiên đang mở: thư mục, danh sách hoặc vùng viết khi tập trung.
+- Thanh công cụ ba cột cùng một hàng; các nhóm định dạng nằm ngay trên tài liệu. Ở cửa sổ hẹp, menu **Aa** chứa các lệnh định dạng bổ sung.
+- Sidebar sáng dịu hoặc tối theo theme, ghi chú được chọn màu vàng rõ hơn, chữ/icon dễ đọc hơn và vùng viết bắt đầu cao hơn.
+- Caret chuyển động mượt trong phần nội dung. Khi bộ gõ đang ghép chữ, mất focus, chọn vùng hoặc bật giảm chuyển động, dùng caret native. Lớp caret chỉ hiển thị, không sửa nội dung hay selection.
+- Cuộn mượt các nấc bánh xe trong danh sách và nội dung. Cử chỉ trackpad nhỏ, touch, cuộn ngang và thao tác zoom giữ hành vi native. Gõ phím hoặc kéo thanh cuộn dừng chuyển động đang chạy.
+- Độ đậm mặc định của chữ nội dung là **550**, chữ đậm là **700**. Kết quả hiển thị phụ thuộc các độ đậm mà font hệ thống hỗ trợ.
+- Góc cửa sổ vẫn **8px**; kéo, resize, nhấp đúp phóng to và lưu trước khi đóng giữ luồng API Tauri. Mã native sửa Fcitx5 của 0.1.3, identifier và SQLite không đổi.
 
 ### Áp dụng patch
 
 Thoát hẳn Mộc đang chạy, mở terminal trong thư mục gốc dự án:
 
 ```bash
-git apply --check /duong-dan/moc-notes-v0.1.3.patch
-git apply /duong-dan/moc-notes-v0.1.3.patch
+git apply --check /duong-dan/moc-notes-v0.1.4.patch
+git apply /duong-dan/moc-notes-v0.1.4.patch
 npm run tauri dev
 ```
 
-Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Các dependency C/Rust mới được Cargo giải quyết khi build; phần C dùng GTK3 và WebKitGTK 4.1 đã cần cho Tauri trên Arch. Bản sửa nằm ở native nên chỉ tải lại frontend không có tác dụng. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Bản này không thêm dependency; không cần cài lại `node_modules` nếu 0.1.3 đã chạy được. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
 
-### Kiểm tra trên máy đích
+### Dòng ký tự lạ khi quay lại Fish
 
-Gõ `Xin chào` rồi, khi chưa nhấn Space/dấu câu, di chuột sang cửa sổ khác để focus on hover chuyển focus. Quay lại: nội dung cần vẫn là `Xin chào`, không thêm `chào`. Lặp lại trong ô tiêu đề, đoạn văn và ô bảng. Chữ đang ghép cần hiện tại con trỏ mà không có gạch chân preedit; gạch chân do bấm Ctrl+U vẫn phải được giữ. Thử thêm Backspace/sửa dấu và một từ có emoji kế bên.
+Các đoạn `]11;rgb:…`, `[19;1R` và `[?1;2c` là phản hồi terminal về màu nền, vị trí con trỏ và khả năng thiết bị. Chúng không có dạng lỗi Rust. Fish có tính năng `query-term` để gửi truy vấn và đọc phản hồi; việc phản hồi lọt ra prompt là hướng chẩn đoán phù hợp với log đã báo, nhưng riêng log chưa xác định được toàn bộ chuỗi sự kiện giữa shell, terminal và tiến trình dev.
 
-Mã đã được đối chiếu với luồng reset/focus của GTK, WebKit và Fcitx. Build frontend đạt. Fixture C gọi logic adapter thật, dùng GLib thật và khai báo/đối tượng GTK/WebKit giả lập, đã qua kiểm tra giữ nguyên bytes, vị trí UTF-16, màu underline alpha 0, quyền sở hữu surrounding và không phát commit giả. Môi trường chuẩn bị bản vá không có Cargo hay bộ header phát triển GTK/WebKit nên chưa biên dịch executable Tauri hoặc kiểm thử Fcitx/Mutter trực tiếp. Kiểm thử frontend hoặc fixture mô phỏng không thay thế được bước kiểm tra native trên.
+Để đối chiếu trong một phiên tạm, chạy từ Fish:
+
+```fish
+fish --features=no-query-term
+npm run tauri dev
+```
+
+Sau khi đóng app, xem prompt còn ký tự lạ không. Gõ `exit` để trở về phiên Fish trước. Cách thử này không sửa cấu hình Fish toàn cục; chỉ tắt các truy vấn cho phiên con, nên một số khả năng terminal mà Fish tự phát hiện có thể không bật trong phiên đó.
+
+Nguồn: [Fish — feature flags và query-term](https://fishshell.com/docs/current/language.html#future-feature-flags), [Fish — tùy chọn --features](https://fishshell.com/docs/current/cmds/fish.html), [XTerm — control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
+
+### Phần bộ gõ được giữ từ 0.1.3
+
+Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.4 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
 
 ### Công tắc chẩn đoán, chỉ cho tiến trình này
 
@@ -60,7 +75,7 @@ Mộc dùng **Tauri 2 + React + TypeScript + Tiptap**, lưu ghi chú trên máy 
 - Xuất Markdown; sao lưu và nhập dữ liệu JSON.
 - Giao diện sáng/tối và bố cục có thể thu gọn để tập trung viết.
 
-Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/resize gọi API cửa sổ Tauri. Bản đầu chưa có vẽ tay, OCR, đính kèm tệp, cộng tác hay AI.
+Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/resize gọi API cửa sổ Tauri. Từ 0.1.4, các điều khiển này nằm trong cùng hàng công cụ với giao diện ứng dụng. Bản đầu chưa có vẽ tay, OCR, đính kèm tệp, cộng tác hay AI.
 
 ### Thao tác nhanh
 
@@ -184,7 +199,7 @@ SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp 
 
 Cấu hình 0.1.2 tắt native decoration, bật nền native trong suốt và cắt mặt ứng dụng theo góc 8px. Kéo/resize/thu nhỏ dùng API Tauri và compositor. Hãy chạy trực tiếp trong phiên GNOME đang sử dụng; không cần đặt biến ép backend đồ họa trong lệnh chạy thông thường.
 
-**Khung cửa sổ mới 0.1.2 chưa được kiểm thử trực tiếp trên Arch + GNOME 51 trong môi trường chuẩn bị bản cập nhật.** Kiểm thử giao diện trong trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
+**Người dùng đã chạy thành công bản native 0.1.3; bản bố cục mới 0.1.4 được kiểm tra frontend và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
 
 Nếu gặp lỗi khởi động, chạy từ terminal để lấy thông báo cụ thể:
 
@@ -211,9 +226,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Build TypeScript/Vite đạt; bộ kiểm thử frontend đạt **22/22** và Playwright đạt **12/12**. Trong 12 trường hợp Playwright, 4 trường hợp dùng API JavaScript Tauri thật với IPC giả lập để kiểm tra nút cửa sổ, trạng thái khung và đóng sau khi lưu; 8 trường hợp còn lại kiểm tra dữ liệu, trình soạn thảo và keyboard guard. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Test Rust và bản build native vẫn chưa chạy được trong môi trường chuẩn bị mã nguồn; cần xác nhận trên máy Arch/GNOME 51 đích.
+Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **22/22**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 6 trường hợp cửa sổ qua IPC Tauri giả lập, 4 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản UI 0.1.4 chưa được chạy trực tiếp trên WebKitGTK/Mutter trong môi trường chuẩn bị bản vá.
 
-Dependency JavaScript được cố định trong `package-lock.json`. Chưa có `Cargo.lock` do chưa chạy Cargo; lần build native đầu tiên sẽ giải quyết phiên bản dependency Rust và tạo tệp này. Hãy giữ nó cùng mã nguồn sau khi build thành công để các lần build sau dùng cùng phiên bản.
+Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
 
 | Phần | Vai trò |
 | --- | --- |

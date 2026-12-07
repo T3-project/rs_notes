@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, X } from 'lucide-react';
@@ -7,6 +7,56 @@ import './window-frame.css';
 interface WindowFrameProps {
   children: ReactNode;
   onError?: (message: string) => void;
+  /** Startup/recovery has no panel toolbar in which to place the controls. */
+  fallbackTitlebar?: boolean;
+}
+
+interface WindowChrome {
+  native: boolean;
+  close: () => void;
+  minimize: () => void;
+  drag: (event: MouseEvent<HTMLElement>) => void;
+}
+
+const WindowChromeContext = createContext<WindowChrome | null>(null);
+
+function useWindowChrome() {
+  const chrome = useContext(WindowChromeContext);
+  if (!chrome) throw new Error('Window controls must be rendered inside WindowFrame.');
+  return chrome;
+}
+
+/** Place once in the first visible panel's toolbar, keeping controls in the UI. */
+export function WindowControls({ className = '' }: { className?: string }) {
+  const chrome = useWindowChrome();
+  const browserHint = 'Chỉ dùng trong ứng dụng desktop';
+  return <div className={`window-controls ${className}`} role="group" aria-label="Điều khiển cửa sổ"
+    data-window-no-drag onMouseDown={event => event.stopPropagation()}>
+    <button
+      type="button" className="window-control window-close"
+      aria-label="Đóng cửa sổ" title={chrome.native ? 'Đóng cửa sổ' : browserHint}
+      disabled={!chrome.native} onClick={chrome.close}
+    ><X size={14} strokeWidth={2} aria-hidden="true" /></button>
+    <button
+      type="button" className="window-control window-minimize"
+      aria-label="Thu nhỏ cửa sổ" title={chrome.native ? 'Thu nhỏ cửa sổ' : browserHint}
+      disabled={!chrome.native} onClick={chrome.minimize}
+    ><Minus size={14} strokeWidth={2} aria-hidden="true" /></button>
+  </div>;
+}
+
+interface WindowDragRegionProps extends HTMLAttributes<HTMLElement> {
+  as?: 'header' | 'div';
+}
+
+/** Interactive descendants keep their normal behavior; only empty chrome drags. */
+export function WindowDragRegion({ as: Element = 'div', className = '', onMouseDown, ...props }: WindowDragRegionProps) {
+  const chrome = useWindowChrome();
+  return <Element {...props} className={`window-drag-region ${className}`} data-window-drag-region
+    onMouseDown={event => {
+      onMouseDown?.(event);
+      if (!event.defaultPrevented) chrome.drag(event);
+    }} />;
 }
 
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
@@ -17,7 +67,7 @@ const resizeDirections: ResizeDirection[] = [
 ];
 
 /** Native operations belong to the actual window; the browser preview is inert. */
-export function WindowFrame({ children, onError }: WindowFrameProps) {
+export function WindowFrame({ children, onError, fallbackTitlebar = false }: WindowFrameProps) {
   const [appWindow] = useState(() => isTauri() ? getCurrentWindow() : null);
   const [windowState, setWindowState] = useState({ maximized: false, fullscreen: false });
   const errorRef = useRef(onError);
@@ -71,23 +121,35 @@ export function WindowFrame({ children, onError }: WindowFrameProps) {
     };
   }, [appWindow]);
 
-  const perform = (action: () => Promise<void>, failure: string, refresh = false) => {
+  const perform = useCallback((action: () => Promise<void>, failure: string, refresh = false) => {
     // Call synchronously from the mouse event. Wayland needs the current input
     // serial for move/resize; do not defer the native invocation through a timer.
     void action()
       .then(() => { if (refresh) refreshRef.current(); })
       .catch(error => errorRef.current?.(`${failure}: ${String(error)}`));
-  };
+  }, []);
 
-  const drag = (event: MouseEvent<HTMLElement>) => {
-    if (!appWindow || event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
+  const drag = useCallback((event: MouseEvent<HTMLElement>) => {
+    if (!appWindow || event.button !== 0 || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"], [role="textbox"], [role="menu"], [data-window-no-drag]')) return;
     event.preventDefault();
     if (event.detail === 2) {
       if (!windowState.fullscreen) perform(() => appWindow.toggleMaximize(), 'Không thay đổi được kích thước cửa sổ', true);
     } else if (event.detail === 1 && !windowState.fullscreen) {
       perform(() => appWindow.startDragging(), 'Không kéo được cửa sổ');
     }
-  };
+  }, [appWindow, windowState.fullscreen, perform]);
+
+  const close = useCallback(() => {
+    // close() emits CloseRequested so App can save pending edits first.
+    // destroy() would bypass that safeguard and must not be used here.
+    if (appWindow) perform(() => appWindow.close(), 'Không đóng được cửa sổ');
+  }, [appWindow, perform]);
+  const minimize = useCallback(() => {
+    if (appWindow) perform(() => appWindow.minimize(), 'Không thu nhỏ được cửa sổ');
+  }, [appWindow, perform]);
+  const chrome = useMemo(() => ({ native: !!appWindow, close, minimize, drag }), [appWindow, close, minimize, drag]);
 
   const resize = (event: MouseEvent<HTMLDivElement>, direction: ResizeDirection) => {
     if (!appWindow || event.button !== 0 || windowState.maximized || windowState.fullscreen) return;
@@ -97,34 +159,16 @@ export function WindowFrame({ children, onError }: WindowFrameProps) {
   };
 
   const stateClass = `${windowState.maximized ? ' is-maximized' : ''}${windowState.fullscreen ? ' is-fullscreen' : ''}`;
-  const browserHint = 'Chỉ dùng trong ứng dụng desktop';
 
-  return <div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
-    <header className="window-titlebar" aria-label="Thanh tiêu đề cửa sổ" onMouseDown={drag}>
-      <div className="window-controls" role="group" aria-label="Điều khiển cửa sổ">
-        <button
-          type="button" className="window-control window-close"
-          aria-label="Đóng cửa sổ" title={appWindow ? 'Đóng cửa sổ' : browserHint}
-          disabled={!appWindow} onMouseDown={event => event.stopPropagation()}
-          onClick={() => {
-            // close() emits CloseRequested so App can save pending edits first.
-            // destroy() would bypass that safeguard and must not be used here.
-            if (appWindow) perform(() => appWindow.close(), 'Không đóng được cửa sổ');
-          }}
-        ><X size={13} strokeWidth={1.9} aria-hidden="true" /></button>
-        <button
-          type="button" className="window-control window-minimize"
-          aria-label="Thu nhỏ cửa sổ" title={appWindow ? 'Thu nhỏ cửa sổ' : browserHint}
-          disabled={!appWindow} onMouseDown={event => event.stopPropagation()}
-          onClick={() => { if (appWindow) perform(() => appWindow.minimize(), 'Không thu nhỏ được cửa sổ'); }}
-        ><Minus size={13} strokeWidth={1.9} aria-hidden="true" /></button>
-      </div>
-      <span className="window-title" aria-hidden="true">Mộc Notes</span>
-    </header>
+  return <WindowChromeContext.Provider value={chrome}><div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
+    {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label="Thanh công cụ cửa sổ">
+      <WindowControls />
+      <span className="window-startup-title">Mộc Notes</span>
+    </WindowDragRegion>}
     <div className="window-content">{children}</div>
     {appWindow && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>
       <div key={direction} className="window-resize-handle" data-direction={direction}
         aria-hidden="true" onMouseDown={event => resize(event, direction)} />,
     )}
-  </div>;
+  </div></WindowChromeContext.Provider>;
 }

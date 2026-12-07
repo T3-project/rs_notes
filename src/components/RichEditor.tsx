@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
 import { richContentExtensions } from '../lib/schema';
+import { installSmoothScroll } from '../lib/smooth-scroll';
+import { SmoothCaret } from './SmoothCaret';
 import {
   Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
   List, ListOrdered, ListTodo, Minus, Quote, Redo2, Table2, Type, Underline, Undo2,
@@ -18,6 +21,7 @@ export interface RichEditorProps {
   editable?: boolean;
   onChange: (content: JSONContent, plainText: string) => void;
   onReady?: (editor: Editor | null) => void;
+  toolbarPortal?: HTMLElement | null;
 }
 
 interface ToolButtonProps {
@@ -50,7 +54,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
  * history; normal content updates never call setContent or disturb an IME session.
  */
 export function RichEditor({
-  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady,
+  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady, toolbarPortal,
 }: RichEditorProps) {
   const changeRef = useRef(onChange);
   const readyRef = useRef(onReady);
@@ -61,6 +65,7 @@ export function RichEditor({
   const menuRef = useRef<HTMLDivElement>(null);
   const formatTrigger = useRef<HTMLButtonElement>(null);
   const tableTrigger = useRef<HTMLButtonElement>(null);
+  const pageScrollRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
     extensions: [
@@ -113,11 +118,25 @@ export function RichEditor({
   }, [editor]);
 
   useEffect(() => {
+    const scroller = pageScrollRef.current;
+    if (scroller) return installSmoothScroll(scroller);
+  }, []);
+
+  useEffect(() => {
     if (!menu) return;
+    const fitMenu = () => {
+      const popover = menuRef.current;
+      if (!popover) return;
+      popover.style.setProperty('--editor-menu-shift', '0px');
+      const bounds = popover.getBoundingClientRect();
+      const shift = Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right));
+      popover.style.setProperty('--editor-menu-shift', `${shift}px`);
+    };
     const dismiss = (event: PointerEvent) => {
       if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
     };
     const escape = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key !== 'Escape') return;
       event.preventDefault();
       setMenu(null);
@@ -125,10 +144,13 @@ export function RichEditor({
     };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
+    window.addEventListener('resize', fitMenu);
+    fitMenu();
     menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     return () => {
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', fitMenu);
     };
   }, [menu]);
 
@@ -145,10 +167,9 @@ export function RichEditor({
     { label: 'Đường phân cách', icon: <Minus size={17} />, active: false, command: (instance: Editor) => instance.chain().focus().setHorizontalRule().run(), shortcut: '' },
   ];
 
-  return (
-    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
-      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
-        <div className="editor-tools-group">
+  const toolbar = (
+      <div className={`editor-toolbar${toolbarPortal ? ' is-docked' : ''}`} ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
+        <div className="editor-tools-group editor-typography-tools">
           <div className="editor-menu-anchor">
             <button
               ref={formatTrigger}
@@ -170,18 +191,36 @@ export function RichEditor({
                     {option.active ? <Check size={14} className="menu-check" /> : option.shortcut && <kbd>{option.shortcut}</kbd>}
                   </button>
                 ))}
+                <div className="editor-compact-options">
+                  <div className="editor-popover-divider" />
+                  <div className="editor-popover-heading">ĐỊNH DẠNG</div>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bold ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleBold().run())}><Bold size={17} /><span>In đậm</span>{selection?.bold && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.italic ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleItalic().run())}><Italic size={17} /><span>In nghiêng</span>{selection?.italic && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.underline ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleUnderline().run())}><Underline size={17} /><span>Gạch chân</span>{selection?.underline && <Check size={14} className="menu-check" />}</button>
+                  <div className="editor-popover-divider" />
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bullet ?? false} onClick={() => run(e => e.chain().focus().toggleBulletList().run())}><List size={17} /><span>Danh sách gạch đầu dòng</span>{selection?.bullet && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.ordered ?? false} onClick={() => run(e => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={17} /><span>Danh sách đánh số</span>{selection?.ordered && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.quote ?? false} onClick={() => run(e => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /><span>Trích dẫn</span>{selection?.quote && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.code ?? false} onClick={() => run(e => e.chain().focus().toggleCodeBlock().run())}><Code2 size={17} /><span>Khối mã</span>{selection?.code && <Check size={14} className="menu-check" />}</button>
+                  <div className="editor-popover-divider" />
+                  <button type="button" role="menuitem" disabled={!selection?.canUndo} onClick={() => run(e => e.chain().focus().undo().run())}><Undo2 size={17} /><span>Hoàn tác</span><kbd>Ctrl Z</kbd></button>
+                  <button type="button" role="menuitem" disabled={!selection?.canRedo} onClick={() => run(e => e.chain().focus().redo().run())}><Redo2 size={17} /><span>Làm lại</span><kbd>Ctrl Shift Z</kbd></button>
+                </div>
               </div>
             )}
           </div>
-          <span className="editor-group-divider" />
+          <span className="editor-type-inline"><span className="editor-group-divider" />
           <ToolButton label="In đậm (Ctrl+B)" active={selection?.bold} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBold().run())}><Bold size={17} /></ToolButton>
           <ToolButton label="In nghiêng (Ctrl+I)" active={selection?.italic} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleItalic().run())}><Italic size={17} /></ToolButton>
           <ToolButton label="Gạch chân (Ctrl+U)" active={selection?.underline} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}><Underline size={17} /></ToolButton>
+          </span>
         </div>
         <div className="editor-tools-group">
           <ToolButton label="Danh sách đánh dấu" active={selection?.task} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleTaskList().run())}><ListTodo size={19} /></ToolButton>
+          <span className="editor-list-secondary">
           <ToolButton label="Danh sách gạch đầu dòng" active={selection?.bullet} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBulletList().run())}><List size={18} /></ToolButton>
           <ToolButton label="Danh sách đánh số" active={selection?.ordered} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={18} /></ToolButton>
+          </span>
         </div>
         <div className="editor-tools-group">
           <div className="editor-menu-anchor">
@@ -213,15 +252,21 @@ export function RichEditor({
               </div>
             )}
           </div>
-          <ToolButton label="Trích dẫn" active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
+          <span className="editor-insert-secondary"><ToolButton label="Trích dẫn" active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
           <ToolButton label="Khối mã" active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
+          </span>
         </div>
         <div className="editor-tools-group editor-history-tools">
           <ToolButton label="Hoàn tác (Ctrl+Z)" disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label="Làm lại (Ctrl+Shift+Z)" disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
         </div>
       </div>
-      <div className="editor-page-scroll">
+  );
+
+  return (
+    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
+      {toolbarPortal ? createPortal(toolbar, toolbarPortal) : toolbar}
+      <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">
           {meta && <div className="editor-meta">{meta}</div>}
           {title !== undefined && (
@@ -230,24 +275,27 @@ export function RichEditor({
               placeholder="Ghi chú mới" aria-label="Tiêu đề ghi chú" readOnly={!editable}
               maxLength={300} spellCheck
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
                   editor?.chain().focus('start').run();
                 }
               }}
             />
           )}
-          <EditorContent editor={editor} />
+          <EditorContent editor={editor} className="editor-document-host" />
         </div>
+        <SmoothCaret editor={editor} scrollRef={pageScrollRef} enabled={editable} />
       </div>
     </section>
   );
 }
 
 function navigateMenu(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
-  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+    .filter(item => item.getClientRects().length > 0);
   const current = items.indexOf(document.activeElement as HTMLButtonElement);
   let next = current;
   if (event.key === 'ArrowDown') next = (current + 1) % items.length;

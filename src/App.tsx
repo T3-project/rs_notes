@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronDown,
+  ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck,
   CircleAlert, FileText, Folder, FolderInput, FolderPlus, HardDrive, Keyboard,
   Leaf, Maximize2, Minimize2, Moon, MoreHorizontal, PanelLeft, Pin, PinOff,
   Plus, RotateCcw, Search, Settings2, SquarePen, Sun, Trash2, X,
@@ -8,10 +8,11 @@ import {
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { RichEditor } from './components/RichEditor';
-import { WindowFrame } from './components/WindowFrame';
+import { WindowControls, WindowDragRegion, WindowFrame } from './components/WindowFrame';
 import { docToMarkdown, docToPlainText } from './lib/export';
 import { MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
+import { installSmoothScroll } from './lib/smooth-scroll';
 import { exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
 import { initialWorkspace } from './seed';
 import type { Note, SaveStatus, View, Workspace } from './types';
@@ -45,7 +46,11 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
       if (event.key !== 'Tab') return;
       const elements = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], [tabindex="0"]') || []);
       const first = elements[0]; const last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      // Native window controls stay usable while a dialog is open. Restore
+      // modal focus when Tab resumes after minimize or a failed close.
+      if (!ref.current?.contains(document.activeElement)) {
+        event.preventDefault(); (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     document.addEventListener('keydown', keydown, true);
@@ -64,6 +69,8 @@ export default function App() {
   const [theme, setTheme] = useState(preferences.theme);
   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
   const [focus, setFocus] = useState(false);
+  const [toolbarPortal, setToolbarPortal] = useState<HTMLDivElement | null>(null);
+  const [notesScroller, setNotesScroller] = useState<HTMLDivElement | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const workspaceRef = useRef<Workspace | null>(null);
   const [loadingError, setLoadingError] = useState('');
@@ -106,6 +113,8 @@ export default function App() {
     document.documentElement.style.colorScheme = theme;
     try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, folders: foldersOpen })); } catch { /* Appearance is optional. */ }
   }, [theme, foldersOpen]);
+
+  useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
 
   useEffect(() => {
     if (!toast) return;
@@ -247,7 +256,7 @@ export default function App() {
   const notification = toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label="Đóng thông báo" onClick={() => setToast(null)}><X size={15} /></button></div>;
   const onWindowError = (message: string) => setToast({ message });
 
-  if (!workspace) return <WindowFrame onError={onWindowError}><div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
+  if (!workspace) return <WindowFrame onError={onWindowError} fallbackTitlebar><div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
     {loadingError ? <><p>Không mở được dữ liệu ghi chú.</p><pre>{loadingError}</pre><p>Dữ liệu hiện có được giữ nguyên. Hãy kiểm tra quyền truy cập hoặc dung lượng ổ đĩa rồi thử lại.</p><button className="primary-button" onClick={() => setLoadAttempt(n => n + 1)}>Thử lại</button></> : <p className="muted">Đang mở góc nhỏ của bạn…</p>}
   </div>{notification}</WindowFrame>;
 
@@ -266,13 +275,17 @@ export default function App() {
 
   return <WindowFrame onError={onWindowError}><div className={`app-shell${foldersOpen && !focus ? ' with-folders' : ''}${focus ? ' focus-mode' : ''}`}>
     {foldersOpen && !focus && <aside className="folder-panel" aria-label="Thư mục">
-      <div className="brand"><div className="brand-mark"><Leaf size={22} strokeWidth={1.8} /></div><span>Mộc<span className="brand-dot">.</span></span><span className="brand-subtitle">NOTES</span></div>
-      <div className="folder-section-label">KHÔNG GIAN CỦA BẠN</div>
+      <WindowDragRegion as="header" className="folder-topbar" aria-label="Thanh công cụ thư mục">
+        <WindowControls /><div className="topbar-spacer" />
+        <IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={20} /></IconButton>
+        <IconButton label="Ẩn thư mục" onClick={() => setFoldersOpen(false)}><PanelLeft size={20} /></IconButton>
+      </WindowDragRegion>
+      <div className="workspace-label"><Leaf size={17} /><span>Mộc Notes</span><small>Trên máy này</small></div>
       <nav className="folder-navigation">
         <button className={`nav-item ${view === 'all' ? 'selected' : ''}`} onClick={() => changeView('all')}><FileText size={18} /><span>Tất cả ghi chú</span><small>{liveCount}</small></button>
         <button className={`nav-item ${view === 'pinned' ? 'selected' : ''}`} onClick={() => changeView('pinned')}><Pin size={17} /><span>Đã ghim</span><small>{pinnedCount}</small></button>
       </nav>
-      <div className="folder-section-label label-with-action"><span>THƯ MỤC</span><IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
+      <div className="folder-section-label label-with-action"><span>Thư mục</span><small>{workspace.folders.length}</small></div>
       <nav className="folder-navigation folder-items">
         {workspace.folders.map(f => <div className="folder-row" key={f.id}>
           <button className={`nav-item ${view === `folder:${f.id}` ? 'selected' : ''}`} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span>{f.name}</span><small>{workspace.notes.filter(n => !n.deletedAt && n.folderId === f.id).length}</small></button>
@@ -280,15 +293,17 @@ export default function App() {
         </div>)}
       </nav>
       <button className={`nav-item trash-nav ${view === 'trash' ? 'selected' : ''}`} onClick={() => changeView('trash')}><Trash2 size={17} /><span>Thùng rác</span><small>{trashCount}</small></button>
-      <div className="folder-bottom"><div className="local-label"><HardDrive size={15} /><span>{native ? 'Lưu trên máy này' : 'Bản dùng thử trên web'}</span></div><p>Một khoảng yên cho ý tưởng.</p></div>
+      <div className="folder-bottom"><div className="local-label"><HardDrive size={15} /><span>{native ? 'Lưu trên máy này' : 'Bản dùng thử trên web'}</span></div><p>Ghi chú của riêng bạn.</p></div>
     </aside>}
 
     {!focus && <section className="notes-panel" aria-label="Danh sách ghi chú">
-      <header className="list-topbar"><IconButton label={foldersOpen ? 'Ẩn thư mục' : 'Hiện thư mục'} active={foldersOpen} onClick={() => setFoldersOpen(!foldersOpen)}><PanelLeft size={21} /></IconButton>
-        {!foldersOpen && <span className="compact-brand">mộc<span>.</span></span>}
-        <div className="topbar-spacer" /><IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={22} /></IconButton>
-      </header>
-      <div className="list-heading"><div><h1>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>
+      <WindowDragRegion as="header" className={`list-topbar${!foldersOpen ? ' has-window-controls' : ''}`} aria-label="Thanh công cụ ghi chú">
+        {!foldersOpen && <><WindowControls /><IconButton label="Hiện thư mục" onClick={() => setFoldersOpen(true)}><PanelLeft size={20} /></IconButton></>}
+        <div className="list-heading"><h1 title={viewName}>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>
+        <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>
+      </WindowDragRegion>
+      <div className="list-search-row">
+      <label className="search-field"><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm kiếm" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd title="Ctrl+Shift+F">⌕</kbd>}</label>
         <div className="menu-anchor" data-menu-anchor><IconButton label="Sắp xếp và chọn danh sách" onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
           {menu === 'sort' && <div className="dropdown list-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
             <div className="menu-heading">SẮP XẾP THEO</div>
@@ -301,8 +316,7 @@ export default function App() {
           </div>}
         </div>
       </div>
-      <label className="search-field"><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm trong ghi chú" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd title="Ctrl+Shift+F">⌕</kbd>}</label>
-      <div className="notes-scroll">
+      <div className="notes-scroll" ref={setNotesScroller}>
         {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === 'Đã ghim' && <Pin size={12} />}{group}</h2>
           {items.map(note => <button className={`note-card ${selected?.id === note.id ? 'selected' : ''}`} key={note.id} aria-pressed={selected?.id === note.id} onClick={() => { setSelectedId(note.id); setMenu(null); }}>
             <div className="note-card-title">{note.title.trim() || 'Ghi chú mới'}</div>
@@ -315,12 +329,16 @@ export default function App() {
     </section>}
 
     <main className="editor-panel">
-      <header className="document-topbar">
-        <div className="document-breadcrumb"><IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton><span className="breadcrumb-divider" />{selected && <><Folder size={14} /><span>{folderOfSelected?.name}</span><ChevronDown size={12} /></>}</div>
-        <div className="document-actions"><span className={`save-state ${saveStatus}`} aria-live="polite">{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span>{saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu'}</span></span>
-          <span className="action-divider" />
+      <WindowDragRegion as="header" className="document-topbar" aria-label="Thanh công cụ soạn thảo">
+        <div className="document-navigation">
+          {focus && <WindowControls />}
+          <IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
+          {focus && <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>}
+        </div>
+        <div className="document-formatting-slot" ref={setToolbarPortal} />
+        <div className="document-actions">
           {selected && !selected.deletedAt && <IconButton label={selected.pinned ? 'Bỏ ghim ghi chú' : 'Ghim ghi chú'} active={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
-          <IconButton label="Xuất Markdown (Ctrl+Shift+E)" disabled={!selected} onClick={() => void exportNote()}><ArrowDownToLine size={19} /></IconButton>
+          <IconButton className="document-export" label="Xuất Markdown (Ctrl+Shift+E)" disabled={!selected} onClick={() => void exportNote()}><ArrowDownToLine size={19} /></IconButton>
           <div className="menu-anchor" data-menu-anchor><IconButton label="Thao tác ghi chú" disabled={!selected} onClick={() => setMenu(menu === 'note' ? null : 'note')}><MoreHorizontal size={21} /></IconButton>
             {menu === 'note' && selected && <div className="dropdown note-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
               {selected.deletedAt ? <><button role="menuitem" onClick={() => { restoreNote(selected); setMenu(null); }}><RotateCcw size={16} />Khôi phục ghi chú</button><button role="menuitem" className="danger" onClick={() => { setModal({ type: 'delete', noteId: selected.id }); setMenu(null); }}><Trash2 size={16} />Xoá vĩnh viễn…</button></> : <>
@@ -332,17 +350,18 @@ export default function App() {
             </div>}
           </div>
         </div>
-      </header>
+      </WindowDragRegion>
 
       {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>Chưa lưu được: {saveError}. Hãy giữ cửa sổ này mở.</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>Thử lưu lại</button><button onClick={() => void backup()}>Xuất bản sao</button></div>}
       {selected ? <>
         {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>Ghi chú này đang ở trong thùng rác.</span><button onClick={() => restoreNote(selected)}>Khôi phục</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>Xoá vĩnh viễn</button></div>}
-        <RichEditor key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
+        <RichEditor toolbarPortal={toolbarPortal} key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
           onTitleChange={title => updateNote(selected.id, { title })}
           onChange={(content, plainText) => updateNote(selected.id, { content, plainText })}
-          meta={<>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
-        <footer className="editor-footer"><span>{wordCount} từ<span className="footer-dot">·</span>{selected.plainText.length} ký tự</span><span>{selected.deletedAt ? 'Chỉ đọc' : 'Ý tưởng của bạn, không gian của bạn.'}<Leaf size={12} /></span></footer>
+          meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
+
       </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>Cho ý tưởng một chỗ ở.</h2><p>Chọn một ghi chú để đọc lại,<br />hoặc bắt đầu với một trang mới.</p><button className="primary-button" onClick={createNote}><Plus size={17} />Ghi chú mới<kbd>Ctrl N</kbd></button></div>}
+      <footer className="editor-footer"><span className={`save-state ${saveStatus}`} aria-live="polite">{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span>{saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu'}</span></span><span>{selected ? <>{wordCount} từ<span className="footer-dot">·</span>{selected.plainText.length} ký tự{selected.deletedAt && <span className="readonly-label">Chỉ đọc</span>}</> : 'Mộc Notes'}</span></footer>
     </main>
 
     <input type="file" ref={fileRef} accept=".json,application/json" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void importBackup(file); }} />
@@ -361,7 +380,7 @@ export default function App() {
     {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setModal(null)}>Giữ lại</button><button className="danger-button" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</button></div></Dialog>}
 
     {modal?.type === 'settings' && <Dialog title="Góc nhỏ của bạn" onClose={() => setModal(null)}>
-      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.3</span></p>
+      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.4</span></p>
       <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch"><button className={theme === 'light' ? 'selected' : ''} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</button><button className={theme === 'dark' ? 'selected' : ''} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</button></div></div>
       <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{dataPath && <code className="data-path">{dataPath}</code>}
         <div className="backup-actions"><button className="secondary-button" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</button><button className="secondary-button" disabled={importBusy} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>
@@ -375,6 +394,7 @@ export default function App() {
 }
 
 function menuKeys(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();
   const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));

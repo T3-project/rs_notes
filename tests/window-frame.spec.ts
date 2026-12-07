@@ -98,6 +98,7 @@ async function installNativeWindowMock(page: Page) {
               mock.destroyed = true;
               return;
             case 'load_workspace': return structuredClone(mock.savedWorkspace);
+            case 'data_location': return '/test/moc-notes/notes.db';
             case 'save_workspace': {
               const workspace = structuredClone(args.workspace) as Workspace;
               mock.trace.push('save:start');
@@ -137,6 +138,8 @@ test('browser preview shows the rounded frame with unavailable native controls',
   await expect(titleInput(page)).toBeVisible();
   await expect(page.locator('.window-frame')).toHaveAttribute('data-native', 'false');
   await expect(page.locator('.window-frame')).toHaveCSS('border-radius', '8px');
+  await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' })).toHaveCount(1);
   await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' }).getByRole('button')).toHaveCount(2);
   for (const name of ['Đóng cửa sổ', 'Thu nhỏ cửa sổ']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
@@ -147,7 +150,9 @@ test('browser preview shows the rounded frame with unavailable native controls',
 test('mocked native controls route minimize, drag and resize; maximized/fullscreen edges are square', async ({ page }) => {
   await installNativeWindowMock(page);
   const frame = page.locator('.window-frame');
-  const header = page.locator('.window-titlebar');
+  // The client toolbar is now the drag region. Its heading is non-interactive;
+  // clicking coordinates across the entire toolbar could hit an actual button.
+  const header = page.locator('.list-topbar .list-heading');
   await expect(frame).toHaveAttribute('data-native', 'true');
   await expect(frame).toHaveCSS('border-radius', '8px');
 
@@ -156,17 +161,17 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
   // A control must not also begin moving the window.
   expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(false);
 
-  await header.click({ position: { x: 300, y: 16 } });
+  await header.click();
   expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(true);
   await page.locator('.window-resize-handle[data-direction="SouthEast"]').click();
   expect(await page.evaluate(() => window.__mocWindowMock.calls.find(call => call.command === 'plugin:window|start_resize_dragging')?.args))
     .toEqual({ label: 'main', value: 'SouthEast' });
 
-  await header.dblclick({ position: { x: 300, y: 16 } });
+  await header.dblclick();
   await expect(frame).toHaveClass(/is-maximized/);
   await expect(frame).toHaveCSS('border-radius', '0px');
   await expect(page.locator('.window-resize-handle')).toHaveCount(0);
-  await header.dblclick({ position: { x: 300, y: 16 } });
+  await header.dblclick();
   await expect(frame).not.toHaveClass(/is-maximized/);
   await expect(frame).toHaveCSS('border-radius', '8px');
 
@@ -176,6 +181,66 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
   await expect(page.locator('.window-resize-handle')).toHaveCount(0);
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ fullscreen: false }));
   await expect(frame).toHaveCSS('border-radius', '8px');
+});
+
+test('one controls group follows the first visible panel across folder and focus modes', async ({ page }) => {
+  await installNativeWindowMock(page);
+  const controls = page.getByRole('group', { name: 'Điều khiển cửa sổ' });
+  const expectControlsIn = async (toolbar: string) => {
+    await expect(controls).toHaveCount(1);
+    await expect(page.locator(toolbar).getByRole('group', { name: 'Điều khiển cửa sổ' })).toBeVisible();
+    await expect(controls.getByRole('button')).toHaveCount(2);
+    await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
+  };
+
+  await expectControlsIn('.list-topbar');
+  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await expectControlsIn('.folder-topbar');
+  await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
+  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
+
+  await page.evaluate(() => { window.__mocWindowMock.minimized = false; });
+  await page.getByRole('button', { name: 'Chế độ tập trung', exact: true }).click();
+  await expectControlsIn('.document-topbar');
+  await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
+  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
+  await page.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).click();
+  await expectControlsIn('.folder-topbar');
+  await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
+  await expectControlsIn('.list-topbar');
+
+  // Every interaction above was a button; moving/recreating controls must not
+  // turn any of those actions into a native drag operation.
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(false);
+});
+
+test('dialog keyboard focus returns from native window controls after minimize', async ({ page }) => {
+  await installNativeWindowMock(page);
+  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Góc nhỏ của bạn', exact: true });
+  const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
+  const last = dialog.getByRole('button', { name: 'Nhập bản sao lưu', exact: true });
+  const minimize = page.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true });
+  await expect(dialog).toBeVisible();
+
+  // Window controls remain clickable above the modal backdrop. A real window
+  // can restore with its minimize button still focused; the mock preserves it.
+  await minimize.click();
+  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
+  await expect(minimize).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+
+  // Reverse navigation must also return to the dialog, never to an underlying
+  // app toolbar button. Normal first/last wrapping still works afterwards.
+  await minimize.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(last).toBeFocused();
+  await expect(dialog).toBeVisible();
 });
 
 test('custom close waits for an in-flight save and the newest pending edit before destruction', async ({ page }) => {

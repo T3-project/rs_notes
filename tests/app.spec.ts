@@ -92,7 +92,7 @@ test('folder move, pin, trash and restore retain the document and its folder', a
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Chuyển thư mục…', exact: true }).click();
   await page.getByRole('dialog', { name: 'Chuyển đến thư mục' }).getByRole('button', { name: 'Công việc riêng', exact: true }).click();
-  await expect(page.locator('.document-breadcrumb')).toContainText('Công việc riêng');
+  await expect(page.locator('.editor-location')).toContainText('Công việc riêng');
   await page.getByRole('button', { name: 'Ghim ghi chú', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Bỏ ghim ghi chú', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
@@ -106,7 +106,7 @@ test('folder move, pin, trash and restore retain the document and its folder', a
   await saved(page);
   await page.reload();
   await noteCard(page, 'Sắp xếp công việc').click();
-  await expect(page.locator('.document-breadcrumb')).toContainText('Công việc riêng');
+  await expect(page.locator('.editor-location')).toContainText('Công việc riêng');
   await expect(page.getByRole('button', { name: 'Bỏ ghim ghi chú', exact: true })).toBeVisible();
 });
 

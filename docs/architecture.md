@@ -51,7 +51,7 @@ Markdown phục vụ tính di động và khả năng đọc bên ngoài Mộc. 
 
 ## Tauri và Linux
 
-Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Hộp thoại và toast định vị trong vùng nội dung để nút cửa sổ vẫn dùng được. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
+Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trong header của cột đầu tiên đang hiển thị, còn `WindowDragRegion` dùng phần không tương tác của các header để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
 
 Bản Linux giữ inline IME preedit bằng `set_enable_preedit(true)` sau khi Wry tạo webview. Từ 0.1.3, `linux_ime_context.c` triển khai API public `WebKitInputMethodContext` với một `GtkIMMulticontext` thuộc sở hữu của adapter. Các signal commit/preedit/surrounding và virtual key/focus/reset/cursor được chuyển tiếp. Adapter tự gắn GdkWindow nếu webview đã realize, theo dõi realize/unrealize bằng liên kết yếu và ngắt các signal GTK khi dispose. Text preedit được trả nguyên bytes; cursor và underline range được tính theo UTF-16 của WebKit. Range có alpha 0 ngăn nhánh tự vẽ underline của WebKit, không đổi mark underline trong tài liệu.
 
@@ -63,9 +63,19 @@ Các command Rust chỉ nên cung cấp thao tác thực sự cần cho ghi chú
 
 Capability cho phép các thao tác window cần thiết: minimize, toggle-maximize, start-dragging, start-resize-dragging, cùng `close` và `destroy`: wrapper `onCloseRequested` của Tauri dùng thao tác `destroy` để hoàn tất đóng cửa sổ sau khi callback cho phép. Nút đóng của `WindowFrame` gọi `close()`, không gọi `destroy()`. Frontend chặn yêu cầu đóng, đợi hàng đợi lưu hoàn tất rồi mới đóng; lỗi lưu giữ cửa sổ mở. Đây là đường thoát bình thường; không bảo đảm giữ những thay đổi chưa ghi khi tiến trình bị cưỡng bức dừng.
 
+## Cảm giác soạn thảo từ 0.1.4
+
+`RichEditor` giữ một editor cho mỗi ID ghi chú. Toolbar dùng React portal để hiển thị trong header ứng dụng; đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi header hẹp.
+
+`SmoothCaret` đọc `coordsAtPos` và vẽ một span ngoài `contenteditable`. Nó chỉ ẩn caret native sau khi đã có vị trí hợp lệ, selection văn bản thu gọn và editor còn focus; vị trí DOM phải khớp selection của ProseMirror. Mọi class/attribute của hiệu ứng nằm trên scroller hoặc span bên ngoài cây DOM editor để không kích hoạt DOMObserver của ProseMirror. Composition, key229, blur, selection vùng/bảng, chế độ chỉ đọc và reduced motion khôi phục caret native ngay. Không dispatch transaction, không gọi focus, không sửa nội dung hoặc ngăn sự kiện input. Observer/listener được dọn khi đổi ghi chú; requestAnimationFrame chỉ được lên lịch khi có sự kiện cần cập nhật vị trí.
+
+`installSmoothScroll` chia sẻ cho scroller danh sách và tài liệu. Các bước bánh xe lớn chuyển tới mục tiêu trong 150ms; bước mới cộng dồn hoặc đảo hướng. Trackpad delta nhỏ, touch, cuộn ngang, Ctrl/Meta/Shift và scroller con giữ hành vi native. Phím, pointer/touch, scroll native hoặc thay đổi reduced motion hủy animation đang chạy, để không tranh chấp với caret scrollIntoView. Helper không quản lý nội dung hay selection.
+
 ## Phạm vi kiểm thử
 
-Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử frontend và 12 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 4 kiểm tra API cửa sổ qua IPC giả lập. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, đồng thời không đóng khi lưu lỗi. Có thể lặp lại kiểm thử giao diện bằng `npx playwright install chromium`, sau đó `npm run test:e2e`. Kiểm thử Rust đã được viết nhưng chưa chạy vì môi trường chuẩn bị thiếu Rust/Cargo và thư viện phát triển Linux cần thiết. Bản native cần tiếp tục xác nhận trên Arch, Wayland, Mutter và GNOME 51; kết quả Chromium không thay thế kết quả WebKitGTK.
+Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử logic và 22 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 6 kiểm tra cửa sổ qua IPC giả lập, 4 kiểm tra caret, 3 kiểm tra cuộn và 1 kiểm tra menu ở cửa sổ 720 × 480. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
+
+Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.4. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
 
 ## Hướng phát triển hợp lý
 

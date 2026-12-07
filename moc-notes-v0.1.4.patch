@@ -1,0 +1,2315 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c5a93eb..b020d3a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,18 @@
+ # Thay đổi
+ 
++## 0.1.4
++
++- Thay titlebar riêng bằng các thanh công cụ cùng hàng. Nút đóng/thu nhỏ hình tròn đi theo cột đầu tiên đang hiển thị; giữ vùng kéo, nhấp đúp maximize, resize tám hướng và radius 8px.
++- Đưa toolbar Tiptap vào header bằng portal, không khởi tạo lại editor khi thu gọn cột. Menu Aa giữ các lệnh định dạng khi không đủ chiều rộng.
++- Chỉnh tỷ lệ cột, màu sáng/tối, độ tương phản và nhịp chữ; giảm khoảng trống phía trên tài liệu, chuyển thông tin lưu xuống chân trang.
++- Thêm caret hiển thị chuyển động mượt cho selection văn bản thu gọn. Tự nhường caret native khi composition, key229, mất focus, chọn vùng/bảng, chỉ đọc và giảm chuyển động; không sửa nội dung, selection hay vòng đời bộ gõ.
++- Thêm cuộn mượt bánh xe cho danh sách/nội dung, giữ cử chỉ chính xác và các thao tác native; dừng animation khi người dùng gõ, kéo thanh cuộn hoặc caret tự cuộn vào vùng nhìn thấy.
++- Chữ nội dung mặc định 550, bold700; tôn trọng prefers-reduced-motion.
++- Giữ nguyên mã native IME và lưu trữ của 0.1.3. Người dùng đã xác nhận 0.1.3 build và hoạt động tốt trên máy đích.
++- Ghi cách đối chiếu ký tự phản hồi terminal lọt ra prompt Fish bằng phiên tạm `fish --features=no-query-term`; không sửa cấu hình shell toàn cục.
++
++Xác minh 0.1.4: build TypeScript/Vite đạt, 22/22 kiểm thử logic và 22/22 Playwright đạt. Kiểm tra bố cục sáng/tối và cửa sổ hẹp; các trường hợp composition là sự kiện giả lập trong Chromium. Native WebKitGTK/Mutter của bản UI mới cần chạy trên máy đích.
++
+ ## 0.1.3
+ 
+ - Linux: thêm adapter dùng API public `WebKitInputMethodContext` và `GtkIMMulticontext`; gắn GdkWindow kể cả khi webview đã realize, chuyển tiếp vòng đời bộ gõ và giải phóng các signal/context khi bỏ adapter.
+diff --git a/README.md b/README.md
+index b3a60dc..8b783d9 100644
+--- a/README.md
++++ b/README.md
+@@ -1,32 +1,47 @@
+ # Mộc Notes
+ 
+-## Bản 0.1.3 — preedit và mất focus với Fcitx5
++## Bản 0.1.4 — thanh công cụ liền khung và cảm giác viết
+ 
+-Bản vá này áp dụng lên **0.1.2** và chỉ thay đổi cách tích hợp bộ gõ trên Linux:
++Bản vá này áp dụng lên **0.1.3**.
+ 
+-- Giữ chữ đang ghép ở con trỏ, ẩn riêng gạch chân preedit bằng một underline native trong suốt. Chữ và định dạng gạch chân do người dùng chọn trong ghi chú không bị sửa.
+-- Khi GTK dùng module `fcitx`, cho bộ gõ hoàn tất focus-out trước handler mặc định của WebKit, để WebKit không xác nhận một từ rồi lại nhận thêm chính từ đó từ Fcitx.
+-- Giữ focus on hover. Không bắt cửa sổ lấy lại focus, không giả lập phím Space, không dò/xóa các từ trùng nhau trong tài liệu.
+-- Các module GTK khác, bao gồm `wayland`, giữ thứ tự focus-out thông thường.
+-- Giữ khung cửa sổ riêng, nút đóng/thu nhỏ và góc 8px của 0.1.2; dùng nguyên identifier và dữ liệu SQLite hiện có.
++- Bỏ dải tiêu đề riêng trong màn hình chính. Nút đóng/thu nhỏ hình tròn nằm trong thanh công cụ của cột đầu tiên đang mở: thư mục, danh sách hoặc vùng viết khi tập trung.
++- Thanh công cụ ba cột cùng một hàng; các nhóm định dạng nằm ngay trên tài liệu. Ở cửa sổ hẹp, menu **Aa** chứa các lệnh định dạng bổ sung.
++- Sidebar sáng dịu hoặc tối theo theme, ghi chú được chọn màu vàng rõ hơn, chữ/icon dễ đọc hơn và vùng viết bắt đầu cao hơn.
++- Caret chuyển động mượt trong phần nội dung. Khi bộ gõ đang ghép chữ, mất focus, chọn vùng hoặc bật giảm chuyển động, dùng caret native. Lớp caret chỉ hiển thị, không sửa nội dung hay selection.
++- Cuộn mượt các nấc bánh xe trong danh sách và nội dung. Cử chỉ trackpad nhỏ, touch, cuộn ngang và thao tác zoom giữ hành vi native. Gõ phím hoặc kéo thanh cuộn dừng chuyển động đang chạy.
++- Độ đậm mặc định của chữ nội dung là **550**, chữ đậm là **700**. Kết quả hiển thị phụ thuộc các độ đậm mà font hệ thống hỗ trợ.
++- Góc cửa sổ vẫn **8px**; kéo, resize, nhấp đúp phóng to và lưu trước khi đóng giữ luồng API Tauri. Mã native sửa Fcitx5 của 0.1.3, identifier và SQLite không đổi.
+ 
+ ### Áp dụng patch
+ 
+ Thoát hẳn Mộc đang chạy, mở terminal trong thư mục gốc dự án:
+ 
+ ```bash
+-git apply --check /duong-dan/moc-notes-v0.1.3.patch
+-git apply /duong-dan/moc-notes-v0.1.3.patch
++git apply --check /duong-dan/moc-notes-v0.1.4.patch
++git apply /duong-dan/moc-notes-v0.1.4.patch
+ npm run tauri dev
+ ```
+ 
+-Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Các dependency C/Rust mới được Cargo giải quyết khi build; phần C dùng GTK3 và WebKitGTK 4.1 đã cần cho Tauri trên Arch. Bản sửa nằm ở native nên chỉ tải lại frontend không có tác dụng. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
++Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Bản này không thêm dependency; không cần cài lại `node_modules` nếu 0.1.3 đã chạy được. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+ 
+-### Kiểm tra trên máy đích
++### Dòng ký tự lạ khi quay lại Fish
+ 
+-Gõ `Xin chào` rồi, khi chưa nhấn Space/dấu câu, di chuột sang cửa sổ khác để focus on hover chuyển focus. Quay lại: nội dung cần vẫn là `Xin chào`, không thêm `chào`. Lặp lại trong ô tiêu đề, đoạn văn và ô bảng. Chữ đang ghép cần hiện tại con trỏ mà không có gạch chân preedit; gạch chân do bấm Ctrl+U vẫn phải được giữ. Thử thêm Backspace/sửa dấu và một từ có emoji kế bên.
++Các đoạn `]11;rgb:…`, `[19;1R` và `[?1;2c` là phản hồi terminal về màu nền, vị trí con trỏ và khả năng thiết bị. Chúng không có dạng lỗi Rust. Fish có tính năng `query-term` để gửi truy vấn và đọc phản hồi; việc phản hồi lọt ra prompt là hướng chẩn đoán phù hợp với log đã báo, nhưng riêng log chưa xác định được toàn bộ chuỗi sự kiện giữa shell, terminal và tiến trình dev.
+ 
+-Mã đã được đối chiếu với luồng reset/focus của GTK, WebKit và Fcitx. Build frontend đạt. Fixture C gọi logic adapter thật, dùng GLib thật và khai báo/đối tượng GTK/WebKit giả lập, đã qua kiểm tra giữ nguyên bytes, vị trí UTF-16, màu underline alpha 0, quyền sở hữu surrounding và không phát commit giả. Môi trường chuẩn bị bản vá không có Cargo hay bộ header phát triển GTK/WebKit nên chưa biên dịch executable Tauri hoặc kiểm thử Fcitx/Mutter trực tiếp. Kiểm thử frontend hoặc fixture mô phỏng không thay thế được bước kiểm tra native trên.
++Để đối chiếu trong một phiên tạm, chạy từ Fish:
++
++```fish
++fish --features=no-query-term
++npm run tauri dev
++```
++
++Sau khi đóng app, xem prompt còn ký tự lạ không. Gõ `exit` để trở về phiên Fish trước. Cách thử này không sửa cấu hình Fish toàn cục; chỉ tắt các truy vấn cho phiên con, nên một số khả năng terminal mà Fish tự phát hiện có thể không bật trong phiên đó.
++
++Nguồn: [Fish — feature flags và query-term](https://fishshell.com/docs/current/language.html#future-feature-flags), [Fish — tùy chọn --features](https://fishshell.com/docs/current/cmds/fish.html), [XTerm — control sequences](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html).
++
++### Phần bộ gõ được giữ từ 0.1.3
++
++Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.4 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
+ 
+ ### Công tắc chẩn đoán, chỉ cho tiến trình này
+ 
+@@ -60,7 +75,7 @@ Mộc dùng **Tauri 2 + React + TypeScript + Tiptap**, lưu ghi chú trên máy
+ - Xuất Markdown; sao lưu và nhập dữ liệu JSON.
+ - Giao diện sáng/tối và bố cục có thể thu gọn để tập trung viết.
+ 
+-Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/resize gọi API cửa sổ Tauri. Bản đầu chưa có vẽ tay, OCR, đính kèm tệp, cộng tác hay AI.
++Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/resize gọi API cửa sổ Tauri. Từ 0.1.4, các điều khiển này nằm trong cùng hàng công cụ với giao diện ứng dụng. Bản đầu chưa có vẽ tay, OCR, đính kèm tệp, cộng tác hay AI.
+ 
+ ### Thao tác nhanh
+ 
+@@ -184,7 +199,7 @@ SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp
+ 
+ Cấu hình 0.1.2 tắt native decoration, bật nền native trong suốt và cắt mặt ứng dụng theo góc 8px. Kéo/resize/thu nhỏ dùng API Tauri và compositor. Hãy chạy trực tiếp trong phiên GNOME đang sử dụng; không cần đặt biến ép backend đồ họa trong lệnh chạy thông thường.
+ 
+-**Khung cửa sổ mới 0.1.2 chưa được kiểm thử trực tiếp trên Arch + GNOME 51 trong môi trường chuẩn bị bản cập nhật.** Kiểm thử giao diện trong trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
++**Người dùng đã chạy thành công bản native 0.1.3; bản bố cục mới 0.1.4 được kiểm tra frontend và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
+ 
+ Nếu gặp lỗi khởi động, chạy từ terminal để lấy thông báo cụ thể:
+ 
+@@ -211,9 +226,9 @@ npx playwright install chromium
+ npm run test:e2e
+ ```
+ 
+-Build TypeScript/Vite đạt; bộ kiểm thử frontend đạt **22/22** và Playwright đạt **12/12**. Trong 12 trường hợp Playwright, 4 trường hợp dùng API JavaScript Tauri thật với IPC giả lập để kiểm tra nút cửa sổ, trạng thái khung và đóng sau khi lưu; 8 trường hợp còn lại kiểm tra dữ liệu, trình soạn thảo và keyboard guard. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Test Rust và bản build native vẫn chưa chạy được trong môi trường chuẩn bị mã nguồn; cần xác nhận trên máy Arch/GNOME 51 đích.
++Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **22/22**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 6 trường hợp cửa sổ qua IPC Tauri giả lập, 4 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản UI 0.1.4 chưa được chạy trực tiếp trên WebKitGTK/Mutter trong môi trường chuẩn bị bản vá.
+ 
+-Dependency JavaScript được cố định trong `package-lock.json`. Chưa có `Cargo.lock` do chưa chạy Cargo; lần build native đầu tiên sẽ giải quyết phiên bản dependency Rust và tạo tệp này. Hãy giữ nó cùng mã nguồn sau khi build thành công để các lần build sau dùng cùng phiên bản.
++Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
+ 
+ | Phần | Vai trò |
+ | --- | --- |
+diff --git a/docs/architecture.md b/docs/architecture.md
+index bb98d6a..faefe92 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -51,7 +51,7 @@ Markdown phục vụ tính di động và khả năng đọc bên ngoài Mộc.
+ 
+ ## Tauri và Linux
+ 
+-Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Hộp thoại và toast định vị trong vùng nội dung để nút cửa sổ vẫn dùng được. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
++Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trong header của cột đầu tiên đang hiển thị, còn `WindowDragRegion` dùng phần không tương tác của các header để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
+ 
+ Bản Linux giữ inline IME preedit bằng `set_enable_preedit(true)` sau khi Wry tạo webview. Từ 0.1.3, `linux_ime_context.c` triển khai API public `WebKitInputMethodContext` với một `GtkIMMulticontext` thuộc sở hữu của adapter. Các signal commit/preedit/surrounding và virtual key/focus/reset/cursor được chuyển tiếp. Adapter tự gắn GdkWindow nếu webview đã realize, theo dõi realize/unrealize bằng liên kết yếu và ngắt các signal GTK khi dispose. Text preedit được trả nguyên bytes; cursor và underline range được tính theo UTF-16 của WebKit. Range có alpha 0 ngăn nhánh tự vẽ underline của WebKit, không đổi mark underline trong tài liệu.
+ 
+@@ -63,9 +63,19 @@ Các command Rust chỉ nên cung cấp thao tác thực sự cần cho ghi chú
+ 
+ Capability cho phép các thao tác window cần thiết: minimize, toggle-maximize, start-dragging, start-resize-dragging, cùng `close` và `destroy`: wrapper `onCloseRequested` của Tauri dùng thao tác `destroy` để hoàn tất đóng cửa sổ sau khi callback cho phép. Nút đóng của `WindowFrame` gọi `close()`, không gọi `destroy()`. Frontend chặn yêu cầu đóng, đợi hàng đợi lưu hoàn tất rồi mới đóng; lỗi lưu giữ cửa sổ mở. Đây là đường thoát bình thường; không bảo đảm giữ những thay đổi chưa ghi khi tiến trình bị cưỡng bức dừng.
+ 
++## Cảm giác soạn thảo từ 0.1.4
++
++`RichEditor` giữ một editor cho mỗi ID ghi chú. Toolbar dùng React portal để hiển thị trong header ứng dụng; đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi header hẹp.
++
++`SmoothCaret` đọc `coordsAtPos` và vẽ một span ngoài `contenteditable`. Nó chỉ ẩn caret native sau khi đã có vị trí hợp lệ, selection văn bản thu gọn và editor còn focus; vị trí DOM phải khớp selection của ProseMirror. Mọi class/attribute của hiệu ứng nằm trên scroller hoặc span bên ngoài cây DOM editor để không kích hoạt DOMObserver của ProseMirror. Composition, key229, blur, selection vùng/bảng, chế độ chỉ đọc và reduced motion khôi phục caret native ngay. Không dispatch transaction, không gọi focus, không sửa nội dung hoặc ngăn sự kiện input. Observer/listener được dọn khi đổi ghi chú; requestAnimationFrame chỉ được lên lịch khi có sự kiện cần cập nhật vị trí.
++
++`installSmoothScroll` chia sẻ cho scroller danh sách và tài liệu. Các bước bánh xe lớn chuyển tới mục tiêu trong 150ms; bước mới cộng dồn hoặc đảo hướng. Trackpad delta nhỏ, touch, cuộn ngang, Ctrl/Meta/Shift và scroller con giữ hành vi native. Phím, pointer/touch, scroll native hoặc thay đổi reduced motion hủy animation đang chạy, để không tranh chấp với caret scrollIntoView. Helper không quản lý nội dung hay selection.
++
+ ## Phạm vi kiểm thử
+ 
+-Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử frontend và 12 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 4 kiểm tra API cửa sổ qua IPC giả lập. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, đồng thời không đóng khi lưu lỗi. Có thể lặp lại kiểm thử giao diện bằng `npx playwright install chromium`, sau đó `npm run test:e2e`. Kiểm thử Rust đã được viết nhưng chưa chạy vì môi trường chuẩn bị thiếu Rust/Cargo và thư viện phát triển Linux cần thiết. Bản native cần tiếp tục xác nhận trên Arch, Wayland, Mutter và GNOME 51; kết quả Chromium không thay thế kết quả WebKitGTK.
++Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử logic và 22 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 6 kiểm tra cửa sổ qua IPC giả lập, 4 kiểm tra caret, 3 kiểm tra cuộn và 1 kiểm tra menu ở cửa sổ 720 × 480. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
++
++Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.4. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
+ 
+ ## Hướng phát triển hợp lý
+ 
+diff --git a/package-lock.json b/package-lock.json
+index be3608e..560fbdb 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "moc-notes",
+-  "version": "0.1.3",
++  "version": "0.1.4",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "moc-notes",
+-      "version": "0.1.3",
++      "version": "0.1.4",
+       "dependencies": {
+         "@tauri-apps/api": "2.13.0",
+         "@tiptap/core": "3.35.2",
+diff --git a/package.json b/package.json
+index 694afa6..98bcd5a 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "moc-notes",
+   "private": true,
+-  "version": "0.1.3",
++  "version": "0.1.4",
+   "description": "A quiet, local-first notes app for Linux.",
+   "type": "module",
+   "engines": {
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index 6d58039..91e756b 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "moc-notes"
+-version = "0.1.3"
++version = "0.1.4"
+ description = "A quiet, offline notes app for Linux"
+ edition = "2021"
+ 
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 26e3714..6f2858d 100644
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://schema.tauri.app/config/2",
+   "productName": "Mộc Notes",
+-  "version": "0.1.3",
++  "version": "0.1.4",
+   "identifier": "dev.moc.notes",
+   "build": {
+     "beforeDevCommand": "npm run dev",
+diff --git a/src/App.tsx b/src/App.tsx
+index 863d34e..149ae89 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+ import {
+-  ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronDown,
++  ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck,
+   CircleAlert, FileText, Folder, FolderInput, FolderPlus, HardDrive, Keyboard,
+   Leaf, Maximize2, Minimize2, Moon, MoreHorizontal, PanelLeft, Pin, PinOff,
+   Plus, RotateCcw, Search, Settings2, SquarePen, Sun, Trash2, X,
+@@ -8,10 +8,11 @@ import {
+ import { invoke } from '@tauri-apps/api/core';
+ import { getCurrentWindow } from '@tauri-apps/api/window';
+ import { RichEditor } from './components/RichEditor';
+-import { WindowFrame } from './components/WindowFrame';
++import { WindowControls, WindowDragRegion, WindowFrame } from './components/WindowFrame';
+ import { docToMarkdown, docToPlainText } from './lib/export';
+ import { MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
+ import { SaveQueue } from './lib/save-queue';
++import { installSmoothScroll } from './lib/smooth-scroll';
+ import { exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
+ import { initialWorkspace } from './seed';
+ import type { Note, SaveStatus, View, Workspace } from './types';
+@@ -45,7 +46,11 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
+       if (event.key !== 'Tab') return;
+       const elements = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], [tabindex="0"]') || []);
+       const first = elements[0]; const last = elements[elements.length - 1];
+-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
++      // Native window controls stay usable while a dialog is open. Restore
++      // modal focus when Tab resumes after minimize or a failed close.
++      if (!ref.current?.contains(document.activeElement)) {
++        event.preventDefault(); (event.shiftKey ? last : first)?.focus();
++      } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+     };
+     document.addEventListener('keydown', keydown, true);
+@@ -64,6 +69,8 @@ export default function App() {
+   const [theme, setTheme] = useState(preferences.theme);
+   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
+   const [focus, setFocus] = useState(false);
++  const [toolbarPortal, setToolbarPortal] = useState<HTMLDivElement | null>(null);
++  const [notesScroller, setNotesScroller] = useState<HTMLDivElement | null>(null);
+   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+   const workspaceRef = useRef<Workspace | null>(null);
+   const [loadingError, setLoadingError] = useState('');
+@@ -107,6 +114,8 @@ export default function App() {
+     try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, folders: foldersOpen })); } catch { /* Appearance is optional. */ }
+   }, [theme, foldersOpen]);
+ 
++  useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
++
+   useEffect(() => {
+     if (!toast) return;
+     const id = setTimeout(() => setToast(null), toast.action ? 6500 : 4500);
+@@ -247,7 +256,7 @@ export default function App() {
+   const notification = toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label="Đóng thông báo" onClick={() => setToast(null)}><X size={15} /></button></div>;
+   const onWindowError = (message: string) => setToast({ message });
+ 
+-  if (!workspace) return <WindowFrame onError={onWindowError}><div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
++  if (!workspace) return <WindowFrame onError={onWindowError} fallbackTitlebar><div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
+     {loadingError ? <><p>Không mở được dữ liệu ghi chú.</p><pre>{loadingError}</pre><p>Dữ liệu hiện có được giữ nguyên. Hãy kiểm tra quyền truy cập hoặc dung lượng ổ đĩa rồi thử lại.</p><button className="primary-button" onClick={() => setLoadAttempt(n => n + 1)}>Thử lại</button></> : <p className="muted">Đang mở góc nhỏ của bạn…</p>}
+   </div>{notification}</WindowFrame>;
+ 
+@@ -266,13 +275,17 @@ export default function App() {
+ 
+   return <WindowFrame onError={onWindowError}><div className={`app-shell${foldersOpen && !focus ? ' with-folders' : ''}${focus ? ' focus-mode' : ''}`}>
+     {foldersOpen && !focus && <aside className="folder-panel" aria-label="Thư mục">
+-      <div className="brand"><div className="brand-mark"><Leaf size={22} strokeWidth={1.8} /></div><span>Mộc<span className="brand-dot">.</span></span><span className="brand-subtitle">NOTES</span></div>
+-      <div className="folder-section-label">KHÔNG GIAN CỦA BẠN</div>
++      <WindowDragRegion as="header" className="folder-topbar" aria-label="Thanh công cụ thư mục">
++        <WindowControls /><div className="topbar-spacer" />
++        <IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={20} /></IconButton>
++        <IconButton label="Ẩn thư mục" onClick={() => setFoldersOpen(false)}><PanelLeft size={20} /></IconButton>
++      </WindowDragRegion>
++      <div className="workspace-label"><Leaf size={17} /><span>Mộc Notes</span><small>Trên máy này</small></div>
+       <nav className="folder-navigation">
+         <button className={`nav-item ${view === 'all' ? 'selected' : ''}`} onClick={() => changeView('all')}><FileText size={18} /><span>Tất cả ghi chú</span><small>{liveCount}</small></button>
+         <button className={`nav-item ${view === 'pinned' ? 'selected' : ''}`} onClick={() => changeView('pinned')}><Pin size={17} /><span>Đã ghim</span><small>{pinnedCount}</small></button>
+       </nav>
+-      <div className="folder-section-label label-with-action"><span>THƯ MỤC</span><IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
++      <div className="folder-section-label label-with-action"><span>Thư mục</span><small>{workspace.folders.length}</small></div>
+       <nav className="folder-navigation folder-items">
+         {workspace.folders.map(f => <div className="folder-row" key={f.id}>
+           <button className={`nav-item ${view === `folder:${f.id}` ? 'selected' : ''}`} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span>{f.name}</span><small>{workspace.notes.filter(n => !n.deletedAt && n.folderId === f.id).length}</small></button>
+@@ -280,15 +293,17 @@ export default function App() {
+         </div>)}
+       </nav>
+       <button className={`nav-item trash-nav ${view === 'trash' ? 'selected' : ''}`} onClick={() => changeView('trash')}><Trash2 size={17} /><span>Thùng rác</span><small>{trashCount}</small></button>
+-      <div className="folder-bottom"><div className="local-label"><HardDrive size={15} /><span>{native ? 'Lưu trên máy này' : 'Bản dùng thử trên web'}</span></div><p>Một khoảng yên cho ý tưởng.</p></div>
++      <div className="folder-bottom"><div className="local-label"><HardDrive size={15} /><span>{native ? 'Lưu trên máy này' : 'Bản dùng thử trên web'}</span></div><p>Ghi chú của riêng bạn.</p></div>
+     </aside>}
+ 
+     {!focus && <section className="notes-panel" aria-label="Danh sách ghi chú">
+-      <header className="list-topbar"><IconButton label={foldersOpen ? 'Ẩn thư mục' : 'Hiện thư mục'} active={foldersOpen} onClick={() => setFoldersOpen(!foldersOpen)}><PanelLeft size={21} /></IconButton>
+-        {!foldersOpen && <span className="compact-brand">mộc<span>.</span></span>}
+-        <div className="topbar-spacer" /><IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={22} /></IconButton>
+-      </header>
+-      <div className="list-heading"><div><h1>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>
++      <WindowDragRegion as="header" className={`list-topbar${!foldersOpen ? ' has-window-controls' : ''}`} aria-label="Thanh công cụ ghi chú">
++        {!foldersOpen && <><WindowControls /><IconButton label="Hiện thư mục" onClick={() => setFoldersOpen(true)}><PanelLeft size={20} /></IconButton></>}
++        <div className="list-heading"><h1 title={viewName}>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>
++        <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>
++      </WindowDragRegion>
++      <div className="list-search-row">
++      <label className="search-field"><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm kiếm" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd title="Ctrl+Shift+F">⌕</kbd>}</label>
+         <div className="menu-anchor" data-menu-anchor><IconButton label="Sắp xếp và chọn danh sách" onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
+           {menu === 'sort' && <div className="dropdown list-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
+             <div className="menu-heading">SẮP XẾP THEO</div>
+@@ -301,8 +316,7 @@ export default function App() {
+           </div>}
+         </div>
+       </div>
+-      <label className="search-field"><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm trong ghi chú" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd title="Ctrl+Shift+F">⌕</kbd>}</label>
+-      <div className="notes-scroll">
++      <div className="notes-scroll" ref={setNotesScroller}>
+         {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === 'Đã ghim' && <Pin size={12} />}{group}</h2>
+           {items.map(note => <button className={`note-card ${selected?.id === note.id ? 'selected' : ''}`} key={note.id} aria-pressed={selected?.id === note.id} onClick={() => { setSelectedId(note.id); setMenu(null); }}>
+             <div className="note-card-title">{note.title.trim() || 'Ghi chú mới'}</div>
+@@ -315,12 +329,16 @@ export default function App() {
+     </section>}
+ 
+     <main className="editor-panel">
+-      <header className="document-topbar">
+-        <div className="document-breadcrumb"><IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton><span className="breadcrumb-divider" />{selected && <><Folder size={14} /><span>{folderOfSelected?.name}</span><ChevronDown size={12} /></>}</div>
+-        <div className="document-actions"><span className={`save-state ${saveStatus}`} aria-live="polite">{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span>{saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu'}</span></span>
+-          <span className="action-divider" />
++      <WindowDragRegion as="header" className="document-topbar" aria-label="Thanh công cụ soạn thảo">
++        <div className="document-navigation">
++          {focus && <WindowControls />}
++          <IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
++          {focus && <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>}
++        </div>
++        <div className="document-formatting-slot" ref={setToolbarPortal} />
++        <div className="document-actions">
+           {selected && !selected.deletedAt && <IconButton label={selected.pinned ? 'Bỏ ghim ghi chú' : 'Ghim ghi chú'} active={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
+-          <IconButton label="Xuất Markdown (Ctrl+Shift+E)" disabled={!selected} onClick={() => void exportNote()}><ArrowDownToLine size={19} /></IconButton>
++          <IconButton className="document-export" label="Xuất Markdown (Ctrl+Shift+E)" disabled={!selected} onClick={() => void exportNote()}><ArrowDownToLine size={19} /></IconButton>
+           <div className="menu-anchor" data-menu-anchor><IconButton label="Thao tác ghi chú" disabled={!selected} onClick={() => setMenu(menu === 'note' ? null : 'note')}><MoreHorizontal size={21} /></IconButton>
+             {menu === 'note' && selected && <div className="dropdown note-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
+               {selected.deletedAt ? <><button role="menuitem" onClick={() => { restoreNote(selected); setMenu(null); }}><RotateCcw size={16} />Khôi phục ghi chú</button><button role="menuitem" className="danger" onClick={() => { setModal({ type: 'delete', noteId: selected.id }); setMenu(null); }}><Trash2 size={16} />Xoá vĩnh viễn…</button></> : <>
+@@ -332,17 +350,18 @@ export default function App() {
+             </div>}
+           </div>
+         </div>
+-      </header>
++      </WindowDragRegion>
+ 
+       {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>Chưa lưu được: {saveError}. Hãy giữ cửa sổ này mở.</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>Thử lưu lại</button><button onClick={() => void backup()}>Xuất bản sao</button></div>}
+       {selected ? <>
+         {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>Ghi chú này đang ở trong thùng rác.</span><button onClick={() => restoreNote(selected)}>Khôi phục</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>Xoá vĩnh viễn</button></div>}
+-        <RichEditor key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
++        <RichEditor toolbarPortal={toolbarPortal} key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
+           onTitleChange={title => updateNote(selected.id, { title })}
+           onChange={(content, plainText) => updateNote(selected.id, { content, plainText })}
+-          meta={<>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
+-        <footer className="editor-footer"><span>{wordCount} từ<span className="footer-dot">·</span>{selected.plainText.length} ký tự</span><span>{selected.deletedAt ? 'Chỉ đọc' : 'Ý tưởng của bạn, không gian của bạn.'}<Leaf size={12} /></span></footer>
++          meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
++
+       </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>Cho ý tưởng một chỗ ở.</h2><p>Chọn một ghi chú để đọc lại,<br />hoặc bắt đầu với một trang mới.</p><button className="primary-button" onClick={createNote}><Plus size={17} />Ghi chú mới<kbd>Ctrl N</kbd></button></div>}
++      <footer className="editor-footer"><span className={`save-state ${saveStatus}`} aria-live="polite">{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span>{saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu'}</span></span><span>{selected ? <>{wordCount} từ<span className="footer-dot">·</span>{selected.plainText.length} ký tự{selected.deletedAt && <span className="readonly-label">Chỉ đọc</span>}</> : 'Mộc Notes'}</span></footer>
+     </main>
+ 
+     <input type="file" ref={fileRef} accept=".json,application/json" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void importBackup(file); }} />
+@@ -361,7 +380,7 @@ export default function App() {
+     {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setModal(null)}>Giữ lại</button><button className="danger-button" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</button></div></Dialog>}
+ 
+     {modal?.type === 'settings' && <Dialog title="Góc nhỏ của bạn" onClose={() => setModal(null)}>
+-      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.3</span></p>
++      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.4</span></p>
+       <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch"><button className={theme === 'light' ? 'selected' : ''} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</button><button className={theme === 'dark' ? 'selected' : ''} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</button></div></div>
+       <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{dataPath && <code className="data-path">{dataPath}</code>}
+         <div className="backup-actions"><button className="secondary-button" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</button><button className="secondary-button" disabled={importBusy} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>
+@@ -375,6 +394,7 @@ export default function App() {
+ }
+ 
+ function menuKeys(event: React.KeyboardEvent<HTMLDivElement>) {
++  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+   event.preventDefault();
+   const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+diff --git a/src/components/RichEditor.tsx b/src/components/RichEditor.tsx
+index 30376b2..68e7142 100644
+--- a/src/components/RichEditor.tsx
++++ b/src/components/RichEditor.tsx
+@@ -1,8 +1,11 @@
+ import { useEffect, useRef, useState, type ReactNode } from 'react';
++import { createPortal } from 'react-dom';
+ import type { Editor, JSONContent } from '@tiptap/core';
+ import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
+ import Placeholder from '@tiptap/extension-placeholder';
+ import { richContentExtensions } from '../lib/schema';
++import { installSmoothScroll } from '../lib/smooth-scroll';
++import { SmoothCaret } from './SmoothCaret';
+ import {
+   Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
+   List, ListOrdered, ListTodo, Minus, Quote, Redo2, Table2, Type, Underline, Undo2,
+@@ -18,6 +21,7 @@ export interface RichEditorProps {
+   editable?: boolean;
+   onChange: (content: JSONContent, plainText: string) => void;
+   onReady?: (editor: Editor | null) => void;
++  toolbarPortal?: HTMLElement | null;
+ }
+ 
+ interface ToolButtonProps {
+@@ -50,7 +54,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
+  * history; normal content updates never call setContent or disturb an IME session.
+  */
+ export function RichEditor({
+-  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady,
++  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady, toolbarPortal,
+ }: RichEditorProps) {
+   const changeRef = useRef(onChange);
+   const readyRef = useRef(onReady);
+@@ -61,6 +65,7 @@ export function RichEditor({
+   const menuRef = useRef<HTMLDivElement>(null);
+   const formatTrigger = useRef<HTMLButtonElement>(null);
+   const tableTrigger = useRef<HTMLButtonElement>(null);
++  const pageScrollRef = useRef<HTMLDivElement>(null);
+ 
+   const editor = useEditor({
+     extensions: [
+@@ -112,12 +117,26 @@ export function RichEditor({
+     return () => readyRef.current?.(null);
+   }, [editor]);
+ 
++  useEffect(() => {
++    const scroller = pageScrollRef.current;
++    if (scroller) return installSmoothScroll(scroller);
++  }, []);
++
+   useEffect(() => {
+     if (!menu) return;
++    const fitMenu = () => {
++      const popover = menuRef.current;
++      if (!popover) return;
++      popover.style.setProperty('--editor-menu-shift', '0px');
++      const bounds = popover.getBoundingClientRect();
++      const shift = Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right));
++      popover.style.setProperty('--editor-menu-shift', `${shift}px`);
++    };
+     const dismiss = (event: PointerEvent) => {
+       if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
+     };
+     const escape = (event: KeyboardEvent) => {
++      if (event.isComposing || event.keyCode === 229) return;
+       if (event.key !== 'Escape') return;
+       event.preventDefault();
+       setMenu(null);
+@@ -125,10 +144,13 @@ export function RichEditor({
+     };
+     document.addEventListener('pointerdown', dismiss);
+     document.addEventListener('keydown', escape);
++    window.addEventListener('resize', fitMenu);
++    fitMenu();
+     menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+     return () => {
+       document.removeEventListener('pointerdown', dismiss);
+       document.removeEventListener('keydown', escape);
++      window.removeEventListener('resize', fitMenu);
+     };
+   }, [menu]);
+ 
+@@ -145,10 +167,9 @@ export function RichEditor({
+     { label: 'Đường phân cách', icon: <Minus size={17} />, active: false, command: (instance: Editor) => instance.chain().focus().setHorizontalRule().run(), shortcut: '' },
+   ];
+ 
+-  return (
+-    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
+-      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
+-        <div className="editor-tools-group">
++  const toolbar = (
++      <div className={`editor-toolbar${toolbarPortal ? ' is-docked' : ''}`} ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
++        <div className="editor-tools-group editor-typography-tools">
+           <div className="editor-menu-anchor">
+             <button
+               ref={formatTrigger}
+@@ -170,18 +191,36 @@ export function RichEditor({
+                     {option.active ? <Check size={14} className="menu-check" /> : option.shortcut && <kbd>{option.shortcut}</kbd>}
+                   </button>
+                 ))}
++                <div className="editor-compact-options">
++                  <div className="editor-popover-divider" />
++                  <div className="editor-popover-heading">ĐỊNH DẠNG</div>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bold ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleBold().run())}><Bold size={17} /><span>In đậm</span>{selection?.bold && <Check size={14} className="menu-check" />}</button>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.italic ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleItalic().run())}><Italic size={17} /><span>In nghiêng</span>{selection?.italic && <Check size={14} className="menu-check" />}</button>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.underline ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleUnderline().run())}><Underline size={17} /><span>Gạch chân</span>{selection?.underline && <Check size={14} className="menu-check" />}</button>
++                  <div className="editor-popover-divider" />
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bullet ?? false} onClick={() => run(e => e.chain().focus().toggleBulletList().run())}><List size={17} /><span>Danh sách gạch đầu dòng</span>{selection?.bullet && <Check size={14} className="menu-check" />}</button>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.ordered ?? false} onClick={() => run(e => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={17} /><span>Danh sách đánh số</span>{selection?.ordered && <Check size={14} className="menu-check" />}</button>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.quote ?? false} onClick={() => run(e => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /><span>Trích dẫn</span>{selection?.quote && <Check size={14} className="menu-check" />}</button>
++                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.code ?? false} onClick={() => run(e => e.chain().focus().toggleCodeBlock().run())}><Code2 size={17} /><span>Khối mã</span>{selection?.code && <Check size={14} className="menu-check" />}</button>
++                  <div className="editor-popover-divider" />
++                  <button type="button" role="menuitem" disabled={!selection?.canUndo} onClick={() => run(e => e.chain().focus().undo().run())}><Undo2 size={17} /><span>Hoàn tác</span><kbd>Ctrl Z</kbd></button>
++                  <button type="button" role="menuitem" disabled={!selection?.canRedo} onClick={() => run(e => e.chain().focus().redo().run())}><Redo2 size={17} /><span>Làm lại</span><kbd>Ctrl Shift Z</kbd></button>
++                </div>
+               </div>
+             )}
+           </div>
+-          <span className="editor-group-divider" />
++          <span className="editor-type-inline"><span className="editor-group-divider" />
+           <ToolButton label="In đậm (Ctrl+B)" active={selection?.bold} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBold().run())}><Bold size={17} /></ToolButton>
+           <ToolButton label="In nghiêng (Ctrl+I)" active={selection?.italic} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleItalic().run())}><Italic size={17} /></ToolButton>
+           <ToolButton label="Gạch chân (Ctrl+U)" active={selection?.underline} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}><Underline size={17} /></ToolButton>
++          </span>
+         </div>
+         <div className="editor-tools-group">
+           <ToolButton label="Danh sách đánh dấu" active={selection?.task} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleTaskList().run())}><ListTodo size={19} /></ToolButton>
++          <span className="editor-list-secondary">
+           <ToolButton label="Danh sách gạch đầu dòng" active={selection?.bullet} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBulletList().run())}><List size={18} /></ToolButton>
+           <ToolButton label="Danh sách đánh số" active={selection?.ordered} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={18} /></ToolButton>
++          </span>
+         </div>
+         <div className="editor-tools-group">
+           <div className="editor-menu-anchor">
+@@ -213,15 +252,21 @@ export function RichEditor({
+               </div>
+             )}
+           </div>
+-          <ToolButton label="Trích dẫn" active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
++          <span className="editor-insert-secondary"><ToolButton label="Trích dẫn" active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
+           <ToolButton label="Khối mã" active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
++          </span>
+         </div>
+         <div className="editor-tools-group editor-history-tools">
+           <ToolButton label="Hoàn tác (Ctrl+Z)" disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
+           <ToolButton label="Làm lại (Ctrl+Shift+Z)" disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
+         </div>
+       </div>
+-      <div className="editor-page-scroll">
++  );
++
++  return (
++    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
++      {toolbarPortal ? createPortal(toolbar, toolbarPortal) : toolbar}
++      <div className="editor-page-scroll" ref={pageScrollRef}>
+         <div className="editor-page">
+           {meta && <div className="editor-meta">{meta}</div>}
+           {title !== undefined && (
+@@ -230,24 +275,27 @@ export function RichEditor({
+               placeholder="Ghi chú mới" aria-label="Tiêu đề ghi chú" readOnly={!editable}
+               maxLength={300} spellCheck
+               onKeyDown={(event) => {
+-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
++                if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+                   event.preventDefault();
+                   editor?.chain().focus('start').run();
+                 }
+               }}
+             />
+           )}
+-          <EditorContent editor={editor} />
++          <EditorContent editor={editor} className="editor-document-host" />
+         </div>
++        <SmoothCaret editor={editor} scrollRef={pageScrollRef} enabled={editable} />
+       </div>
+     </section>
+   );
+ }
+ 
+ function navigateMenu(event: React.KeyboardEvent<HTMLDivElement>) {
++  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+   event.preventDefault();
+-  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
++  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
++    .filter(item => item.getClientRects().length > 0);
+   const current = items.indexOf(document.activeElement as HTMLButtonElement);
+   let next = current;
+   if (event.key === 'ArrowDown') next = (current + 1) % items.length;
+diff --git a/src/components/SmoothCaret.tsx b/src/components/SmoothCaret.tsx
+new file mode 100644
+index 0000000..e73916c
+--- /dev/null
++++ b/src/components/SmoothCaret.tsx
+@@ -0,0 +1,259 @@
++import { useEffect, useRef, type RefObject } from 'react';
++import type { Editor } from '@tiptap/core';
++import { TextSelection } from '@tiptap/pm/state';
++
++interface SmoothCaretProps {
++  editor: Editor | null;
++  scrollRef: RefObject<HTMLDivElement | null>;
++  enabled: boolean;
++}
++
++/** A visual companion to the native selection. Never writes to the document,
++ * selection, focus or IME; native rendering takes over whenever it is safer. */
++export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
++  const caretRef = useRef<HTMLSpanElement>(null);
++
++  useEffect(() => {
++    const scroller = scrollRef.current;
++    const caret = caretRef.current;
++    if (!editor || editor.isDestroyed || !enabled || !scroller || !caret) return;
++
++    const dom = editor.view.dom;
++    const doc = dom.ownerDocument;
++    const win = doc.defaultView;
++    if (!win) return;
++    const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
++    let disposed = false;
++    let composing = editor.view.composing;
++    let windowFocused = doc.hasFocus();
++    let frame: number | null = null;
++    let blinkTimer: number | null = null;
++    let visible = false;
++    let lastPosition = '';
++    let interruptedPosition: { transform: string; height: string } | null = null;
++    let resumeAnimation: Animation | null = null;
++
++    const visualPosition = () => {
++      const style = win.getComputedStyle(caret);
++      return { transform: style.transform, height: style.height };
++    };
++
++    const hide = () => {
++      // Remove the native-caret override synchronously, especially for IME and
++      // focus-on-hover. A hidden overlay also cannot enlarge the scroll area.
++      scroller.classList.remove('smooth-caret-active');
++      caret.hidden = true;
++      visible = false;
++      caret.dataset.blinking = 'false';
++      interruptedPosition = null;
++      resumeAnimation?.cancel();
++      resumeAnimation = null;
++      if (blinkTimer !== null) win.clearTimeout(blinkTimer);
++      blinkTimer = null;
++    };
++
++    const canShow = (verifyPosition = true) => {
++      if (disposed || editor.isDestroyed || !editor.isEditable || reducedMotion.matches
++        || composing || editor.view.composing || !windowFocused || !dom.isConnected
++        || doc.visibilityState !== 'visible' || !doc.hasFocus() || !editor.view.hasFocus()) return false;
++      const selection = editor.state.selection;
++      const nativeSelection = doc.getSelection();
++      if (!(selection instanceof TextSelection) || !selection.empty || !selection.$head.parent.isTextblock
++        || !nativeSelection?.rangeCount || !nativeSelection.isCollapsed
++        || !nativeSelection.focusNode || !dom.contains(nativeSelection.focusNode)) return false;
++      if (!verifyPosition) return true;
++      try {
++        // Native selectionchange can precede the editor transaction. Keep the
++        // real caret until both agree, rather than drawing at a stale position.
++        return editor.view.posAtDOM(nativeSelection.focusNode, nativeSelection.focusOffset) === selection.head;
++      } catch {
++        return false;
++      }
++    };
++
++    const update = () => {
++      frame = null;
++      if (!canShow(false)) return hide();
++      if (!canShow()) {
++        // Yield to the native caret while model/DOM selection reconcile, but
++        // retain the last visual origin for a smooth return on the next event.
++        const origin = interruptedPosition ?? (visible ? visualPosition() : null);
++        hide();
++        interruptedPosition = origin;
++        return;
++      }
++
++      let rect: { left: number; right: number; top: number; bottom: number };
++      try {
++        rect = editor.view.coordsAtPos(editor.state.selection.head, 1);
++      } catch {
++        // A native selection can briefly lead the editor's DOM reconciliation.
++        return hide();
++      }
++      if (![rect.left, rect.right, rect.top, rect.bottom].every(Number.isFinite)
++        || rect.bottom <= rect.top) return hide();
++
++      const scrollRect = scroller.getBoundingClientRect();
++      const originX = scrollRect.left + scroller.clientLeft;
++      const originY = scrollRect.top + scroller.clientTop;
++      let left = originX;
++      let right = originX + scroller.clientWidth;
++      let top = originY;
++      let bottom = originY + scroller.clientHeight;
++
++      // The overlay lives outside contenteditable, so honor the clipping of
++      // nested table/code scrollers as well as the main document viewport.
++      const focusNode = doc.getSelection()?.focusNode;
++      let ancestor = focusNode?.nodeType === 1 ? focusNode as Element : focusNode?.parentElement;
++      while (ancestor && ancestor !== scroller) {
++        const style = win.getComputedStyle(ancestor);
++        const clipsX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
++        const clipsY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
++        if (clipsX || clipsY) {
++          const bounds = ancestor.getBoundingClientRect();
++          if (clipsX) {
++            left = Math.max(left, bounds.left + ancestor.clientLeft);
++            right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
++          }
++          if (clipsY) {
++            top = Math.max(top, bounds.top + ancestor.clientTop);
++            bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
++          }
++        }
++        ancestor = ancestor.parentElement;
++      }
++      if (rect.left < left || rect.left + 2 > right || rect.top < top || rect.bottom > bottom) return hide();
++
++      const x = rect.left - originX + scroller.scrollLeft;
++      const y = rect.top - originY + scroller.scrollTop;
++      const height = rect.bottom - rect.top;
++      const position = `${x}:${y}:${height}`;
++      const resumeFrom = interruptedPosition
++        ?? (resumeAnimation && position !== lastPosition ? visualPosition() : null);
++      caret.dataset.animate = visible || resumeFrom ? 'true' : 'false';
++      caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
++      caret.style.height = `${height}px`;
++      caret.hidden = false;
++      scroller.classList.add('smooth-caret-active');
++      if (resumeFrom) {
++        interruptedPosition = null;
++        resumeAnimation?.cancel();
++        // display:none correctly removes a hidden caret from scroll overflow,
++        // but resets CSS transitions; an explicit short animation bridges that
++        // single reconciliation gap without keeping an offscreen element alive.
++        const animation = caret.animate([
++          resumeFrom,
++          { transform: caret.style.transform, height: caret.style.height },
++        ], { duration: 90, easing: 'cubic-bezier(.2, .8, .2, 1)' });
++        resumeAnimation = animation;
++        animation.onfinish = () => {
++          if (resumeAnimation === animation) resumeAnimation = null;
++        };
++      }
++
++      if (!visible || position !== lastPosition) {
++        caret.dataset.blinking = 'false';
++        if (blinkTimer !== null) win.clearTimeout(blinkTimer);
++        blinkTimer = win.setTimeout(() => {
++          blinkTimer = null;
++          if (!disposed && visible) caret.dataset.blinking = 'true';
++        }, 550);
++      }
++      lastPosition = position;
++      visible = true;
++    };
++
++    const schedule = () => {
++      // Range/cell/node selections must immediately regain their native caret.
++      // Input capture runs before the editor reconciles its model. Check position
++      // agreement in the measurement frame, so normal typing keeps its animation.
++      if (!canShow(false)) return hide();
++      if (frame === null) frame = win.requestAnimationFrame(update);
++    };
++    const startComposition = () => {
++      composing = true;
++      hide();
++    };
++    const endComposition = () => {
++      composing = false;
++      // The editor's own compositionend handler runs after this capture hook.
++      if (frame === null) frame = win.requestAnimationFrame(update);
++    };
++    const keydown = (event: KeyboardEvent) => {
++      if (event.isComposing || event.keyCode === 229) startComposition();
++    };
++    const input = (event: Event) => {
++      const inputEvent = event as InputEvent;
++      if (inputEvent.isComposing) return startComposition();
++      if (!editor.view.composing && inputEvent.inputType !== 'insertCompositionText') composing = false;
++      schedule();
++    };
++    const focus = () => {
++      windowFocused = doc.hasFocus();
++      if (!editor.view.composing) composing = false;
++      schedule();
++    };
++    const windowBlur = () => {
++      windowFocused = false;
++      hide();
++    };
++    const visibility = () => {
++      if (doc.visibilityState === 'hidden') hide();
++      else schedule();
++    };
++    const motion = () => {
++      if (reducedMotion.matches) hide();
++      else schedule();
++    };
++
++    editor.on('selectionUpdate', schedule);
++    editor.on('transaction', schedule);
++    editor.on('focus', focus);
++    editor.on('blur', hide);
++    editor.on('destroy', hide);
++    dom.addEventListener('compositionstart', startComposition, true);
++    dom.addEventListener('compositionupdate', startComposition, true);
++    dom.addEventListener('compositionend', endComposition, true);
++    dom.addEventListener('keydown', keydown, true);
++    dom.addEventListener('input', input, true);
++    dom.addEventListener('focusout', hide, true);
++    doc.addEventListener('selectionchange', schedule);
++    doc.addEventListener('visibilitychange', visibility);
++    scroller.addEventListener('scroll', schedule, { capture: true, passive: true });
++    win.addEventListener('blur', windowBlur);
++    win.addEventListener('focus', focus);
++    win.addEventListener('resize', schedule);
++    reducedMotion.addEventListener('change', motion);
++    const resize = new ResizeObserver(schedule);
++    resize.observe(scroller);
++    resize.observe(dom);
++    schedule();
++
++    return () => {
++      disposed = true;
++      if (frame !== null) win.cancelAnimationFrame(frame);
++      hide();
++      editor.off('selectionUpdate', schedule);
++      editor.off('transaction', schedule);
++      editor.off('focus', focus);
++      editor.off('blur', hide);
++      editor.off('destroy', hide);
++      dom.removeEventListener('compositionstart', startComposition, true);
++      dom.removeEventListener('compositionupdate', startComposition, true);
++      dom.removeEventListener('compositionend', endComposition, true);
++      dom.removeEventListener('keydown', keydown, true);
++      dom.removeEventListener('input', input, true);
++      dom.removeEventListener('focusout', hide, true);
++      doc.removeEventListener('selectionchange', schedule);
++      doc.removeEventListener('visibilitychange', visibility);
++      scroller.removeEventListener('scroll', schedule, true);
++      win.removeEventListener('blur', windowBlur);
++      win.removeEventListener('focus', focus);
++      win.removeEventListener('resize', schedule);
++      reducedMotion.removeEventListener('change', motion);
++      resize.disconnect();
++    };
++  }, [editor, enabled, scrollRef]);
++
++  return <span ref={caretRef} className="editor-smooth-caret" aria-hidden="true" hidden />;
++}
+diff --git a/src/components/WindowFrame.tsx b/src/components/WindowFrame.tsx
+index 8e561bd..29fda75 100644
+--- a/src/components/WindowFrame.tsx
++++ b/src/components/WindowFrame.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
++import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+ import { isTauri } from '@tauri-apps/api/core';
+ import { getCurrentWindow } from '@tauri-apps/api/window';
+ import { Minus, X } from 'lucide-react';
+@@ -7,6 +7,56 @@ import './window-frame.css';
+ interface WindowFrameProps {
+   children: ReactNode;
+   onError?: (message: string) => void;
++  /** Startup/recovery has no panel toolbar in which to place the controls. */
++  fallbackTitlebar?: boolean;
++}
++
++interface WindowChrome {
++  native: boolean;
++  close: () => void;
++  minimize: () => void;
++  drag: (event: MouseEvent<HTMLElement>) => void;
++}
++
++const WindowChromeContext = createContext<WindowChrome | null>(null);
++
++function useWindowChrome() {
++  const chrome = useContext(WindowChromeContext);
++  if (!chrome) throw new Error('Window controls must be rendered inside WindowFrame.');
++  return chrome;
++}
++
++/** Place once in the first visible panel's toolbar, keeping controls in the UI. */
++export function WindowControls({ className = '' }: { className?: string }) {
++  const chrome = useWindowChrome();
++  const browserHint = 'Chỉ dùng trong ứng dụng desktop';
++  return <div className={`window-controls ${className}`} role="group" aria-label="Điều khiển cửa sổ"
++    data-window-no-drag onMouseDown={event => event.stopPropagation()}>
++    <button
++      type="button" className="window-control window-close"
++      aria-label="Đóng cửa sổ" title={chrome.native ? 'Đóng cửa sổ' : browserHint}
++      disabled={!chrome.native} onClick={chrome.close}
++    ><X size={14} strokeWidth={2} aria-hidden="true" /></button>
++    <button
++      type="button" className="window-control window-minimize"
++      aria-label="Thu nhỏ cửa sổ" title={chrome.native ? 'Thu nhỏ cửa sổ' : browserHint}
++      disabled={!chrome.native} onClick={chrome.minimize}
++    ><Minus size={14} strokeWidth={2} aria-hidden="true" /></button>
++  </div>;
++}
++
++interface WindowDragRegionProps extends HTMLAttributes<HTMLElement> {
++  as?: 'header' | 'div';
++}
++
++/** Interactive descendants keep their normal behavior; only empty chrome drags. */
++export function WindowDragRegion({ as: Element = 'div', className = '', onMouseDown, ...props }: WindowDragRegionProps) {
++  const chrome = useWindowChrome();
++  return <Element {...props} className={`window-drag-region ${className}`} data-window-drag-region
++    onMouseDown={event => {
++      onMouseDown?.(event);
++      if (!event.defaultPrevented) chrome.drag(event);
++    }} />;
+ }
+ 
+ type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0];
+@@ -17,7 +67,7 @@ const resizeDirections: ResizeDirection[] = [
+ ];
+ 
+ /** Native operations belong to the actual window; the browser preview is inert. */
+-export function WindowFrame({ children, onError }: WindowFrameProps) {
++export function WindowFrame({ children, onError, fallbackTitlebar = false }: WindowFrameProps) {
+   const [appWindow] = useState(() => isTauri() ? getCurrentWindow() : null);
+   const [windowState, setWindowState] = useState({ maximized: false, fullscreen: false });
+   const errorRef = useRef(onError);
+@@ -71,23 +121,35 @@ export function WindowFrame({ children, onError }: WindowFrameProps) {
+     };
+   }, [appWindow]);
+ 
+-  const perform = (action: () => Promise<void>, failure: string, refresh = false) => {
++  const perform = useCallback((action: () => Promise<void>, failure: string, refresh = false) => {
+     // Call synchronously from the mouse event. Wayland needs the current input
+     // serial for move/resize; do not defer the native invocation through a timer.
+     void action()
+       .then(() => { if (refresh) refreshRef.current(); })
+       .catch(error => errorRef.current?.(`${failure}: ${String(error)}`));
+-  };
++  }, []);
+ 
+-  const drag = (event: MouseEvent<HTMLElement>) => {
+-    if (!appWindow || event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
++  const drag = useCallback((event: MouseEvent<HTMLElement>) => {
++    if (!appWindow || event.button !== 0 || event.defaultPrevented) return;
++    const target = event.target;
++    if (target instanceof Element && target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"], [role="textbox"], [role="menu"], [data-window-no-drag]')) return;
+     event.preventDefault();
+     if (event.detail === 2) {
+       if (!windowState.fullscreen) perform(() => appWindow.toggleMaximize(), 'Không thay đổi được kích thước cửa sổ', true);
+     } else if (event.detail === 1 && !windowState.fullscreen) {
+       perform(() => appWindow.startDragging(), 'Không kéo được cửa sổ');
+     }
+-  };
++  }, [appWindow, windowState.fullscreen, perform]);
++
++  const close = useCallback(() => {
++    // close() emits CloseRequested so App can save pending edits first.
++    // destroy() would bypass that safeguard and must not be used here.
++    if (appWindow) perform(() => appWindow.close(), 'Không đóng được cửa sổ');
++  }, [appWindow, perform]);
++  const minimize = useCallback(() => {
++    if (appWindow) perform(() => appWindow.minimize(), 'Không thu nhỏ được cửa sổ');
++  }, [appWindow, perform]);
++  const chrome = useMemo(() => ({ native: !!appWindow, close, minimize, drag }), [appWindow, close, minimize, drag]);
+ 
+   const resize = (event: MouseEvent<HTMLDivElement>, direction: ResizeDirection) => {
+     if (!appWindow || event.button !== 0 || windowState.maximized || windowState.fullscreen) return;
+@@ -97,34 +159,16 @@ export function WindowFrame({ children, onError }: WindowFrameProps) {
+   };
+ 
+   const stateClass = `${windowState.maximized ? ' is-maximized' : ''}${windowState.fullscreen ? ' is-fullscreen' : ''}`;
+-  const browserHint = 'Chỉ dùng trong ứng dụng desktop';
+ 
+-  return <div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
+-    <header className="window-titlebar" aria-label="Thanh tiêu đề cửa sổ" onMouseDown={drag}>
+-      <div className="window-controls" role="group" aria-label="Điều khiển cửa sổ">
+-        <button
+-          type="button" className="window-control window-close"
+-          aria-label="Đóng cửa sổ" title={appWindow ? 'Đóng cửa sổ' : browserHint}
+-          disabled={!appWindow} onMouseDown={event => event.stopPropagation()}
+-          onClick={() => {
+-            // close() emits CloseRequested so App can save pending edits first.
+-            // destroy() would bypass that safeguard and must not be used here.
+-            if (appWindow) perform(() => appWindow.close(), 'Không đóng được cửa sổ');
+-          }}
+-        ><X size={13} strokeWidth={1.9} aria-hidden="true" /></button>
+-        <button
+-          type="button" className="window-control window-minimize"
+-          aria-label="Thu nhỏ cửa sổ" title={appWindow ? 'Thu nhỏ cửa sổ' : browserHint}
+-          disabled={!appWindow} onMouseDown={event => event.stopPropagation()}
+-          onClick={() => { if (appWindow) perform(() => appWindow.minimize(), 'Không thu nhỏ được cửa sổ'); }}
+-        ><Minus size={13} strokeWidth={1.9} aria-hidden="true" /></button>
+-      </div>
+-      <span className="window-title" aria-hidden="true">Mộc Notes</span>
+-    </header>
++  return <WindowChromeContext.Provider value={chrome}><div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
++    {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label="Thanh công cụ cửa sổ">
++      <WindowControls />
++      <span className="window-startup-title">Mộc Notes</span>
++    </WindowDragRegion>}
+     <div className="window-content">{children}</div>
+     {appWindow && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>
+       <div key={direction} className="window-resize-handle" data-direction={direction}
+         aria-hidden="true" onMouseDown={event => resize(event, direction)} />,
+     )}
+-  </div>;
++  </div></WindowChromeContext.Provider>;
+ }
+diff --git a/src/components/editor.css b/src/components/editor.css
+index 5a31d5c..a7f2f39 100644
+--- a/src/components/editor.css
++++ b/src/components/editor.css
+@@ -7,126 +7,165 @@
+   color: var(--text);
+ }
+ 
++/* The same editor instance can place its toolbar in the app's shared header. */
++.document-formatting-slot { container-type: inline-size; overflow: visible; }
+ .editor-toolbar {
+   display: flex;
+   align-items: center;
+-  gap: 10px;
+-  padding: 16px 30px 15px;
+-  border-bottom: 1px solid var(--border);
+-  min-height: 70px;
++  justify-content: center;
++  gap: 8px;
++  padding: 10px 24px;
++  min-height: 60px;
+   flex: 0 0 auto;
+   position: relative;
+-  z-index: 5;
++  z-index: 10;
++}
++.editor-toolbar.is-docked {
++  width: max-content;
++  max-width: 100%;
++  min-height: 40px;
++  padding: 0;
++  margin: 0 auto;
+ }
+-
+ .editor-tools-group {
+   display: flex;
+   align-items: center;
+-  gap: 2px;
++  gap: 1px;
+   padding: 3px;
+-  border-radius: 11px;
+-  background: var(--panel-soft);
+-  border: 1px solid var(--border);
++  min-height: 40px;
++  border-radius: 22px;
++  background: linear-gradient(180deg, #ffffff08, #ffffff02), var(--panel-soft);
++  border: 1px solid var(--border-soft);
++  box-shadow: inset 0 1px 0 #ffffff08, 0 1px 3px #0000000b;
++}
++:root[data-theme='light'] .editor-tools-group {
++  background: linear-gradient(180deg, #fff, #fafaf8);
++  border-color: #0000000d;
++  box-shadow: inset 0 1px 0 #fff, 0 1px 3px #00000005;
+ }
+-
+ .editor-tool {
+   display: inline-flex;
+   justify-content: center;
+   align-items: center;
+-  width: 32px;
+-  height: 31px;
++  width: 28px;
++  height: 32px;
+   padding: 0;
+   border: 0;
+-  border-radius: 7px;
++  border-radius: 17px;
+   cursor: pointer;
+   background: transparent;
+-  color: var(--muted);
++  color: var(--text);
+   flex: 0 0 auto;
+   transition: color 120ms ease, background 120ms ease;
+ }
+-
+-.editor-tool:hover:not(:disabled) { color: var(--text); background: var(--border); }
++.editor-tool svg { stroke-width: 1.8; }
++.editor-tool:hover:not(:disabled) { background: var(--panel-soft); }
+ .editor-tool.is-active { color: var(--accent); background: var(--accent-soft); }
+-.editor-tool:disabled { opacity: .32; cursor: default; }
++.editor-tool:disabled { opacity: .27; cursor: default; }
+ .editor-tool:focus-visible, .editor-popover button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+-.editor-format-trigger { width: 50px; gap: 5px; }
++.editor-format-trigger { width: 44px; gap: 3px; }
+ .editor-format-trigger > span { font-size: 17px; font-weight: 600; letter-spacing: -.6px; }
++.editor-type-inline, .editor-list-secondary, .editor-insert-secondary { display: inline-flex; align-items: center; gap: 1px; }
+ .editor-group-divider { height: 17px; width: 1px; background: var(--border); margin: 0 3px; }
+-.editor-history-tools { margin-left: auto; border-color: transparent; background: transparent; }
+ .editor-menu-anchor { position: relative; display: flex; }
+-
+ .editor-popover {
+   position: absolute;
+-  top: calc(100% + 11px);
++  top: calc(100% + 10px);
+   left: -4px;
+-  width: 268px;
++  width: 278px;
++  max-width: calc(100vw - 24px);
++  max-height: min(560px, calc(100dvh - 104px));
++  overflow-y: auto;
++  overscroll-behavior: contain;
+   padding: 7px;
+-  background: var(--panel);
++  background: var(--bg);
+   border: 1px solid var(--border);
+-  border-radius: 13px;
+-  box-shadow: 0 12px 38px #0005, 0 2px 6px #0002;
+-  z-index: 40;
++  border-radius: 17px;
++  box-shadow: 0 12px 38px var(--shadow), 0 2px 6px #0000000d;
++  z-index: 60;
++  transform: translateX(var(--editor-menu-shift, 0px));
+ }
+-.editor-popover-heading { font-size: 9px; font-weight: 700; letter-spacing: 1.4px; color: var(--muted); padding: 10px 11px 8px; }
++.editor-popover-heading { font-size: 10px; font-weight: 650; letter-spacing: .9px; color: var(--muted); padding: 10px 11px 8px; }
+ .editor-popover button {
+   appearance: none;
+   display: flex;
+   align-items: center;
+   text-align: left;
+   gap: 10px;
+-  padding: 11px 10px;
++  padding: 10px 11px;
++  min-height: 39px;
+   width: 100%;
+   background: transparent;
+   border: 0;
+-  border-radius: 7px;
++  border-radius: 10px;
+   color: var(--text);
+   font: inherit;
+-  font-size: 12px;
++  font-size: 13px;
+   cursor: pointer;
+ }
+-.editor-popover button:hover, .editor-popover button:focus-visible { background: var(--panel-soft); }
++.editor-popover button:hover:not(:disabled), .editor-popover button:focus-visible { background: var(--panel-soft); }
++.editor-popover button:disabled { opacity: .35; cursor: default; }
+ .editor-popover button > svg { color: var(--muted); }
+ .editor-popover button > span { flex: 1; }
+ .editor-popover button .menu-check { color: var(--accent); }
+-.editor-popover kbd { font-size: 9px; opacity: .55; font-family: inherit; }
+-.editor-table-popover { left: auto; right: -4px; width: 220px; }
+-.editor-popover-divider { border-top: 1px solid var(--border); margin: 5px 8px; }
+-.editor-popover .editor-danger-action { color: #e88278; }
++.editor-popover kbd { font-size: 10px; opacity: .55; font-family: inherit; white-space: nowrap; }
++.editor-table-popover { left: auto; right: -4px; width: 240px; }
++.editor-popover-divider { border-top: 1px solid var(--border-soft); margin: 6px 8px; }
++.editor-popover .editor-danger-action { color: var(--danger); }
++.editor-compact-options { display: none; }
+ 
+-.editor-page-scroll { overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+-.editor-page { width: min(100%, 840px); margin: 0 auto; padding: 39px 55px 90px; min-height: 100%; box-sizing: border-box; }
+-.editor-meta { color: var(--muted); font-size: 11px; text-align: center; margin: 0 0 26px; letter-spacing: .2px; }
++/* Keep primary actions available in narrow panes; the Aa menu holds the rest. */
++@container (max-width: 420px) {
++  .editor-toolbar.is-docked .editor-type-inline,
++  .editor-toolbar.is-docked .editor-list-secondary,
++  .editor-toolbar.is-docked .editor-insert-secondary,
++  .editor-toolbar.is-docked .editor-history-tools { display: none; }
++  .editor-toolbar.is-docked .editor-compact-options { display: block; }
++  .editor-toolbar.is-docked .editor-tool:not(.editor-format-trigger) { width: 34px; }
++  .editor-toolbar.is-docked { gap: 7px; }
++}
++
++.editor-page-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
++.editor-page { display: flex; flex-direction: column; width: min(100%, 940px); margin: 0 auto; padding: 26px clamp(28px, 4vw, 60px) 76px; min-height: 100%; box-sizing: border-box; }
++.editor-document-host { display: flex; flex-direction: column; flex: 1; min-width: 0; }
++.editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--faint); font-size: 12px; text-align: left; margin: 0 0 19px; line-height: 1.5; }
+ .editor-title {
+   display: block;
+   width: 100%;
+   border: 0;
+   padding: 0;
+-  margin: 0 0 24px;
++  margin: 0 0 23px;
+   outline: none;
+   background: transparent;
+   color: var(--text);
+   font-family: inherit;
+-  font-size: clamp(27px, 2.8vw, 35px);
++  font-size: clamp(28px, 2.4vw, 34px);
+   font-weight: 700;
+-  line-height: 1.4;
+-  letter-spacing: -1px;
++  line-height: 1.3;
++  letter-spacing: -.85px;
+   text-overflow: ellipsis;
+ }
+ .editor-title::placeholder { color: var(--muted); opacity: .6; }
+-.moc-document { outline: none; font-size: 14px; line-height: 1.85; overflow-wrap: anywhere; min-height: 320px; caret-color: var(--accent); }
++.moc-document { flex: 1; outline: none; font-size: 16px; font-weight: 550; line-height: 1.75; overflow-wrap: anywhere; min-height: 260px; caret-color: var(--accent); }
++.editor-page-scroll.smooth-caret-active .moc-document { caret-color: transparent; }
++.editor-smooth-caret { position: absolute; top: 0; left: 0; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; user-select: none; z-index: 3; opacity: 1; }
++.editor-smooth-caret[hidden] { display: none; }
++.editor-smooth-caret[data-animate='true'] { transition: transform 90ms cubic-bezier(.2, .8, .2, 1), height 90ms ease; }
++.editor-smooth-caret[data-blinking='true'] { animation: editor-caret-blink 1s step-end infinite; }
++@keyframes editor-caret-blink { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
+ .moc-document > *:first-child { margin-top: 0; }
+ .moc-document > *:last-child { margin-bottom: 0; }
+-.moc-document p { margin: 0 0 14px; }
++.moc-document p { margin: 0 0 16px; }
+ .moc-document h1, .moc-document h2, .moc-document h3 { color: var(--text); line-height: 1.4; letter-spacing: -.5px; font-weight: 650; margin: 27px 0 12px; }
+-.moc-document h1 { font-size: 27px; }
+-.moc-document h2 { font-size: 20px; }
+-.moc-document h3 { font-size: 17px; }
+-.moc-document strong { font-weight: 650; color: var(--text); }
++.moc-document h1 { font-size: 29px; }
++.moc-document h2 { font-size: 23px; }
++.moc-document h3 { font-size: 19px; }
++.moc-document strong { font-weight: 700; color: var(--text); }
+ .moc-document ul, .moc-document ol { padding-left: 25px; margin: 12px 0 18px; }
+ .moc-document li { padding-left: 3px; }
+ .moc-document li p { margin: 4px 0; }
+ .moc-document li::marker { color: var(--muted); }
+-.moc-document blockquote { border-left: 3px solid var(--accent); padding: 6px 0 6px 20px; margin: 23px 0; color: var(--muted); }
++.moc-document blockquote { border-left: 2px solid var(--accent); padding: 6px 0 6px 20px; margin: 23px 0; color: var(--muted); }
+ .moc-document blockquote p:last-child { margin-bottom: 0; }
+ .moc-document code { font: .85em/1.65 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; background: var(--panel-soft); padding: 3px 5px; border-radius: 5px; }
+ .moc-document pre { margin: 20px 0; padding: 18px 20px; background: var(--panel-soft); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+@@ -142,32 +181,38 @@
+ .moc-document ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+ .moc-document ul[data-type='taskList'] li > div > p { margin: 0; }
+ .moc-document ul[data-type='taskList'] li[data-checked='true'] > div > p { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
+-.moc-document ul[data-type='taskList'] input[type='checkbox'] { appearance: none; -webkit-appearance: none; border: 1.5px solid var(--muted); border-radius: 50%; width: 17px; height: 17px; margin: 0; background: transparent; cursor: pointer; position: relative; }
++.moc-document ul[data-type='taskList'] input[type='checkbox'] { appearance: none; -webkit-appearance: none; border: 1.5px solid var(--muted); border-radius: 50%; width: 19px; height: 19px; margin: 0; background: transparent; cursor: pointer; position: relative; }
+ .moc-document ul[data-type='taskList'] input[type='checkbox']:checked { background: var(--accent); border-color: var(--accent); }
+-.moc-document ul[data-type='taskList'] input[type='checkbox']:checked::after { content: ''; position: absolute; width: 7px; height: 4px; border: solid #1b1915; border-width: 0 0 2px 2px; transform: rotate(-45deg); left: 3px; top: 4px; }
++.moc-document ul[data-type='taskList'] input[type='checkbox']:checked::after { content: ''; position: absolute; width: 7px; height: 4px; border: solid #1b1915; border-width: 0 0 2px 2px; transform: rotate(-45deg); left: 4px; top: 5px; }
+ .moc-document ul[data-type='taskList'] input[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+ .moc-document ul[data-type='taskList'] ul { margin: 10px 0; }
+ 
+-.moc-document .tableWrapper { overflow-x: auto; margin: 22px 0; }
+-.moc-document table { border-collapse: collapse; table-layout: fixed; width: 100%; overflow: hidden; margin: 0; }
+-.moc-document td, .moc-document th { border: 1px solid var(--border); min-width: 75px; padding: 9px 13px; position: relative; vertical-align: top; }
++.moc-document .tableWrapper { overflow-x: auto; margin: 23px 0; border: 1px solid var(--border); border-radius: 11px; }
++.moc-document table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; overflow: hidden; margin: 0; }
++.moc-document td, .moc-document th { border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-width: 75px; padding: 11px 14px; position: relative; vertical-align: top; }
++.moc-document tr > :last-child { border-right: 0; }
++.moc-document tr:last-child > * { border-bottom: 0; }
+ .moc-document th { background: var(--panel-soft); text-align: left; font-weight: 650; }
+ .moc-document td > p, .moc-document th > p { margin: 0; }
+ .moc-document .selectedCell::after { background: var(--accent-soft); content: ''; inset: 0; pointer-events: none; position: absolute; z-index: 2; }
+ .moc-document .column-resize-handle { background-color: var(--accent); bottom: -2px; position: absolute; right: -2px; top: 0; width: 3px; pointer-events: none; }
+ .moc-document.resize-cursor { cursor: col-resize; }
+ .is-readonly .moc-document { cursor: default; }
++.is-readonly .editor-page-scroll.smooth-caret-active .moc-document { caret-color: var(--accent); }
++.is-readonly .editor-smooth-caret { display: none; }
+ 
+ @media (max-width: 1120px) {
+-  .editor-toolbar { gap: 6px; padding: 13px 18px; flex-wrap: wrap; }
+-  .editor-page { padding: 32px 36px 70px; }
+-  .editor-tool { width: 29px; }
+-  .editor-format-trigger { width: 46px; }
++  .editor-toolbar:not(.is-docked) { gap: 6px; padding: 10px 18px; flex-wrap: wrap; }
++  .editor-page { padding: 24px 32px 64px; }
+ }
+ @media (max-width: 700px) {
+-  .editor-toolbar { padding: 10px 13px; gap: 7px; }
+-  .editor-page { padding: 27px 24px 65px; }
+-  .editor-history-tools { margin-left: 0; }
+-  .editor-title { font-size: 27px; }
+-  .moc-document { font-size: 14px; }
++  .editor-toolbar:not(.is-docked) { padding: 10px 13px; gap: 7px; }
++  .editor-page { padding: 23px 24px 58px; }
++  .editor-title { font-size: 28px; }
++  .moc-document { font-size: 15px; }
++}
++@media (prefers-reduced-motion: reduce) {
++  .editor-tool { transition: none; }
++  .editor-page-scroll.smooth-caret-active .moc-document { caret-color: var(--accent); }
++  .editor-smooth-caret { display: none; transition: none; animation: none; }
+ }
+diff --git a/src/components/window-frame.css b/src/components/window-frame.css
+index c59daa6..c00dfc1 100644
+--- a/src/components/window-frame.css
++++ b/src/components/window-frame.css
+@@ -13,53 +13,71 @@
+   background: var(--bg);
+ }
+ 
+-.window-titlebar {
++.window-drag-region {
++  user-select: none;
++  -webkit-user-select: none;
++  touch-action: none;
++}
++
++.window-drag-region :is(input, textarea, [contenteditable='true']) {
++  user-select: text;
++  -webkit-user-select: text;
++  touch-action: auto;
++}
++
++.window-startup-toolbar {
+   position: relative;
+   display: flex;
+   align-items: center;
+-  flex: 0 0 34px;
+-  height: 34px;
++  flex: 0 0 60px;
++  height: 60px;
+   min-width: 0;
+-  padding: 0 8px;
+-  border-bottom: 1px solid var(--border-soft);
++  padding: 0 18px;
+   background: var(--bg);
+-  user-select: none;
+-  -webkit-user-select: none;
+-  touch-action: none;
+ }
+ 
+ .window-controls {
+   position: relative;
+   z-index: 1;
+   display: flex;
++  flex: 0 0 auto;
+   align-items: center;
+-  gap: 3px;
++  gap: 7px;
++  padding: 0;
+ }
+ 
+ .window-control {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+-  flex: 0 0 28px;
+-  width: 28px;
+-  height: 25px;
++  flex: 0 0 30px;
++  width: 30px;
++  height: 30px;
+   margin: 0;
+   padding: 0;
+-  border: 0;
+-  border-radius: 5px;
+-  background: transparent;
+-  color: var(--muted);
++  border: 1px solid #ffffff05;
++  border-radius: 50%;
++  background: #ffffff12;
++  color: var(--text);
+   cursor: default;
+   transition: color 100ms ease, background 100ms ease;
+ }
+ 
+ .window-control > svg { pointer-events: none; }
+-.window-control:hover:not(:disabled) { background: var(--panel-soft); color: var(--text); }
+-.window-control.window-close:hover:not(:disabled) { background: #c7544c; color: #fff; }
+-.window-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
++.window-control:hover:not(:disabled) { background: #ffffff20; }
++.window-control:active:not(:disabled) { background: #ffffff2b; }
++.window-control.window-close:hover:not(:disabled) { border-color: transparent; background: #c75049; color: #fff; }
++.window-control.window-close:active:not(:disabled) { background: #b23d36; }
++.window-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+ .window-control:disabled { opacity: .35; }
+ 
+-.window-title {
++:root[data-theme='light'] .window-control { border-color: transparent; background: #24242a0d; }
++:root[data-theme='light'] .window-control:hover:not(:disabled) { background: #24242a18; }
++:root[data-theme='light'] .window-control:active:not(:disabled) { background: #24242a25; }
++:root[data-theme='light'] .window-control.window-close:hover:not(:disabled) { background: #c75049; color: #fff; }
++:root[data-theme='light'] .window-control.window-close:active:not(:disabled) { background: #b23d36; }
++
++.window-startup-title {
+   position: absolute;
+   left: 50%;
+   top: 50%;
+@@ -69,9 +87,8 @@
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   color: var(--muted);
+-  font-size: 11px;
+-  font-weight: 550;
+-  letter-spacing: .1px;
++  font-size: 13px;
++  font-weight: 600;
+   pointer-events: none;
+ }
+ 
+diff --git a/src/lib/smooth-scroll.ts b/src/lib/smooth-scroll.ts
+new file mode 100644
+index 0000000..f9a55db
+--- /dev/null
++++ b/src/lib/smooth-scroll.ts
+@@ -0,0 +1,123 @@
++/** Smooth coarse wheel steps without changing document content or selection.
++ * Precise trackpad input, touch, horizontal scrolling and zoom stay native. */
++export function installSmoothScroll(element: HTMLElement): () => void {
++  const doc = element.ownerDocument;
++  const view = doc.defaultView;
++  if (!view) return () => {};
++
++  const reducedMotion = view.matchMedia('(prefers-reduced-motion: reduce)');
++  const duration = 150;
++  let frame: number | null = null;
++  let target = element.scrollTop;
++  let from = target;
++  let started = 0;
++  let lastWritten = target;
++  let disposed = false;
++
++  const limit = () => Math.max(0, element.scrollHeight - element.clientHeight);
++  const clamp = (value: number) => Math.max(0, Math.min(limit(), value));
++
++  const cancel = () => {
++    if (frame !== null) view.cancelAnimationFrame(frame);
++    frame = null;
++    target = lastWritten = element.scrollTop;
++  };
++
++  const write = (top: number) => {
++    // Explicit instant writes avoid a second animation if CSS scroll-behavior
++    // is smooth. The only easing here belongs to this short wheel animation.
++    element.scrollTo({ top, behavior: 'instant' });
++    lastWritten = element.scrollTop;
++  };
++
++  const tick = (time: number) => {
++    frame = null;
++    if (disposed || reducedMotion.matches) return cancel();
++    // Caret scrollIntoView, a scrollbar drag, or another native scroll wins.
++    if (Math.abs(element.scrollTop - lastWritten) > 1) return cancel();
++    target = clamp(target);
++    const progress = Math.max(0, Math.min(1, (time - started) / duration));
++    const eased = 1 - Math.pow(1 - progress, 3);
++    write(from + (target - from) * eased);
++    if (progress >= 1 || Math.abs(element.scrollTop - target) < .5) {
++      write(target);
++      return;
++    }
++    frame = view.requestAnimationFrame(tick);
++  };
++
++  const nestedScrollerHandles = (event: WheelEvent) => {
++    let node = event.target instanceof view.Element ? event.target : null;
++    while (node && node !== element) {
++      if (node.matches('select, input[type="number"], [data-native-scroll]')) return true;
++      const style = view.getComputedStyle(node);
++      const max = node.scrollHeight - node.clientHeight;
++      if (max > 1 && /^(auto|scroll|overlay)$/.test(style.overflowY)) {
++        const canMove = event.deltaY < 0 ? node.scrollTop > 0 : node.scrollTop < max - 1;
++        if (canMove || /^(contain|none)$/.test(style.overscrollBehaviorY)) return true;
++      }
++      node = node.parentElement;
++    }
++    return false;
++  };
++
++  const wheel = (event: WheelEvent) => {
++    if (event.defaultPrevented || !event.cancelable || reducedMotion.matches
++      || event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY
++      || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
++      || nestedScrollerHandles(event)) {
++      cancel();
++      return;
++    }
++
++    // Small pixel deltas already describe continuous movement. Preserve that
++    // precision instead of adding another inertial tail to a trackpad gesture.
++    if (event.deltaMode === 0 && Math.abs(event.deltaY) < 32) {
++      cancel();
++      return;
++    }
++
++    const style = view.getComputedStyle(element);
++    const line = Number.parseFloat(style.lineHeight) || (Number.parseFloat(style.fontSize) || 16) * 1.5;
++    const multiplier = event.deltaMode === 1 ? line : event.deltaMode === 2 ? element.clientHeight : 1;
++    const delta = event.deltaY * multiplier;
++    const current = element.scrollTop;
++    if (!Number.isFinite(delta) || !element.clientHeight || !limit()) return cancel();
++    if (frame !== null && Math.abs(current - lastWritten) > 1) cancel();
++
++    // Reverse immediately, rather than first finishing an accumulated downward
++    // target when the user has already started scrolling upward (or vice versa).
++    const reversing = frame !== null && (target - current) * delta < 0;
++    const next = clamp((frame === null || reversing ? current : target) + delta);
++    if (Math.abs(next - current) < .5) return cancel();
++
++    event.preventDefault();
++    from = current;
++    target = next;
++    lastWritten = current;
++    started = view.performance.now();
++    if (frame === null) frame = view.requestAnimationFrame(tick);
++  };
++
++  const scroll = () => {
++    if (frame !== null && Math.abs(element.scrollTop - lastWritten) > 1) cancel();
++  };
++
++  element.addEventListener('wheel', wheel, { passive: false });
++  element.addEventListener('scroll', scroll, { passive: true });
++  doc.addEventListener('pointerdown', cancel, true);
++  doc.addEventListener('touchstart', cancel, { passive: true, capture: true });
++  doc.addEventListener('keydown', cancel, true);
++  reducedMotion.addEventListener('change', cancel);
++
++  return () => {
++    disposed = true;
++    cancel();
++    element.removeEventListener('wheel', wheel);
++    element.removeEventListener('scroll', scroll);
++    doc.removeEventListener('pointerdown', cancel, true);
++    doc.removeEventListener('touchstart', cancel, true);
++    doc.removeEventListener('keydown', cancel, true);
++    reducedMotion.removeEventListener('change', cancel);
++  };
++}
+diff --git a/src/styles.css b/src/styles.css
+index 466d51e..510dd8a 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -5,49 +5,56 @@
+   font-synthesis: none;
+   text-rendering: optimizeLegibility;
+   -webkit-font-smoothing: antialiased;
+-  --bg: #1b1b1e;
++  --chrome-height: 72px;
++  --bg: #1c1c1e;
+   --panel: #202023;
+-  --panel-soft: #2b2b2f;
+-  --folder-bg: #17171a;
+-  --text: #eeeef0;
+-  --muted: #8f8f97;
+-  --faint: #66666f;
+-  --border: #333338;
+-  --border-soft: #29292e;
+-  --accent: #e6b325;
+-  --accent-soft: #e6b32519;
+-  --selected: #e4b023;
+-  --selected-text: #262013;
+-  --hover: #ffffff07;
+-  --shadow: #00000055;
+-  --danger: #ed8d8a;
+-  --green: #88a78f;
++  --panel-soft: #303033;
++  --folder-bg: #242426;
++  --sidebar-surface: linear-gradient(155deg, #28292b, #232326 65%, #282628);
++  --text: #f2f2f3;
++  --muted: #a3a3ab;
++  --faint: #898990;
++  --border: #3a3a3e;
++  --border-soft: #303034;
++  --accent: #e5b526;
++  --accent-soft: #e5b52620;
++  --selected: #e4b11d;
++  --selected-text: #2b220a;
++  --hover: #ffffff09;
++  --shadow: #00000066;
++  --danger: #ee9c96;
++  --green: #91ad98;
++  --control-surface: linear-gradient(#333336a8, #2c2c2f95);
++  --control-border: #ffffff0d;
++  --nav-selected: #ffffff0d;
+   background: transparent;
+   color: var(--text);
+   color-scheme: dark;
+ }
+-
+ :root[data-theme='light'] {
+-  --bg: #fdfcf9;
+-  --panel: #f4f3ef;
+-  --panel-soft: #e9e8e3;
+-  --folder-bg: #edede8;
+-  --text: #2c2c2b;
+-  --muted: #7c7c77;
+-  --faint: #a09f96;
+-  --border: #dcdcd4;
+-  --border-soft: #e7e7df;
+-  --accent: #98700b;
+-  --accent-soft: #e3b33822;
+-  --selected: #efd278;
+-  --selected-text: #332b17;
+-  --hover: #00000005;
+-  --shadow: #19190620;
+-  --danger: #b2433d;
+-  --green: #5d8061;
++  --bg: #fffefd;
++  --panel: #fbfaf7;
++  --panel-soft: #eeede9;
++  --folder-bg: #eeeee9;
++  --sidebar-surface: linear-gradient(155deg, #eef0ed, #efeee8 55%, #f2eee8);
++  --text: #252526;
++  --muted: #767671;
++  --faint: #8a8983;
++  --border: #ddddd7;
++  --border-soft: #e7e6e1;
++  --accent: #9d7610;
++  --accent-soft: #dfac1c1c;
++  --selected: #e8bb2b;
++  --selected-text: #302608;
++  --hover: #00000004;
++  --shadow: #25200c1c;
++  --danger: #ae423b;
++  --green: #64836a;
++  --control-surface: linear-gradient(#ffffffbd, #f7f6f3c4);
++  --control-border: #0000000c;
++  --nav-selected: #00000008;
+   color-scheme: light;
+ }
+-
+ * { box-sizing: border-box; }
+ html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+ body { min-width: 620px; }
+@@ -57,7 +64,7 @@ button:disabled { opacity: .35; cursor: default; }
+ button, a, input, select { -webkit-tap-highlight-color: transparent; }
+ button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+ input:focus { outline: none; }
+-input::placeholder { color: var(--muted); opacity: .8; }
++input::placeholder { color: var(--muted); opacity: .86; }
+ button svg { flex-shrink: 0; }
+ svg { vertical-align: middle; }
+ ::selection { background: #d5a62555; }
+@@ -67,92 +74,97 @@ svg { vertical-align: middle; }
+ ::-webkit-scrollbar-thumb:hover { background: #88888866; }
+ 
+ .app-shell { position: relative; display: flex; flex: 1 1 0; min-height: 0; width: 100%; height: 100%; background: var(--bg); isolation: isolate; }
+-.icon-button { display: inline-flex; justify-content: center; align-items: center; width: 35px; height: 35px; padding: 0; border-radius: 9px; color: var(--muted); transition: background .15s, color .15s; flex-shrink: 0; }
+-.icon-button:hover:not(:disabled) { background: var(--panel-soft); color: var(--text); }
+-.icon-button.active { color: var(--accent); }
+-.icon-button.new-note-icon { color: var(--accent); width: 39px; height: 39px; border-radius: 12px; }
+-.icon-button.new-note-icon:hover { background: var(--accent-soft); color: var(--accent); }
++.icon-button { display: inline-flex; justify-content: center; align-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--control-border); border-radius: 50%; background: var(--control-surface); color: var(--text); box-shadow: 0 1px 2px #00000004, inset 0 1px 0 #ffffff06; transition: background .12s, color .12s; flex-shrink: 0; }
++.icon-button svg { stroke-width: 1.75; }
++.icon-button:hover:not(:disabled) { background: var(--panel-soft); }
++.icon-button.active { color: var(--accent); background: var(--accent-soft); }
++.icon-button.new-note-icon { color: var(--accent); }
++.icon-button.new-note-icon:hover { background: var(--accent-soft); }
++.topbar-spacer { flex: 1; min-width: 6px; }
++.folder-topbar, .list-topbar, .document-topbar { display: flex; align-items: center; height: var(--chrome-height); min-height: var(--chrome-height); flex: 0 0 var(--chrome-height); gap: 8px; }
+ 
+-.folder-panel { width: 218px; flex: 0 0 218px; display: flex; flex-direction: column; padding: 0 12px; background: var(--folder-bg); border-right: 1px solid var(--border-soft); overflow-y: auto; user-select: none; }
+-.brand { display: flex; align-items: center; gap: 9px; padding: 28px 10px 41px; }
+-.brand-mark { height: 34px; width: 34px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); border: 1px solid #e6b32520; border-radius: 11px; }
+-.brand > span:not(.brand-subtitle) { font-size: 25px; font-weight: 650; letter-spacing: -1px; }
+-.brand-dot { color: var(--accent); }
+-.brand-subtitle { font-size: 9px; letter-spacing: 1.7px; margin: 7px 0 0 0; color: var(--faint); }
+-.folder-section-label { font-size: 9px; color: var(--faint); letter-spacing: 1.35px; font-weight: 650; padding: 0 12px; margin-bottom: 12px; }
+-.label-with-action { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; margin-bottom: 5px; }
+-.label-with-action .icon-button { width: 24px; height: 24px; }
+-.folder-navigation { display: flex; flex-direction: column; gap: 4px; }
+-.nav-item { width: 100%; min-width: 0; padding: 11px 12px; display: flex; align-items: center; gap: 10px; border-radius: 9px; text-align: left; color: var(--muted); font-size: 12px; }
++.folder-panel { width: 236px; flex: 0 0 236px; display: flex; flex-direction: column; background: var(--sidebar-surface); border-right: 1px solid var(--border-soft); min-height: 0; user-select: none; }
++.folder-topbar { padding: 0 15px; gap: 5px; }
++.folder-topbar .icon-button { width: 34px; height: 34px; }
++.workspace-label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 17px 25px 22px; font-size: 15px; font-weight: 600; color: var(--text); }
++.workspace-label > svg { color: var(--accent); stroke-width: 1.7; }
++.workspace-label > small { width: 100%; font-size: 12px; font-weight: 400; color: var(--muted); padding-left: 24px; }
++.folder-section-label { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 25px; margin-bottom: 10px; }
++.label-with-action { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
++.label-with-action small { font-weight: 400; color: var(--faint); }
++.folder-navigation { display: flex; flex-direction: column; gap: 4px; padding: 0 13px; }
++.folder-items { min-height: 0; overflow-y: auto; }
++.nav-item { width: 100%; min-width: 0; min-height: 43px; padding: 10px 12px; display: flex; align-items: center; gap: 11px; border-radius: 13px; text-align: left; color: var(--text); font-size: 14px; }
+ .nav-item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+-.nav-item > svg { color: var(--muted); }
+-.nav-item > small { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 11px; }
++.nav-item > svg { color: var(--accent); width: 20px; height: 20px; stroke-width: 1.55; }
++.nav-item > small { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+ .nav-item:hover { background: var(--hover); }
+-.nav-item.selected { background: var(--panel-soft); color: var(--text); }
+-.nav-item.selected > svg { color: var(--accent); }
+-.nav-item.selected > small { color: var(--muted); }
++.nav-item.selected { background: var(--nav-selected); }
++.nav-item.selected > span { font-weight: 550; }
+ .folder-row { position: relative; }
+-.folder-rename { display: none; position: absolute; right: 4px; top: 7px; background: var(--panel-soft); color: var(--muted); border-radius: 5px; width: 24px; height: 24px; }
+-.folder-row:hover .folder-rename, .folder-row:focus-within .folder-rename { display: block; }
++.folder-rename { display: none; position: absolute; right: 6px; top: 8px; background: var(--panel-soft); color: var(--muted); border-radius: 8px; width: 27px; height: 27px; }
++.folder-row:hover .folder-rename, .folder-row:focus-within .folder-rename { display: grid; place-items: center; }
+ .folder-row:hover small, .folder-row:focus-within small { visibility: hidden; }
+-.trash-nav { margin-top: 26px; }
+-.folder-bottom { padding: 40px 12px 24px; margin-top: auto; }
+-.local-label { display: flex; gap: 7px; align-items: center; font-size: 10px; color: var(--muted); }
+-.folder-bottom p { font-size: 10px; color: var(--faint); margin: 9px 0 0; }
++.trash-nav { margin: 22px 13px 0; width: calc(100% - 26px); }
++.folder-bottom { padding: 26px 25px 21px; margin-top: auto; }
++.local-label { display: flex; gap: 7px; align-items: center; font-size: 11px; color: var(--muted); }
++.folder-bottom p { font-size: 11px; color: var(--faint); margin: 7px 0 0; }
+ 
+-.notes-panel { flex: 0 0 326px; width: 326px; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; user-select: none; }
+-.list-topbar { height: 76px; min-height: 76px; display: flex; align-items: center; padding: 0 22px; gap: 12px; }
+-.compact-brand { font-size: 25px; line-height: 1; font-weight: 600; letter-spacing: -.9px; color: var(--text); margin-top: -2px; }
+-.compact-brand span { color: var(--accent); }
+-.topbar-spacer { flex: 1; }
+-.list-heading { display: flex; justify-content: space-between; align-items: center; margin: 12px 25px 21px; gap: 10px; }
+-.list-heading h1 { margin: 0; font-size: 21px; letter-spacing: -.65px; line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+-.list-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+-.search-field { margin: 0 24px 23px; display: flex; height: 35px; align-items: center; gap: 8px; padding: 0 11px; border-radius: 8px; background: var(--panel-soft); color: var(--muted); border: 1px solid transparent; }
+-.search-field:focus-within { border-color: #e6b32570; box-shadow: 0 0 0 2px #e6b3250a; }
+-.search-field input { border: 0; width: 100%; min-width: 0; background: transparent; color: var(--text); font-size: 12px; }
+-.search-field kbd { font-size: 16px; opacity: .5; }
++.notes-panel { flex: 0 0 320px; width: 320px; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; user-select: none; }
++.app-shell:not(.with-folders) .notes-panel { width: 366px; flex-basis: 366px; }
++.list-topbar { padding: 0 18px; gap: 10px; }
++.list-topbar.has-window-controls { gap: 8px; padding: 0 15px; }
++.list-topbar .icon-button { width: 36px; height: 36px; }
++.list-heading { min-width: 0; flex: 1; }
++.list-heading h1 { margin: 0; font-size: 18px; letter-spacing: -.35px; line-height: 1.4; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
++.list-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
++.has-window-controls .list-heading h1 { font-size: 16px; }
++.list-search-row { display: flex; align-items: center; gap: 8px; margin: 7px 17px 24px; }
++.list-search-row > .menu-anchor > .icon-button { width: 32px; height: 32px; background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
++.search-field { display: flex; flex: 1; min-width: 0; height: 37px; align-items: center; gap: 8px; padding: 0 12px; border-radius: 11px; background: var(--panel-soft); color: var(--muted); border: 1px solid transparent; }
++.search-field:focus-within { border-color: #d9aa3570; box-shadow: 0 0 0 2px #d9aa350d; }
++.search-field input { border: 0; width: 100%; min-width: 0; background: transparent; color: var(--text); font-size: 13px; }
++.search-field kbd { font-size: 16px; opacity: .6; }
+ .search-field button { padding: 0; color: var(--muted); }
+-.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 13px 25px; }
+-.note-group h2 { display: flex; align-items: center; gap: 6px; margin: 22px 13px 9px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .1px; }
++.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 13px 24px; scroll-padding: 14px; }
++.note-group h2 { display: flex; align-items: center; gap: 6px; margin: 23px 13px 10px; font-size: 13px; font-weight: 650; color: var(--text); }
+ .note-group:first-child h2 { margin-top: 0; }
+ .note-group h2 svg { color: var(--accent); }
+-.note-card { width: 100%; text-align: left; border-radius: 13px; padding: 15px 16px 14px; margin-bottom: 4px; display: flex; flex-direction: column; gap: 8px; position: relative; min-height: 105px; }
+-.note-card::after { content: ''; position: absolute; height: 1px; background: var(--border-soft); right: 16px; left: 16px; bottom: -2px; }
++.note-card { width: 100%; text-align: left; border-radius: 18px; padding: 14px 17px; margin-bottom: 5px; display: flex; flex-direction: column; gap: 6px; position: relative; min-height: 100px; }
++.note-card::after { content: ''; position: absolute; height: 1px; background: var(--border-soft); right: 17px; left: 17px; bottom: -2px; }
+ .note-card:last-child::after, .note-card.selected::after { display: none; }
+ .note-card:hover:not(.selected) { background: var(--hover); }
+-.note-card-title { font-weight: 600; font-size: 13px; line-height: 1.6; color: var(--text); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-.note-card-preview { display: flex; gap: 8px; font-size: 12px; line-height: 1.4; color: var(--muted); width: 100%; }
+-.note-card-time { color: var(--faint); flex-shrink: 0; font-variant-numeric: tabular-nums; }
++.note-card-title { font-weight: 650; font-size: 15px; line-height: 1.45; color: var(--text); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.note-card-preview { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--muted); width: 100%; }
++.note-card-time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+ .note-card-preview > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-.note-card-folder { display: flex; align-items: center; gap: 5px; color: var(--faint); font-size: 11px; }
++.note-card-folder { display: flex; align-items: center; gap: 5px; color: var(--faint); font-size: 12px; }
+ .note-card-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ .card-pin { margin-left: auto; }
+-.note-card.selected { background: var(--selected); box-shadow: inset 0 1px 0 #fff3, 0 4px 16px #0000000a; }
+-.note-card.selected .note-card-title { color: var(--selected-text); font-weight: 650; }
+-.note-card.selected .note-card-preview { color: #493e20; }
+-.note-card.selected .note-card-time, .note-card.selected .note-card-folder { color: #655326; }
+-.list-footer { height: 54px; min-height: 54px; border-top: 1px solid var(--border-soft); padding: 0 19px 0 26px; display: flex; align-items: center; justify-content: space-between; color: var(--faint); font-size: 10px; }
++.note-card.selected { background: linear-gradient(120deg, #ffffff0c, #ffffff00), var(--selected); box-shadow: inset 0 1px 0 #fff4, 0 3px 9px #00000004; }
++.note-card.selected .note-card-title { color: var(--selected-text); }
++.note-card.selected .note-card-preview, .note-card.selected .note-card-folder { color: var(--selected-text); opacity: .78; }
++.note-card.selected .note-card-time { color: inherit; }
++.list-footer { height: 46px; min-height: 46px; border-top: 1px solid var(--border-soft); padding: 0 17px 0 22px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }
+ .list-footer > span, .list-footer > div { display: flex; align-items: center; gap: 7px; }
+ .status-dot { height: 5px; width: 5px; border-radius: 50%; background: var(--green); }
+-.list-footer .icon-button { width: 30px; height: 30px; }
++.list-footer .icon-button { width: 29px; height: 29px; border: 0; box-shadow: none; background: transparent; color: var(--muted); }
+ 
+ .editor-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; position: relative; }
+-.document-topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 76px; min-height: 76px; padding: 0 27px; }
+-.document-breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--faint); font-size: 10px; }
+-.document-breadcrumb > span:not(.breadcrumb-divider) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-.breadcrumb-divider { width: 1px; height: 13px; background: var(--border); margin: 0 5px; flex-shrink: 0; }
+-.document-actions { display: flex; align-items: center; gap: 7px; }
+-.save-state { font-size: 10px; color: var(--faint); display: flex; align-items: center; gap: 6px; min-width: 64px; }
+-.save-state.saved > svg { color: var(--green); opacity: .8; }
++.document-topbar { gap: 10px; padding: 0 20px; position: relative; z-index: 25; }
++.document-navigation { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
++.document-formatting-slot { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; overflow: visible; }
++.document-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
++.save-state { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
++.save-state.saved > svg { color: var(--green); }
+ .save-state.error { color: var(--danger); }
+ .saving-dot { width: 5px; height: 5px; background: var(--accent); border-radius: 50%; animation: saving 1s ease-in-out infinite; }
+ @keyframes saving { 50% { opacity: .3; } }
+-.action-divider { width: 1px; height: 16px; background: var(--border); margin: 0 8px 0 2px; }
+-.editor-footer { min-height: 35px; height: 35px; padding: 0 30px; display: flex; align-items: center; justify-content: space-between; font-size: 9px; color: var(--faint); border-top: 1px solid var(--border-soft); }
++.editor-footer { flex: 0 0 34px; min-height: 34px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--faint); border-top: 1px solid var(--border-soft); }
+ .editor-footer > span { display: flex; align-items: center; gap: 8px; }
+-.editor-footer > span:last-child { opacity: .8; }
+-.footer-dot { opacity: .7; }
++.footer-dot { opacity: .65; }
++.editor-location { display: inline-flex; align-items: center; gap: 5px; }
++.readonly-label { margin-left: 8px; }
+ 
+ .menu-anchor { position: relative; }
+ .dropdown { position: absolute; top: calc(100% + 8px); right: 0; min-width: 232px; border: 1px solid var(--border); padding: 6px; background: var(--panel); border-radius: 13px; box-shadow: 0 14px 40px var(--shadow), 0 1px 3px #0001; z-index: 30; }
+@@ -183,7 +195,7 @@ svg { vertical-align: middle; }
+ .danger-button { background: #ab4540; color: #fff; }
+ 
+ .dialog-backdrop { position: absolute; inset: 0; z-index: 80; background: #0007; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); display: grid; place-items: center; padding: 30px; animation: appear .12s ease-out; }
+-.dialog { width: 460px; max-width: 100%; max-height: calc(100dvh - 60px); overflow: auto; padding: 30px; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 30px 100px #0004; position: relative; }
++.dialog { width: 460px; max-width: 100%; max-height: calc(100dvh - var(--chrome-height) - 60px); overflow: auto; padding: 30px; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 30px 100px #0004; position: relative; }
+ .dialog-close { position: absolute; right: 14px; top: 14px; }
+ .dialog h2 { font-size: 21px; font-weight: 600; letter-spacing: -.5px; margin: 4px 20px 18px 0; }
+ .dialog-description { color: var(--muted); font-size: 12px; line-height: 1.85; margin-bottom: 24px; }
+@@ -237,58 +249,64 @@ svg { vertical-align: middle; }
+ .muted { color: var(--muted); }
+ @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+ 
+-/* The document has its own scrollbar; title, tools and chrome never jump. */
+-.rich-editor .editor-toolbar { margin: 0 26px; padding: 11px 0 17px; border-bottom-color: var(--border-soft); min-height: 64px; justify-content: center; gap: 10px; }
+-.rich-editor .editor-tools-group { border-radius: 11px; background: var(--panel); border: 1px solid var(--border); padding: 3px 4px; box-shadow: inset 0 1px 0 #ffffff02; }
+-.rich-editor .editor-tool { width: 33px; height: 31px; color: var(--muted); }
+-.rich-editor .editor-format-trigger { width: 54px; }
+-.rich-editor .editor-tool.is-active { color: var(--accent); background: var(--accent-soft); }
+-.rich-editor .editor-history-tools { margin-left: 0; }
+-.rich-editor .editor-page { max-width: 820px; padding: 27px 48px 100px; }
+-.rich-editor .editor-meta { font-size: 10px; color: var(--faint); display: flex; gap: 8px; justify-content: center; margin-bottom: 40px; }
+-.rich-editor .editor-title { font-size: 31px; font-weight: 650; letter-spacing: -1px; line-height: 1.5; margin-bottom: 15px; padding: 0; }
+-.rich-editor .moc-document { font-size: 15px; line-height: 1.9; color: #c8c8ce; }
+-:root[data-theme='light'] .rich-editor .moc-document { color: #4d4d47; }
+-.rich-editor .moc-document p { margin: 0 0 14px; }
+-.rich-editor .moc-document h2 { font-size: 20px; letter-spacing: -.4px; margin: 32px 0 13px; font-weight: 600; color: var(--text); }
+-.rich-editor .moc-document h1 { color: var(--text); }
+-.rich-editor .moc-document blockquote { font-size: 14px; color: var(--muted); margin: 25px 0; border-left-width: 2px; border-left-color: var(--accent); padding: 3px 0 3px 17px; }
+-.rich-editor .moc-document blockquote p { margin: 0; }
+-.rich-editor .moc-document ul[data-type='taskList'] { margin-top: 20px; margin-bottom: 25px; }
+-.rich-editor .moc-document ul[data-type='taskList'] li { margin-bottom: 5px; }
+-.rich-editor .moc-document ul[data-type='taskList'] input { width: 15px; height: 15px; border-radius: 50%; }
+-.rich-editor .moc-document ul[data-type='taskList'] li[data-checked='true'] > div { opacity: .45; }
+-.focus-mode .rich-editor .editor-page { max-width: 840px; }
+-.focus-mode .document-topbar { padding: 0 40px; }
++
++/* Keep the client header available while modal content is open. */
++.dialog-backdrop { top: var(--chrome-height); }
++.app-shell:has(.dialog-backdrop) .window-drag-region .icon-button,
++.app-shell:has(.dialog-backdrop) .document-formatting-slot,
++.app-shell:has(.dialog-backdrop) .list-heading { pointer-events: none; opacity: .45; }
++.dropdown button { font-size: 13px; padding: 11px; }
++.dialog-description { font-size: 13px; }
++.focus-mode .document-topbar { padding-left: 18px; padding-right: 22px; }
++.focus-mode .document-formatting-slot { justify-content: center; }
+ 
+ @media (min-width: 1500px) {
+-  .notes-panel { width: 360px; flex-basis: 360px; }
+-  .rich-editor .editor-page { padding-left: 58px; padding-right: 58px; }
++  .folder-panel { width: 258px; flex-basis: 258px; }
++  .notes-panel { width: 350px; flex-basis: 350px; }
++  .app-shell:not(.with-folders) .notes-panel { width: 390px; flex-basis: 390px; }
++  .document-topbar { padding-left: 24px; padding-right: 24px; }
+ }
+ @media (max-width: 1180px) {
+-  .folder-panel { width: 192px; flex-basis: 192px; }
+-  .with-folders .notes-panel { width: 280px; flex-basis: 280px; }
+-  .rich-editor .editor-page { padding-left: 34px; padding-right: 34px; }
+-  .rich-editor .editor-toolbar { margin: 0 20px; gap: 6px; }
+-  .with-folders .rich-editor .editor-tool { width: 28px; }
+-  .with-folders .rich-editor .editor-history-tools { display: none; }
++  .folder-panel { width: 210px; flex-basis: 210px; }
++  .notes-panel { width: 282px; flex-basis: 282px; }
++  .folder-topbar { padding: 0 12px; gap: 4px; }
++  .document-topbar { padding: 0 14px; gap: 8px; }
++  .document-actions { gap: 3px; }
++  .document-topbar .icon-button { width: 36px; height: 36px; }
+ }
+ @media (max-width: 940px) {
+-  .notes-panel { width: 280px; flex-basis: 280px; }
+-  .folder-panel { width: 185px; flex-basis: 185px; }
+-  .with-folders .notes-panel { width: 250px; flex-basis: 250px; }
++  .folder-panel { width: 180px; flex-basis: 180px; }
++  .notes-panel { width: 240px; flex-basis: 240px; }
++  .app-shell:not(.with-folders) .notes-panel { width: 324px; flex-basis: 324px; }
++  .folder-topbar { padding: 0 10px; gap: 3px; }
++  .folder-topbar .icon-button { width: 30px; height: 30px; }
++  .workspace-label { margin-left: 22px; }
++  .folder-navigation { padding: 0 10px; }
++  .nav-item { padding: 10px; gap: 8px; font-size: 13px; }
+   .list-topbar { padding: 0 15px; }
+-  .list-heading { margin-left: 20px; margin-right: 17px; }
+-  .search-field { margin-left: 18px; margin-right: 18px; }
+-  .document-topbar { padding: 0 15px; gap: 5px; }
++  .list-heading h1 { font-size: 16px; }
++  .has-window-controls .list-heading h1 { font-size: 14px; }
++  .list-topbar.has-window-controls { gap: 5px; padding: 0 11px; }
++  .list-search-row { margin-left: 14px; margin-right: 12px; gap: 3px; }
++  .note-card { padding: 13px 15px; }
++  .document-topbar { padding: 0 11px; gap: 7px; }
+   .document-actions { gap: 2px; }
+-  .action-divider { margin: 0 3px; }
+-  .rich-editor .editor-toolbar { justify-content: flex-start; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; }
+-  .rich-editor .editor-history-tools { display: none; }
+-  .rich-editor .editor-page { padding-left: 28px; padding-right: 28px; }
+-  .rich-editor .editor-title { font-size: 27px; }
+-  .editor-footer > span:last-child { display: none; }
+-  .with-folders .save-state { min-width: 15px; }
+-  .with-folders .save-state > span { display: none; }
++  .document-actions .document-export { display: none; }
++  .document-topbar .icon-button { width: 32px; height: 36px; }
++  .editor-footer { padding: 0 20px; font-size: 10px; }
++  .list-footer { padding-left: 18px; padding-right: 12px; }
++}
++@media (max-width: 760px) {
++  .folder-panel { width: 168px; flex-basis: 168px; }
++  .with-folders .notes-panel { width: 215px; flex-basis: 215px; }
++  .folder-topbar { padding: 0 8px; }
++  .folder-topbar .window-controls { gap: 4px; }
++  .folder-topbar .window-control { width: 28px; height: 28px; flex-basis: 28px; }
++  .workspace-label { margin-left: 18px; }
++  .folder-section-label { padding-left: 20px; padding-right: 20px; }
++  .folder-bottom { padding-left: 20px; padding-right: 15px; }
++  .list-footer > span { font-size: 10px; }
++  .document-actions > .icon-button:not(.document-export) { display: none; }
++  .editor-footer { padding: 0 16px; }
+ }
+ @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+diff --git a/tests/app.spec.ts b/tests/app.spec.ts
+index 4466f75..affaaaa 100644
+--- a/tests/app.spec.ts
++++ b/tests/app.spec.ts
+@@ -92,7 +92,7 @@ test('folder move, pin, trash and restore retain the document and its folder', a
+   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
+   await page.getByRole('menuitem', { name: 'Chuyển thư mục…', exact: true }).click();
+   await page.getByRole('dialog', { name: 'Chuyển đến thư mục' }).getByRole('button', { name: 'Công việc riêng', exact: true }).click();
+-  await expect(page.locator('.document-breadcrumb')).toContainText('Công việc riêng');
++  await expect(page.locator('.editor-location')).toContainText('Công việc riêng');
+   await page.getByRole('button', { name: 'Ghim ghi chú', exact: true }).click();
+   await expect(page.getByRole('button', { name: 'Bỏ ghim ghi chú', exact: true })).toBeVisible();
+   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
+@@ -106,7 +106,7 @@ test('folder move, pin, trash and restore retain the document and its folder', a
+   await saved(page);
+   await page.reload();
+   await noteCard(page, 'Sắp xếp công việc').click();
+-  await expect(page.locator('.document-breadcrumb')).toContainText('Công việc riêng');
++  await expect(page.locator('.editor-location')).toContainText('Công việc riêng');
+   await expect(page.getByRole('button', { name: 'Bỏ ghim ghi chú', exact: true })).toBeVisible();
+ });
+ 
+diff --git a/tests/editor-layout.spec.ts b/tests/editor-layout.spec.ts
+new file mode 100644
+index 0000000..b5ca0de
+--- /dev/null
++++ b/tests/editor-layout.spec.ts
+@@ -0,0 +1,26 @@
++import { expect, test, type Page } from '@playwright/test';
++
++async function expectMenuFits(page: Page, label: string, menuName: string) {
++  await page.getByRole('button', { name: label, exact: true }).click();
++  const menu = page.getByRole('menu', { name: menuName, exact: true });
++  await expect(menu).toBeVisible();
++  const bounds = await menu.boundingBox();
++  const viewport = page.viewportSize()!;
++  expect(bounds!.x).toBeGreaterThanOrEqual(0);
++  expect(bounds!.y).toBeGreaterThanOrEqual(0);
++  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
++  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
++  await page.keyboard.press('Escape');
++  await expect(menu).toBeHidden();
++}
++
++test('compact editor menus stay inside a short narrow window with folders and in focus mode', async ({ page }) => {
++  await page.setViewportSize({ width: 720, height: 480 });
++  await page.goto('/');
++  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
++  await expectMenuFits(page, 'Kiểu văn bản', 'Kiểu văn bản');
++  await expectMenuFits(page, 'Bảng', 'Thao tác bảng');
++  await page.getByRole('button', { name: 'Chế độ tập trung', exact: true }).click();
++  await expectMenuFits(page, 'Kiểu văn bản', 'Kiểu văn bản');
++  await expectMenuFits(page, 'Bảng', 'Thao tác bảng');
++});
+diff --git a/tests/smooth-caret.spec.ts b/tests/smooth-caret.spec.ts
+new file mode 100644
+index 0000000..ea505a7
+--- /dev/null
++++ b/tests/smooth-caret.spec.ts
+@@ -0,0 +1,122 @@
++import { expect, test, type Page } from '@playwright/test';
++import type { Editor } from '@tiptap/core';
++
++const body = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
++const caret = (page: Page) => page.locator('.editor-smooth-caret');
++
++async function expectNativeCaret(page: Page) {
++  await expect(caret(page)).toBeHidden();
++  await expect(page.locator('.editor-page-scroll')).not.toHaveClass(/smooth-caret-active/);
++  expect(await body(page).evaluate(element => getComputedStyle(element).caretColor)).not.toBe('rgba(0, 0, 0, 0)');
++}
++
++test.beforeEach(async ({ page }) => {
++  await page.goto('/');
++  await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
++  await page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true }).fill('Thử con trỏ');
++  await body(page).fill('Một trang ghi chú của tôi');
++  await page.keyboard.press('End');
++  await expect(body(page)).toBeFocused();
++});
++
++test('caret follows collapsed text selections without changing text or the document selection', async ({ page }) => {
++  await expect(caret(page)).toBeVisible();
++  await expect(page.locator('.editor-page-scroll')).toHaveClass(/smooth-caret-active/);
++  await expect(body(page)).toHaveCSS('font-weight', '550');
++  const before = await caret(page).boundingBox();
++  // Avoid ProseMirror's independent <200ms focus-recovery heuristic for Home
++  // at document start; ordinary word navigation still exercises real input.
++  await page.keyboard.press('Control+ArrowLeft');
++  await page.keyboard.press('Control+ArrowLeft');
++  await expect.poll(async () => (await caret(page).boundingBox())?.x ?? Infinity).toBeLessThan(before!.x - 20);
++  await expect(caret(page)).toHaveCSS('transition-duration', '0.09s, 0.09s');
++
++  await page.keyboard.insertText('riêng ');
++  await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
++  await expect(caret(page)).toHaveAttribute('data-animate', 'true');
++  await expect.poll(async () => caret(page).evaluate(element => {
++    const selection = document.getSelection();
++    if (!selection?.isCollapsed || !selection.rangeCount) return null;
++    const native = selection.getRangeAt(0).getBoundingClientRect();
++    const visual = element.getBoundingClientRect();
++    return Math.abs(visual.left - native.left);
++  })).toBeLessThan(2);
++
++  await page.keyboard.press('Shift+ArrowRight');
++  await expectNativeCaret(page);
++  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('c');
++  await page.keyboard.press('ArrowLeft');
++  await expect(caret(page)).toBeVisible();
++  await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
++});
++
++// Synthetic events test only our visual fallback. They do not reproduce Fcitx,
++// GTK preedit or a compositor's real focus transfer on Wayland.
++test('composition and legacy key 229 immediately restore the native caret and leave input alone', async ({ page }) => {
++  await expect(caret(page)).toBeVisible();
++  const composition = await body(page).evaluate(element => {
++    const event = new CompositionEvent('compositionstart', { bubbles: true, cancelable: true, data: 'chào' });
++    element.dispatchEvent(event);
++    return { prevented: event.defaultPrevented, native: !element.closest('.editor-page-scroll')!.classList.contains('smooth-caret-active') };
++  });
++  expect(composition).toEqual({ prevented: false, native: true });
++  await expectNativeCaret(page);
++  await body(page).evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })));
++  await expect(caret(page)).toBeVisible();
++
++  const legacy = await body(page).evaluate(element => {
++    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Unidentified', keyCode: 229 });
++    element.dispatchEvent(event);
++    return { prevented: event.defaultPrevented, native: !element.closest('.editor-page-scroll')!.classList.contains('smooth-caret-active') };
++  });
++  expect(legacy).toEqual({ prevented: false, native: true });
++  await expectNativeCaret(page);
++  await body(page).evaluate(element => element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', isComposing: false })));
++  await expect(caret(page)).toBeVisible();
++  await expect(body(page)).toHaveText('Một trang ghi chú của tôi');
++});
++
++test('window focus loss, reduced motion and note switching discard the overlay safely', async ({ page }) => {
++  await expect(caret(page)).toBeVisible();
++  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
++  await expectNativeCaret(page);
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect(caret(page)).toBeVisible();
++
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await expectNativeCaret(page);
++  await page.keyboard.insertText(' vẫn còn');
++  await expect(body(page)).toHaveText('Một trang ghi chú của tôi vẫn còn');
++  await page.emulateMedia({ reducedMotion: 'no-preference' });
++  await expect(caret(page)).toBeVisible();
++
++  const oldScroller = await page.locator('.editor-page-scroll').elementHandle();
++  await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
++  expect(await oldScroller!.evaluate(element => element.classList.contains('smooth-caret-active'))).toBe(false);
++  await expect(caret(page)).toHaveCount(1);
++  await expectNativeCaret(page);
++  await body(page).fill('Ghi chú thứ hai');
++  await page.keyboard.press('End');
++  await expect(caret(page)).toBeVisible();
++});
++
++test('scrolling clips the caret and trash documents keep native rendering', async ({ page }) => {
++  await body(page).fill(Array.from({ length: 60 }, (_, i) => `Dòng ghi chú ${i + 1}`).join('\n'));
++  await body(page).evaluate(element => {
++    const editor = (element as HTMLElement & { editor: Editor }).editor;
++    editor.chain().setTextSelection(1).scrollIntoView().run();
++  });
++  await expect(caret(page)).toBeVisible();
++  await page.locator('.editor-page-scroll').evaluate(element => element.scrollTo({ top: 500, behavior: 'instant' }));
++  await expectNativeCaret(page);
++  await page.locator('.editor-page-scroll').evaluate(element => element.scrollTo({ top: 0, behavior: 'instant' }));
++  await expect(caret(page)).toBeVisible();
++
++  await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
++  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
++  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
++  await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Thùng rác/ }).click();
++  await page.getByRole('button', { name: /^Thử con trỏ(?:\s|$)/ }).click();
++  await expect(body(page)).toHaveAttribute('contenteditable', 'false');
++  await expectNativeCaret(page);
++});
+diff --git a/tests/smooth-scroll.spec.ts b/tests/smooth-scroll.spec.ts
+new file mode 100644
+index 0000000..8eeb7ce
+--- /dev/null
++++ b/tests/smooth-scroll.spec.ts
+@@ -0,0 +1,108 @@
++import { expect, test, type Page } from '@playwright/test';
++
++async function wheel(page: Page, init: WheelEventInit, selector = '#scroll') {
++  return page.locator(selector).evaluate((element, options) => {
++    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...options });
++    element.dispatchEvent(event);
++    return event.defaultPrevented;
++  }, init);
++}
++
++const top = (page: Page) => page.locator('#scroll').evaluate(element => element.scrollTop);
++
++test.beforeEach(async ({ page }) => {
++  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
++  await page.goto('/');
++  await page.setContent(`
++    <style>
++      #scroll { height: 200px; width: 320px; overflow: auto; line-height: 20px; scroll-behavior: smooth; }
++      #content { height: 2400px; }
++      #nested { height: 80px; overflow: auto; }
++      #nested > div { height: 400px; }
++    </style>
++    <div id="scroll" tabindex="0"><div id="content">
++      <div id="nested"><div>Nested content</div></div>
++      <p contenteditable="true">Editable content keeps its native selection.</p>
++    </div></div>
++  `);
++  await page.evaluate(async () => {
++    const helper = '/src/lib/smooth-scroll.ts';
++    const { installSmoothScroll } = await import(helper);
++    const stop = installSmoothScroll(document.querySelector<HTMLElement>('#scroll')!);
++    Object.assign(window, { stopSmoothScroll: stop });
++  });
++  await page.clock.pauseAt(new Date('2026-01-01T00:10:00Z'));
++});
++
++test('coarse wheel steps animate, accumulate, reverse and stop at the boundary', async ({ page }) => {
++  expect(await wheel(page, { deltaY: 240 })).toBe(true);
++  expect(await top(page)).toBe(0);
++  await page.clock.runFor(48);
++  expect(await top(page)).toBeGreaterThan(0);
++  expect(await top(page)).toBeLessThan(240);
++
++  expect(await wheel(page, { deltaY: 240 })).toBe(true);
++  await page.clock.runFor(200);
++  expect(await top(page)).toBeCloseTo(480, 0);
++
++  await wheel(page, { deltaY: 300 });
++  await page.clock.runFor(32);
++  const reversingAt = await top(page);
++  await wheel(page, { deltaY: -120 });
++  await page.clock.runFor(32);
++  expect(await top(page)).toBeLessThan(reversingAt);
++  await page.clock.runFor(200);
++  expect(await top(page)).toBeCloseTo(reversingAt - 120, 0);
++
++  await wheel(page, { deltaY: 10000 });
++  await page.clock.runFor(200);
++  expect(await top(page)).toBe(2200);
++  expect(await wheel(page, { deltaY: 120 })).toBe(false);
++});
++
++test('native scrollbar or caret scrolling and direct input cancel pending wheel motion', async ({ page }) => {
++  await wheel(page, { deltaY: 300 });
++  await page.clock.runFor(32);
++  await page.locator('#scroll').evaluate(element => element.scrollTo({ top: 900, behavior: 'instant' }));
++  await page.clock.runFor(250);
++  expect(await top(page)).toBe(900);
++
++  for (const type of ['keydown', 'pointerdown', 'touchstart']) {
++    await wheel(page, { deltaY: 240 });
++    await page.clock.runFor(32);
++    const stoppedAt = await top(page);
++    const prevented = await page.evaluate(eventType => {
++      const event = new Event(eventType, { bubbles: true, cancelable: true });
++      document.dispatchEvent(event);
++      return event.defaultPrevented;
++    }, type);
++    expect(prevented).toBe(false);
++    await page.clock.runFor(250);
++    expect(await top(page)).toBe(stoppedAt);
++  }
++});
++
++test('precise input, zoom, horizontal gestures, nested scrollers and reduced motion remain native', async ({ page }) => {
++  for (const init of [
++    { deltaY: 12 },
++    { deltaY: 120, ctrlKey: true },
++    { deltaY: 120, metaKey: true },
++    { deltaY: 120, shiftKey: true },
++    { deltaY: 120, deltaX: 200 },
++    { deltaY: 120, cancelable: false },
++  ]) expect(await wheel(page, init)).toBe(false);
++
++  expect(await wheel(page, { deltaY: 120 }, '#nested > div')).toBe(false);
++  expect(await wheel(page, { deltaY: -120 })).toBe(false);
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  expect(await wheel(page, { deltaY: 120 })).toBe(false);
++  await page.clock.runFor(250);
++  expect(await top(page)).toBe(0);
++
++  await page.emulateMedia({ reducedMotion: 'no-preference' });
++  expect(await wheel(page, { deltaY: 3, deltaMode: 1 })).toBe(true);
++  await page.clock.runFor(200);
++  expect(await top(page)).toBe(60);
++  await page.evaluate(() => (window as unknown as { stopSmoothScroll: () => void }).stopSmoothScroll());
++  expect(await wheel(page, { deltaY: 120 })).toBe(false);
++});
+diff --git a/tests/window-frame.spec.ts b/tests/window-frame.spec.ts
+index e56cc8a..bae8ea8 100644
+--- a/tests/window-frame.spec.ts
++++ b/tests/window-frame.spec.ts
+@@ -98,6 +98,7 @@ async function installNativeWindowMock(page: Page) {
+               mock.destroyed = true;
+               return;
+             case 'load_workspace': return structuredClone(mock.savedWorkspace);
++            case 'data_location': return '/test/moc-notes/notes.db';
+             case 'save_workspace': {
+               const workspace = structuredClone(args.workspace) as Workspace;
+               mock.trace.push('save:start');
+@@ -137,6 +138,8 @@ test('browser preview shows the rounded frame with unavailable native controls',
+   await expect(titleInput(page)).toBeVisible();
+   await expect(page.locator('.window-frame')).toHaveAttribute('data-native', 'false');
+   await expect(page.locator('.window-frame')).toHaveCSS('border-radius', '8px');
++  await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
++  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' })).toHaveCount(1);
+   await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' }).getByRole('button')).toHaveCount(2);
+   for (const name of ['Đóng cửa sổ', 'Thu nhỏ cửa sổ']) {
+     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+@@ -147,7 +150,9 @@ test('browser preview shows the rounded frame with unavailable native controls',
+ test('mocked native controls route minimize, drag and resize; maximized/fullscreen edges are square', async ({ page }) => {
+   await installNativeWindowMock(page);
+   const frame = page.locator('.window-frame');
+-  const header = page.locator('.window-titlebar');
++  // The client toolbar is now the drag region. Its heading is non-interactive;
++  // clicking coordinates across the entire toolbar could hit an actual button.
++  const header = page.locator('.list-topbar .list-heading');
+   await expect(frame).toHaveAttribute('data-native', 'true');
+   await expect(frame).toHaveCSS('border-radius', '8px');
+ 
+@@ -156,17 +161,17 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
+   // A control must not also begin moving the window.
+   expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(false);
+ 
+-  await header.click({ position: { x: 300, y: 16 } });
++  await header.click();
+   expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(true);
+   await page.locator('.window-resize-handle[data-direction="SouthEast"]').click();
+   expect(await page.evaluate(() => window.__mocWindowMock.calls.find(call => call.command === 'plugin:window|start_resize_dragging')?.args))
+     .toEqual({ label: 'main', value: 'SouthEast' });
+ 
+-  await header.dblclick({ position: { x: 300, y: 16 } });
++  await header.dblclick();
+   await expect(frame).toHaveClass(/is-maximized/);
+   await expect(frame).toHaveCSS('border-radius', '0px');
+   await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+-  await header.dblclick({ position: { x: 300, y: 16 } });
++  await header.dblclick();
+   await expect(frame).not.toHaveClass(/is-maximized/);
+   await expect(frame).toHaveCSS('border-radius', '8px');
+ 
+@@ -178,6 +183,66 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
+   await expect(frame).toHaveCSS('border-radius', '8px');
+ });
+ 
++test('one controls group follows the first visible panel across folder and focus modes', async ({ page }) => {
++  await installNativeWindowMock(page);
++  const controls = page.getByRole('group', { name: 'Điều khiển cửa sổ' });
++  const expectControlsIn = async (toolbar: string) => {
++    await expect(controls).toHaveCount(1);
++    await expect(page.locator(toolbar).getByRole('group', { name: 'Điều khiển cửa sổ' })).toBeVisible();
++    await expect(controls.getByRole('button')).toHaveCount(2);
++    await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
++  };
++
++  await expectControlsIn('.list-topbar');
++  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
++  await expectControlsIn('.folder-topbar');
++  await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
++  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
++
++  await page.evaluate(() => { window.__mocWindowMock.minimized = false; });
++  await page.getByRole('button', { name: 'Chế độ tập trung', exact: true }).click();
++  await expectControlsIn('.document-topbar');
++  await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
++  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
++  await page.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).click();
++  await expectControlsIn('.folder-topbar');
++  await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
++  await expectControlsIn('.list-topbar');
++
++  // Every interaction above was a button; moving/recreating controls must not
++  // turn any of those actions into a native drag operation.
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(false);
++});
++
++test('dialog keyboard focus returns from native window controls after minimize', async ({ page }) => {
++  await installNativeWindowMock(page);
++  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
++  const dialog = page.getByRole('dialog', { name: 'Góc nhỏ của bạn', exact: true });
++  const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
++  const last = dialog.getByRole('button', { name: 'Nhập bản sao lưu', exact: true });
++  const minimize = page.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true });
++  await expect(dialog).toBeVisible();
++
++  // Window controls remain clickable above the modal backdrop. A real window
++  // can restore with its minimize button still focused; the mock preserves it.
++  await minimize.click();
++  expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
++  await expect(minimize).toBeFocused();
++  await page.keyboard.press('Tab');
++  await expect(first).toBeFocused();
++
++  // Reverse navigation must also return to the dialog, never to an underlying
++  // app toolbar button. Normal first/last wrapping still works afterwards.
++  await minimize.focus();
++  await page.keyboard.press('Shift+Tab');
++  await expect(last).toBeFocused();
++  await page.keyboard.press('Tab');
++  await expect(first).toBeFocused();
++  await page.keyboard.press('Shift+Tab');
++  await expect(last).toBeFocused();
++  await expect(dialog).toBeVisible();
++});
++
+ test('custom close waits for an in-flight save and the newest pending edit before destruction', async ({ page }) => {
+   await installNativeWindowMock(page);
+   await page.evaluate(() => {
