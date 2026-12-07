@@ -1,11 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window events and graceful close after saving. The onCloseRequested JS wrapper requires destroy after the handler allows closure. Native exports are mediated by Rust and a user-selected file dialog.",
+  "description": "Main window events, custom frame controls and graceful close after saving. The onCloseRequested JS wrapper requires destroy after the handler allows closure. Native exports are mediated by Rust and a user-selected file dialog.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
-    "core:window:allow-destroy"
+    "core:window:allow-destroy",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging"
   ]
 }

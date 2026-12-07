@@ -8,6 +8,7 @@ import {
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { RichEditor } from './components/RichEditor';
+import { WindowFrame } from './components/WindowFrame';
 import { docToMarkdown, docToPlainText } from './lib/export';
 import { MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
@@ -243,9 +244,12 @@ export default function App() {
     if (native) void invoke<string>('data_location').then(setDataPath).catch(() => setDataPath('Không đọc được vị trí dữ liệu.'));
   };
 
-  if (!workspace) return <div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
+  const notification = toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label="Đóng thông báo" onClick={() => setToast(null)}><X size={15} /></button></div>;
+  const onWindowError = (message: string) => setToast({ message });
+
+  if (!workspace) return <WindowFrame onError={onWindowError}><div className="startup-screen"><div className="startup-mark"><Leaf size={36} /></div><h1>Mộc Notes</h1>
     {loadingError ? <><p>Không mở được dữ liệu ghi chú.</p><pre>{loadingError}</pre><p>Dữ liệu hiện có được giữ nguyên. Hãy kiểm tra quyền truy cập hoặc dung lượng ổ đĩa rồi thử lại.</p><button className="primary-button" onClick={() => setLoadAttempt(n => n + 1)}>Thử lại</button></> : <p className="muted">Đang mở góc nhỏ của bạn…</p>}
-  </div>;
+  </div>{notification}</WindowFrame>;
 
   const liveCount = workspace.notes.filter(n => !n.deletedAt).length;
   const pinnedCount = workspace.notes.filter(n => !n.deletedAt && n.pinned).length;
@@ -260,7 +264,7 @@ export default function App() {
   const folderOfSelected = workspace.folders.find(f => f.id === selected?.folderId);
   const wordCount = selected?.plainText.trim().split(/\s+/).filter(Boolean).length || 0;
 
-  return <div className={`app-shell${foldersOpen && !focus ? ' with-folders' : ''}${focus ? ' focus-mode' : ''}`}>
+  return <WindowFrame onError={onWindowError}><div className={`app-shell${foldersOpen && !focus ? ' with-folders' : ''}${focus ? ' focus-mode' : ''}`}>
     {foldersOpen && !focus && <aside className="folder-panel" aria-label="Thư mục">
       <div className="brand"><div className="brand-mark"><Leaf size={22} strokeWidth={1.8} /></div><span>Mộc<span className="brand-dot">.</span></span><span className="brand-subtitle">NOTES</span></div>
       <div className="folder-section-label">KHÔNG GIAN CỦA BẠN</div>
@@ -357,7 +361,7 @@ export default function App() {
     {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setModal(null)}>Giữ lại</button><button className="danger-button" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</button></div></Dialog>}
 
     {modal?.type === 'settings' && <Dialog title="Góc nhỏ của bạn" onClose={() => setModal(null)}>
-      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.1</span></p>
+      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.3</span></p>
       <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch"><button className={theme === 'light' ? 'selected' : ''} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</button><button className={theme === 'dark' ? 'selected' : ''} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</button></div></div>
       <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{dataPath && <code className="data-path">{dataPath}</code>}
         <div className="backup-actions"><button className="secondary-button" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</button><button className="secondary-button" disabled={importBusy} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>
@@ -366,8 +370,8 @@ export default function App() {
       <div className="settings-signature"><Leaf size={15} />Viết một chút. Nhẹ đầu một chút.</div>
     </Dialog>}
 
-    {toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label="Đóng thông báo" onClick={() => setToast(null)}><X size={15} /></button></div>}
-  </div>;
+    {notification}
+  </div></WindowFrame>;
 }
 
 function menuKeys(event: React.KeyboardEvent<HTMLDivElement>) {

@@ -51,15 +51,21 @@ Markdown phục vụ tính di động và khả năng đọc bên ngoài Mộc. 
 
 ## Tauri và Linux
 
-Native decoration được bật, cửa sổ không trong suốt. Điều này giao phần hành vi cửa sổ cho hệ thống và giữ giao diện ứng dụng trong webview. Cách chọn này chưa thay thế cho kiểm thử trên WebKitGTK, GNOME 51, fractional scaling và input method của máy đích.
+Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Hộp thoại và toast định vị trong vùng nội dung để nút cửa sổ vẫn dùng được. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
+
+Bản Linux giữ inline IME preedit bằng `set_enable_preedit(true)` sau khi Wry tạo webview. Từ 0.1.3, `linux_ime_context.c` triển khai API public `WebKitInputMethodContext` với một `GtkIMMulticontext` thuộc sở hữu của adapter. Các signal commit/preedit/surrounding và virtual key/focus/reset/cursor được chuyển tiếp. Adapter tự gắn GdkWindow nếu webview đã realize, theo dõi realize/unrealize bằng liên kết yếu và ngắt các signal GTK khi dispose. Text preedit được trả nguyên bytes; cursor và underline range được tính theo UTF-16 của WebKit. Range có alpha 0 ngăn nhánh tự vẽ underline của WebKit, không đổi mark underline trong tài liệu.
+
+`linux_ime.rs` nối focus-out-event trước handler mặc định. Chỉ khi GTK context thực tế chọn `fcitx`, nó cho Fcitx nhận focus-out sớm: Fcitx commit khi WebKit còn giữ composition, xóa preedit rồi đánh dấu đã mất focus. Handler mặc định sau đó không còn preedit để xác nhận lần nữa. Không làm vậy với module Wayland vì nó có thể xóa preedit trước khi WebKit chốt, gây mất chữ. Khi dùng context gốc qua công tắc chẩn đoán, một GtkIMMulticontext không được focus dò module mặc định cho cùng GdkWindow; không sửa settings toàn phiên.
+
+Không giả lập compositionend/Space, không chèn lại preedit qua JavaScript và không xóa các từ trùng nhau trong tài liệu. Kiểm chứng chuỗi sự kiện GTK/WebKit/Fcitx thật vẫn cần phiên native với bộ gõ của máy đích.
 
 Các command Rust chỉ nên cung cấp thao tác thực sự cần cho ghi chú. Không thêm quyền shell hoặc filesystem rộng chỉ để làm chức năng xuất tệp; dùng hộp thoại chọn nơi lưu và thao tác ghi do backend quản lý.
 
-Capability hiện có cho phép `close` và `destroy`: wrapper `onCloseRequested` của Tauri dùng thao tác `destroy` để hoàn tất đóng cửa sổ sau khi callback cho phép. Frontend chặn yêu cầu đóng, đợi hàng đợi lưu hoàn tất rồi mới đóng. Đây là đường thoát bình thường; không bảo đảm giữ những thay đổi chưa ghi khi tiến trình bị cưỡng bức dừng.
+Capability cho phép các thao tác window cần thiết: minimize, toggle-maximize, start-dragging, start-resize-dragging, cùng `close` và `destroy`: wrapper `onCloseRequested` của Tauri dùng thao tác `destroy` để hoàn tất đóng cửa sổ sau khi callback cho phép. Nút đóng của `WindowFrame` gọi `close()`, không gọi `destroy()`. Frontend chặn yêu cầu đóng, đợi hàng đợi lưu hoàn tất rồi mới đóng; lỗi lưu giữ cửa sổ mở. Đây là đường thoát bình thường; không bảo đảm giữ những thay đổi chưa ghi khi tiến trình bị cưỡng bức dừng.
 
 ## Phạm vi kiểm thử
 
-Đã chạy 22 kiểm thử frontend và 7 kiểm thử giao diện Chromium. Có thể lặp lại kiểm thử giao diện bằng `npx playwright install chromium`, sau đó `npm run test:e2e`. Kiểm thử Rust đã được viết nhưng chưa chạy vì môi trường chuẩn bị thiếu Rust/Cargo và thư viện phát triển Linux cần thiết. Bản native cần tiếp tục xác nhận trên Arch, Wayland, Mutter và GNOME 51; kết quả Chromium không thay thế kết quả WebKitGTK.
+Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử frontend và 12 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 4 kiểm tra API cửa sổ qua IPC giả lập. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, đồng thời không đóng khi lưu lỗi. Có thể lặp lại kiểm thử giao diện bằng `npx playwright install chromium`, sau đó `npm run test:e2e`. Kiểm thử Rust đã được viết nhưng chưa chạy vì môi trường chuẩn bị thiếu Rust/Cargo và thư viện phát triển Linux cần thiết. Bản native cần tiếp tục xác nhận trên Arch, Wayland, Mutter và GNOME 51; kết quả Chromium không thay thế kết quả WebKitGTK.
 
 ## Hướng phát triển hợp lý
 
