@@ -39,6 +39,7 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
     const previous = document.activeElement as HTMLElement;
     ref.current?.querySelector<HTMLElement>('input, select, button:not(.dialog-close)')?.focus();
     const keydown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); }
       if (event.key !== 'Tab') return;
       const elements = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], [tabindex="0"]') || []);
@@ -356,7 +357,7 @@ export default function App() {
     {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setModal(null)}>Giữ lại</button><button className="danger-button" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</button></div></Dialog>}
 
     {modal?.type === 'settings' && <Dialog title="Góc nhỏ của bạn" onClose={() => setModal(null)}>
-      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.0</span></p>
+      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.1</span></p>
       <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch"><button className={theme === 'light' ? 'selected' : ''} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</button><button className={theme === 'dark' ? 'selected' : ''} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</button></div></div>
       <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{dataPath && <code className="data-path">{dataPath}</code>}
         <div className="backup-actions"><button className="secondary-button" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</button><button className="secondary-button" disabled={importBusy} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>

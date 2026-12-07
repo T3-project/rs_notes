@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "moc-notes"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2086,6 +2086,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "tempfile",
+ "webkit2gtk",
 ]
 
 [[package]]

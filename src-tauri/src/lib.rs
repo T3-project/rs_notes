@@ -90,6 +90,27 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Wry disables inline IME preedit on Linux as an old cursor-positioning
+/// workaround. A notes editor needs composition feedback at the insertion point.
+/// Apply the override to this webview, on the main thread, after Wry creates it.
+/// MOC_NOTES_INLINE_PREEDIT=0 retains Wry's fallback for affected systems.
+#[cfg(target_os = "linux")]
+fn configure_linux_preedit(app: &tauri::App) -> tauri::Result<()> {
+    use webkit2gtk::{InputMethodContextExt, WebViewExt};
+
+    let enabled = std::env::var("MOC_NOTES_INLINE_PREEDIT").as_deref() != Ok("0");
+    if let Some(window) = app.get_webview_window("main") {
+        window.with_webview(move |webview| {
+            if let Some(context) = webview.inner().input_method_context() {
+                context.set_enable_preedit(enabled);
+            } else {
+                eprintln!("Mộc Notes: WebKitGTK did not expose an input method context.");
+            }
+        })?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn export_document(
     app: tauri::AppHandle,
@@ -144,6 +165,8 @@ pub fn run() {
             // Open lazily so a database error reaches the recovery UI instead of
             // terminating the process before the frontend can explain it.
             app.manage(Database::new(path));
+            #[cfg(target_os = "linux")]
+            configure_linux_preedit(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

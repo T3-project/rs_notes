@@ -1,5 +1,37 @@
 # Mộc Notes
 
+## Bản sửa 0.1.1 — nhập tiếng Việt trên Linux
+
+Bật lại **inline preedit** trong WebKitGTK của Mộc: chữ đang ghép bằng Fcitx5 Unikey được phép hiện tại con trỏ trong ô nhập. Wry tắt khả năng này trên Linux để tránh một lỗi định vị IME cũ; khi tắt, phần đang soạn có thể nằm trong popup của Fcitx và chỉ vào tài liệu khi được chốt bằng Space/Enter/dấu câu.
+
+Thay đổi chỉ áp dụng cho webview của Mộc, không sửa cấu hình Fcitx, GNOME hay biến môi trường toàn phiên. Space/Enter vẫn chốt từ theo cách hoạt động của bộ gõ. Ghi chú tiếp tục dùng cùng identifier `dev.moc.notes` và cùng định dạng SQLite phiên bản 1.
+
+**Cập nhật trong thư mục mã nguồn đang dùng:** đóng hẳn cửa sổ Mộc cũ trước, kiểm tra và áp dụng bản vá đi kèm từ thư mục gốc dự án. Thay đường dẫn dưới đây bằng vị trí tải bản vá:
+
+```bash
+git apply --check /duong-dan/moc-notes-v0.1.1.patch
+git apply /duong-dan/moc-notes-v0.1.1.patch
+npm run tauri dev
+```
+
+Nếu đã chỉnh sửa mã nguồn khiến bước kiểm tra báo xung đột, dùng bộ mã nguồn 0.1.1 ở một thư mục riêng, chạy `npm ci` rồi `npm run tauri dev`. Không xoá thư mục dữ liệu ứng dụng. Nếu muốn cập nhật executable đã build trước đó, build lại bằng `npm run tauri build -- --no-bundle`.
+
+Ứng dụng có chế độ một tiến trình: nếu bản cũ còn chạy, mở bản mới có thể chỉ đưa cửa sổ cũ lên trước. Vì vậy cần thoát bản cũ hoàn toàn khi kiểm tra thay đổi native này; tải lại trang frontend chưa đủ.
+
+**Kiểm tra trên máy đích:** gõ `tiếng Việt` trong tiêu đề, nội dung và ô tên thư mục, sửa dấu bằng Backspace rồi Space/Enter; xác nhận chữ hiện tại con trỏ và chỉ được chốt một lần. Bản vá còn bảo vệ hộp thoại khỏi việc đóng khi Escape đang được IME dùng để huỷ phần đang soạn.
+
+Nếu việc bật inline preedit làm bộ gõ trên máy cụ thể hoạt động kém hơn, có thể giữ hành vi Wry cũ cho riêng một lần chạy:
+
+```bash
+MOC_NOTES_INLINE_PREEDIT=0 npm run tauri dev
+```
+
+Bản sửa native đã được đối chiếu API chính thức nhưng chưa được chạy với Fcitx5 trong môi trường chuẩn bị mã nguồn. Tauri được giới hạn ở nhánh `~2.13.0`, cùng Rust binding `webkit2gtk 3`, để các kiểu native trong `with_webview` khớp nhau. Số phiên bản Rust binding này khác với tên gói hệ thống Arch `webkit2gtk-4.1` đã cài.
+
+Nguồn: [Wry ghi rõ việc tắt preedit](https://v2.tauri.app/release/wry/v0.29.0/), [mã nguồn Wry hiện tại](https://docs.rs/wry/latest/src/wry/webkitgtk/mod.rs.html), [API Tauri with_webview](https://docs.rs/tauri/2.13.0/tauri/webview/struct.Webview.html#method.with_webview), [API WebKitGTK set_enable_preedit](https://www.webkitgtk.org/reference/webkit2gtk/stable/method.InputMethodContext.set_enable_preedit.html).
+
+---
+
 Ứng dụng ghi chú cá nhân lấy cảm hứng từ bố cục Apple Notes: danh sách bên trái, vùng viết rộng, nền tối và điểm nhấn vàng. Mục tiêu đầu tiên là **Arch Linux · Wayland · Mutter · GNOME 51**.
 
 Mộc dùng **Tauri 2 + React + TypeScript + Tiptap**, lưu ghi chú trên máy bằng **SQLite**. Đây là ứng dụng độc lập; chưa có đồng bộ iCloud, tài khoản hay dịch vụ đám mây.
