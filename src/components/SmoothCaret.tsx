@@ -42,8 +42,8 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     };
 
     const hide = () => {
-      // Remove the native-caret override synchronously, especially for IME and
-      // focus-on-hover. A hidden overlay also cannot enlarge the scroll area.
+      // Remove the native-caret override synchronously on focus loss or when
+      // geometry is unavailable. A hidden overlay cannot enlarge the scroll area.
       scroller.classList.remove('smooth-caret-active');
       caret.hidden = true;
       visible = false;
@@ -57,13 +57,17 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
 
     const canShow = (verifyPosition = true) => {
       if (disposed || editor.isDestroyed || !editor.isEditable || reducedMotion.matches
-        || composing || editor.view.composing || !windowFocused || !dom.isConnected
+        || !windowFocused || !dom.isConnected
         || doc.visibilityState !== 'visible' || !doc.hasFocus() || !editor.view.hasFocus()) return false;
-      const selection = editor.state.selection;
       const nativeSelection = doc.getSelection();
-      if (!(selection instanceof TextSelection) || !selection.empty || !selection.$head.parent.isTextblock
-        || !nativeSelection?.rangeCount || !nativeSelection.isCollapsed
+      if (!nativeSelection?.rangeCount || !nativeSelection.isCollapsed
         || !nativeSelection.focusNode || !dom.contains(nativeSelection.focusNode)) return false;
+      // Preedit lives in the browser's editable DOM and can precede the document
+      // model. Its collapsed native selection is the authority while composing;
+      // mapping it through a stale ProseMirror position would hide/jump the caret.
+      if (composing || editor.view.composing) return true;
+      const selection = editor.state.selection;
+      if (!(selection instanceof TextSelection) || !selection.empty || !selection.$head.parent.isTextblock) return false;
       if (!verifyPosition) return true;
       try {
         // Native selectionchange can precede the editor transaction. Keep the
@@ -88,7 +92,16 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
 
       let rect: { left: number; right: number; top: number; bottom: number };
       try {
-        rect = editor.view.coordsAtPos(editor.state.selection.head, 1);
+        if (composing || editor.view.composing) {
+          // Reading a Range does not move the selection, insert marker nodes or
+          // commit the IME. UTF-16 offsets, accents and inline marks stay owned
+          // by the browser. If it cannot expose a caret box, retain its caret.
+          const range = doc.getSelection()!.getRangeAt(0);
+          const rectangles = Array.from(range.getClientRects());
+          rect = rectangles.reverse().find(box => box.bottom > box.top) ?? range.getBoundingClientRect();
+        } else {
+          rect = editor.view.coordsAtPos(editor.state.selection.head, 1);
+        }
       } catch {
         // A native selection can briefly lead the editor's DOM reconciliation.
         return hide();
@@ -179,12 +192,18 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
       // Range/cell/node selections must immediately regain their native caret.
       // Input capture runs before the editor reconciles its model. Check position
       // agreement in the measurement frame, so normal typing keeps its animation.
-      if (!canShow(false)) return hide();
+      // During compositionupdate WebKit may still select the old preedit before
+      // inserting its replacement and restoring the IME cursor. Defer that
+      // transient range check until paint instead of resetting every keystroke.
+      if (!composing && !editor.view.composing && !canShow(false)) return hide();
       if (frame === null) frame = win.requestAnimationFrame(update);
     };
     const startComposition = () => {
       composing = true;
-      hide();
+      // compositionupdate fires before the browser applies its latest preedit.
+      // Read the resulting native caret on the next animation frame and keep
+      // the previous visual origin so each update glides instead of resetting.
+      schedule();
     };
     const endComposition = () => {
       composing = false;

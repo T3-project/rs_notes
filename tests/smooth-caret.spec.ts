@@ -85,30 +85,131 @@ test('continuous typing stays immediate while the caret follows and catches up',
   })).toBeLessThan(2);
 });
 
-// Synthetic events test only our visual fallback. They do not reproduce Fcitx,
-// GTK preedit or a compositor's real focus transfer on Wayland.
-test('composition and legacy key 229 immediately restore the native caret and leave input alone', async ({ page }) => {
+// Synthetic events verify only that the visual layer leaves input alone; the
+// following CDP cases exercise the browser's real composition editing path.
+test('composition metadata and legacy key 229 do not cancel input or discard a usable native caret', async ({ page }) => {
   await expect(caret(page)).toBeVisible();
   const composition = await body(page).evaluate(element => {
     const event = new CompositionEvent('compositionstart', { bubbles: true, cancelable: true, data: 'chào' });
     element.dispatchEvent(event);
-    return { prevented: event.defaultPrevented, native: !element.closest('.editor-page-scroll')!.classList.contains('smooth-caret-active') };
+    return event.defaultPrevented;
   });
-  expect(composition).toEqual({ prevented: false, native: true });
-  await expectNativeCaret(page);
+  expect(composition).toBe(false);
+  await expect(caret(page)).toBeVisible();
   await body(page).evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })));
   await expect(caret(page)).toBeVisible();
 
   const legacy = await body(page).evaluate(element => {
     const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Unidentified', keyCode: 229 });
     element.dispatchEvent(event);
-    return { prevented: event.defaultPrevented, native: !element.closest('.editor-page-scroll')!.classList.contains('smooth-caret-active') };
+    return event.defaultPrevented;
   });
-  expect(legacy).toEqual({ prevented: false, native: true });
-  await expectNativeCaret(page);
+  expect(legacy).toBe(false);
+  await expect(caret(page)).toBeVisible();
   await body(page).evaluate(element => element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', isComposing: false })));
   await expect(caret(page)).toBeVisible();
   await expect(body(page)).toHaveText('Một trang ghi chú của tôi');
+});
+
+async function expectCaretAtNativeSelection(page: Page) {
+  await expect(caret(page)).toBeVisible();
+  await expect.poll(() => caret(page).evaluate(element => {
+    const selection = document.getSelection();
+    if ((element as HTMLElement).hidden || !selection?.isCollapsed || !selection.rangeCount) return Infinity;
+    const native = selection.getRangeAt(0).getBoundingClientRect();
+    const visual = element.getBoundingClientRect();
+    return Math.max(Math.abs(visual.left - native.left), Math.abs(visual.top - native.top));
+  })).toBeLessThan(2.5);
+}
+
+test('real Vietnamese preedit glides through text and accent updates, then commits exactly once', async ({ page }) => {
+  await body(page).fill('Xin ');
+  await page.keyboard.press('End');
+  await expectCaretAtNativeSelection(page);
+  await body(page).evaluate(element => {
+    const samples: { composing: boolean; target: number; visual: number; visible: boolean }[] = [];
+    Object.assign(window, { __imeCaretSamples: samples });
+    element.addEventListener('input', event => {
+      const composing = (event as InputEvent).isComposing;
+      requestAnimationFrame(() => {
+        const visual = document.querySelector<HTMLElement>('.editor-smooth-caret');
+        const selection = document.getSelection();
+        if (!visual || !selection?.isCollapsed || !selection.rangeCount) return;
+        samples.push({ composing, target: selection.getRangeAt(0).getBoundingClientRect().left,
+          visual: visual.getBoundingClientRect().left, visible: !visual.hidden });
+      });
+    });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  for (const text of ['c', 'ch', 'cha', 'chao', 'chào']) {
+    await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await expect(body(page)).toHaveText(`Xin ${text}`);
+    await expect(caret(page)).toBeVisible();
+    expect(await body(page).evaluate(element => (element as HTMLElement & { editor: Editor }).editor.view.composing)).toBe(true);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  }
+  await expectCaretAtNativeSelection(page);
+  await expect(caret(page)).toHaveAttribute('data-animate', 'true');
+  const samples = await page.evaluate(() => (window as unknown as {
+    __imeCaretSamples: { composing: boolean; target: number; visual: number; visible: boolean }[];
+  }).__imeCaretSamples);
+  expect(samples.some(sample => sample.composing && sample.visible && Math.abs(sample.target - sample.visual) > 2)).toBe(true);
+  await cdp.send('Input.insertText', { text: 'chào' });
+  await expect(body(page)).toHaveText('Xin chào');
+  await expectCaretAtNativeSelection(page);
+  await page.keyboard.press('Space');
+  await expect(body(page)).toHaveText('Xin chào ');
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  expect(await body(page).evaluate(element => (element as HTMLElement & { editor: Editor }).editor.getText())).toBe('Xin chào ');
+  await cdp.detach();
+});
+
+test('preedit cursor offsets, cancellation and focus loss keep the native composition and document intact', async ({ page }) => {
+  await body(page).fill('Ghi chú: ');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+=');
+  await page.keyboard.press('Control+=');
+  await expectCaretAtNativeSelection(page);
+  const cdp = await page.context().newCDPSession(page);
+  const text = '👋 chào';
+  // Establish the preedit first, then move its cursor. ProseMirror's existing
+  // insertion reconciliation places a brand-new composition at its end even
+  // when CDP initially requests offset0 (also reproduced with the old caret).
+  await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  await expect(body(page)).toHaveText(`Ghi chú: ${text}`);
+  for (const offset of [0, 4, text.length]) {
+    await cdp.send('Input.imeSetComposition', { text, selectionStart: offset, selectionEnd: offset });
+    await expect(body(page)).toHaveText(`Ghi chú: ${text}`);
+    await expectCaretAtNativeSelection(page);
+    expect(await body(page).evaluate(() => {
+      const selection = document.getSelection()!;
+      return selection.focusNode!.textContent!.slice(0, selection.focusOffset);
+    })).toBe(`Ghi chú: ${text.slice(0, offset)}`);
+  }
+  // Some IME paths expose a selected clause instead of a collapsed cursor.
+  // Preserve that native range and its rendering instead of inventing a caret.
+  await cdp.send('Input.imeSetComposition', { text, selectionStart: 3, selectionEnd: 4 });
+  await expectNativeCaret(page);
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('c');
+  await expect(body(page)).toHaveText(`Ghi chú: ${text}`);
+  await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  await expectCaretAtNativeSelection(page);
+  // The browser owns cancellation. The visual layer must not turn the preedit
+  // into permanent content or restore it after its native range is removed.
+  await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+  await expect(body(page)).toHaveText('Ghi chú: ');
+  await expectCaretAtNativeSelection(page);
+  await cdp.send('Input.imeSetComposition', { text: 'rồi', selectionStart: 3, selectionEnd: 3 });
+  await expectCaretAtNativeSelection(page);
+  await page.getByRole('textbox', { name: 'Tìm ghi chú', exact: true }).click();
+  await expectNativeCaret(page);
+  await expect(body(page)).toHaveText('Ghi chú: rồi');
+  await body(page).click();
+  await page.keyboard.press('End');
+  await expectCaretAtNativeSelection(page);
+  await page.keyboard.insertText('!');
+  await expect(body(page)).toHaveText('Ghi chú: rồi!');
+  await cdp.detach();
 });
 
 test('window focus loss, reduced motion and note switching discard the overlay safely', async ({ page }) => {

@@ -1,6 +1,6 @@
 [package]
 name = "moc-notes"
-version = "0.1.6"
+version = "0.1.7"
 description = "A quiet, offline notes app for Linux"
 edition = "2021"
 

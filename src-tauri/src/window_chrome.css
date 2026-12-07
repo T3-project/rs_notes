@@ -7,13 +7,19 @@ window.moc-notes-csd > decoration {
   padding: 0;
   margin: 6px;
   border-radius: 8px;
+  /* Focus follows mouse can repeatedly enter/leave the native resize edge.
+     Do not inherit a GTK theme transition that animates window geometry. */
+  transition: none;
   box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.26),
               0 2px 7px 0 rgba(0, 0, 0, 0.16);
 }
 
 window.moc-notes-csd:backdrop > decoration {
-  box-shadow: 0 5px 17px 0 rgba(0, 0, 0, 0.18),
-              0 1px 5px 0 rgba(0, 0, 0, 0.12);
+  /* GTK derives allocation, shadow extents and input borders from these
+     dimensions. Keep every layer in the same order and at the same size as
+     the active state; only alpha may change when focus leaves the window. */
+  box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.18),
+              0 2px 7px 0 rgba(0, 0, 0, 0.12);
 }
 
 /* A tiled window must not reserve invisible space against its neighbours.
