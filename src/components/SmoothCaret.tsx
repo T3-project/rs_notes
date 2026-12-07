@@ -97,12 +97,18 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
         || rect.bottom <= rect.top) return hide();
 
       const scrollRect = scroller.getBoundingClientRect();
-      const originX = scrollRect.left + scroller.clientLeft;
-      const originY = scrollRect.top + scroller.clientTop;
+      // Native webview zoom keeps viewport coordinates in CSS pixels. The web
+      // preview uses CSS zoom instead: DOM rects are scaled, but scroll/client
+      // offsets and the overlay's transform are still local CSS pixels.
+      const scaleX = scroller.offsetWidth ? scrollRect.width / scroller.offsetWidth : 1;
+      const scaleY = scroller.offsetHeight ? scrollRect.height / scroller.offsetHeight : 1;
+      if (scaleX <= 0 || scaleY <= 0) return hide();
+      const originX = scrollRect.left + scroller.clientLeft * scaleX;
+      const originY = scrollRect.top + scroller.clientTop * scaleY;
       let left = originX;
-      let right = originX + scroller.clientWidth;
+      let right = originX + scroller.clientWidth * scaleX;
       let top = originY;
-      let bottom = originY + scroller.clientHeight;
+      let bottom = originY + scroller.clientHeight * scaleY;
 
       // The overlay lives outside contenteditable, so honor the clipping of
       // nested table/code scrollers as well as the main document viewport.
@@ -114,22 +120,25 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
         const clipsY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
         if (clipsX || clipsY) {
           const bounds = ancestor.getBoundingClientRect();
+          const element = ancestor as HTMLElement;
+          const clipScaleX = element.offsetWidth ? bounds.width / element.offsetWidth : scaleX;
+          const clipScaleY = element.offsetHeight ? bounds.height / element.offsetHeight : scaleY;
           if (clipsX) {
-            left = Math.max(left, bounds.left + ancestor.clientLeft);
-            right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+            left = Math.max(left, bounds.left + ancestor.clientLeft * clipScaleX);
+            right = Math.min(right, bounds.left + (ancestor.clientLeft + ancestor.clientWidth) * clipScaleX);
           }
           if (clipsY) {
-            top = Math.max(top, bounds.top + ancestor.clientTop);
-            bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+            top = Math.max(top, bounds.top + ancestor.clientTop * clipScaleY);
+            bottom = Math.min(bottom, bounds.top + (ancestor.clientTop + ancestor.clientHeight) * clipScaleY);
           }
         }
         ancestor = ancestor.parentElement;
       }
-      if (rect.left < left || rect.left + 2 > right || rect.top < top || rect.bottom > bottom) return hide();
+      if (rect.left < left || rect.left + 2 * scaleX > right || rect.top < top || rect.bottom > bottom) return hide();
 
-      const x = rect.left - originX + scroller.scrollLeft;
-      const y = rect.top - originY + scroller.scrollTop;
-      const height = rect.bottom - rect.top;
+      const x = (rect.left - originX) / scaleX + scroller.scrollLeft;
+      const y = (rect.top - originY) / scaleY + scroller.scrollTop;
+      const height = (rect.bottom - rect.top) / scaleY;
       const position = `${x}:${y}:${height}`;
       const resumeFrom = interruptedPosition
         ?? (resumeAnimation && position !== lastPosition ? visualPosition() : null);
@@ -226,6 +235,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     win.addEventListener('blur', windowBlur);
     win.addEventListener('focus', focus);
     win.addEventListener('resize', schedule);
+    win.addEventListener('moc:app-zoom', schedule);
     reducedMotion.addEventListener('change', motion);
     const resize = new ResizeObserver(schedule);
     resize.observe(scroller);
@@ -253,6 +263,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
       win.removeEventListener('blur', windowBlur);
       win.removeEventListener('focus', focus);
       win.removeEventListener('resize', schedule);
+      win.removeEventListener('moc:app-zoom', schedule);
       reducedMotion.removeEventListener('change', motion);
       resize.disconnect();
     };

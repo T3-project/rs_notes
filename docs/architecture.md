@@ -79,12 +79,23 @@ Capability cho phép các thao tác window cần thiết: minimize, toggle-maxim
 
 ## Phạm vi kiểm thử
 
-Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử logic và 25 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 8 kiểm tra cửa sổ qua IPC giả lập, 5 kiểm tra caret, 3 kiểm tra cuộn và 1 kiểm tra menu ở cửa sổ 720 × 480. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
+Build TypeScript/Vite đạt. Đã chạy 33 kiểm thử logic và 31 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 10 kiểm tra cửa sổ/zoom qua IPC giả lập, 5 kiểm tra caret, 3 kiểm tra cuộn, 1 kiểm tra menu ở cửa sổ 720 × 480 và 4 kiểm tra giao diện/zoom/kéo cột mới. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
 
-Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.5. CSS bóng mới đã được parser của GTK 3.24.49 thật chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
+Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.6. CSS bóng mới đã được parser của GTK 3.24.49 thật chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
 
 ## Hướng phát triển hợp lý
 
 Sau khi xác nhận bản native chạy ổn trên máy đích, ưu tiên migration cơ sở dữ liệu và quy trình sao lưu trước. Đính kèm có thể lưu thành file riêng, tham chiếu bằng ID trong tài liệu. Đồng bộ nên là một lớp riêng với mô hình xung đột rõ ràng; cấu trúc folder đồng bộ bằng dịch vụ bên ngoài không tự làm cho SQLite đang mở trở thành dữ liệu cộng tác an toàn.
 
-Giao diện 0.1.5 lấy cảm hứng từ khung panel, viền mảnh và nền chrome của [VS Code Modern UI](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/modernUI/README.md), kết hợp bố cục ghi chú và màu nhấn của Mộc.
+Giao diện từ 0.1.5 lấy cảm hứng từ khung panel, viền mảnh và nền chrome của [VS Code Modern UI](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/modernUI/README.md), kết hợp bố cục ghi chú và màu nhấn của Mộc.
+
+
+## Thu phóng và độ rộng các cột từ 0.1.6
+
+`useAppZoom` dùng `getCurrentWebview().setZoom()` trên Tauri, với quyền `core:webview:allow-set-webview-zoom`. `AppZoomController` nối tiếp các lời gọi, gộp các yêu cầu trung gian và chỉ công bố mức áp dụng sau khi IPC thành công. Cờ `ready` giữ sở thích đã lưu trong lúc khởi động còn đang chờ IPC. Lỗi giữ mức thành công trước đó. Phím tắt bắt ở capture nhưng bỏ qua composition, key229 và Alt/AltGr; không thay nội dung, selection hoặc focus.
+
+Bản web preview dùng CSS `zoom` trên phần tử gốc. Native page zoom dùng tọa độ CSS nhất quán, còn CSS zoom thay đổi `getBoundingClientRect()` so với kích thước layout. `SmoothCaret`, popover và separator quy đổi bằng tỷ lệ rect/layout thực tế. CSS frame bù `--app-zoom` để góc ngoài luôn khớp radius8 của GTK. Không transform tổ tiên của editor.
+
+`column-layout.ts` giữ hai độ rộng mong muốn (220px thư mục, 300px danh sách mặc định), tính độ rộng thực tế theo vùng app và chừa 280px cho editor khi đủ chỗ. Thư mục có giới hạn160–360px, danh sách200–520px. Dưới640 CSSpx thì thu gọn thư mục; dưới480px phần tối thiểu của editor giảm dần tới240px. Không ghi lại kích thước bị co tạm vào preferences. `ColumnResizer` dùng pointer capture, quy đổi zoom, hỗ trợ bàn phím và dọn drag khi blur/cancel/resize/unmount.
+
+Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc workspace SQLite/snapshot ghi chú. Bố cục dùng cùng panel/surface cho ba cột; không còn footer hay branding sidebar. Các nút cài đặt/chọn thư mục đi cùng cột đầu tiên đang hiển thị, còn editor và toolbar portal giữ cùng instance khi đổi zoom/độ rộng.

@@ -1,0 +1,1793 @@
+diff --git a/README.md b/README.md
+index 94e2912..ede51b6 100644
+--- a/README.md
++++ b/README.md
+@@ -1,29 +1,32 @@
+ # Mộc Notes
+ 
+-## Bản 0.1.5 — bóng cửa sổ và caret đuổi theo chữ
++## Bản 0.1.6 — ba cột Modern UI, thu phóng và kéo chỉnh bố cục
+ 
+-Bản vá này áp dụng lên **0.1.4**.
++Bản vá này áp dụng lên **0.1.5**.
+ 
+-- Thêm bóng cửa sổ do GTK vẽ bên ngoài webview trên Wayland: hai lớp bóng mềm khi đang hoạt động, nhẹ hơn khi cửa sổ mất focus. GTK quản lý khoảng bóng, vùng nhận chuột và hình học cửa sổ; giao diện web không chừa một khoảng trong suốt giả quanh app.
+-- Giữ góc ngoài 8px khi cửa sổ nổi. Khi maximize, fullscreen hoặc xếp cửa sổ vào cạnh màn hình, bóng/khoảng ngoài được bỏ và khung trở về góc vuông. Trạng thái tiled được đồng bộ xuống frontend bằng sự kiện native và snapshot ban đầu.
+-- Header gọn từ 72px xuống **52px**, nút đóng/thu nhỏ cách mép trái nội dung **8px**, nút 30px. Vị trí nhất quán khi mở thư mục, thu gọn danh sách hoặc bật chế độ tập trung.
+-- Thêm nét Modern UI: nền khung trung tính, vùng viết bo nhẹ với viền mảnh, các nút hành động gọn hơn và header cùng màu xuyên các cột.
+-- Caret di chuyển trong **150ms** với easing mềm và nối từ vị trí đang hiển thị khi tiếp tục gõ. Chữ vẫn nhập ngay; hiệu ứng chỉ làm con trỏ trượt theo sau. Fcitx composition, mất focus, chọn vùng và reduced motion tiếp tục dùng caret native.
+-- Giữ cuộn mượt, độ đậm chữ 550, mã adapter IME và dữ liệu ghi chú từ bản trước. Không thêm dependency.
++- Cả ba cột dùng cùng kiểu panel bo 10px, viền mảnh và khoảng cách 8px trên nền khung trung tính. Bỏ phần tên ứng dụng trong sidebar và toàn bộ dải thông tin phía dưới. Cài đặt, đổi giao diện và sao lưu nằm ở nút điều chỉnh trên đầu cột đầu tiên; trạng thái lưu còn một biểu tượng nhỏ trên header của editor.
++- Thẻ ghi chú giảm từ tối thiểu 100px xuống khoảng **76px** ở mức 100%, còn khoảng **57px** khi xem một thư mục riêng. Ở thư mục riêng, bỏ dòng biểu tượng/tên thư mục; Tất cả, Đã ghim và Thùng rác vẫn giữ dòng đó. Ký hiệu ghim nằm cạnh tiêu đề.
++- **Ctrl + −**, **Ctrl + +** (hoặc **Ctrl + =**) và **Ctrl + 0** thu nhỏ, phóng to và đặt lại 100%. Các mức: 75%, 80%, 90%, 100%, 110%, 125%, 150%. Có nút điều chỉnh trong Cài đặt; mức đã áp dụng được nhớ khi mở lại app.
++- Trên desktop, zoom dùng API webview của Tauri, không dùng transform để phóng editor. Yêu cầu native được nối tiếp để thao tác nhanh không bị kết quả cũ ghi đè. Khi đổi zoom thất bại, app giữ mức đã áp dụng và hiện thông báo. Phím tắt bỏ qua composition/key229/AltGr.
++- Kéo đường chia giữa thư mục–danh sách hoặc danh sách–editor để chỉnh chiều rộng. Nhấp đúp đường chia để đặt lại cột đó; dùng Tab rồi phím trái/phải để chỉnh bằng bàn phím, Shift để bước lớn hơn, Home/End để tới giới hạn. Độ rộng được lưu riêng với dữ liệu ghi chú.
++- Khi không gian hẹp, cột tự co và tạm thu gọn thư mục; nút **Chọn thư mục** vẫn cho chuyển thư mục. Kéo cửa sổ rộng lại hoặc giảm zoom sẽ khôi phục độ rộng đã chọn. Việc co tạm thời không ghi đè sở thích.
++- Menu, hộp thoại và smooth caret tính lại tọa độ khi zoom hoặc kéo cột. Giữ hiệu ứng caret 150ms, font weight 550, cuộn mượt, bóng GTK và adapter Fcitx đang hoạt động. Không thêm dependency hay đổi cấu trúc cơ sở dữ liệu.
+ 
+ ### Áp dụng patch
+ 
+-Thoát hẳn Mộc đang chạy, mở terminal trong thư mục gốc dự án:
++Thoát hẳn app đang chạy, mở terminal trong thư mục gốc dự án:
+ 
+ ```bash
+-git apply --check /duong-dan/moc-notes-v0.1.5.patch
+-git apply /duong-dan/moc-notes-v0.1.5.patch
++git apply --check /duong-dan/moc-notes-v0.1.6.patch
++git apply /duong-dan/moc-notes-v0.1.6.patch
+ npm run tauri dev
+ ```
+ 
+-Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Không cần cài lại `node_modules` nếu 0.1.4 đã chạy được. **Bản này có phần Rust mới cho bóng GTK nên phải dừng và khởi động lại Tauri; chỉ reload Vite không cập nhật được phần native.** Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
++Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Không cần cài lại dependency nếu 0.1.5 đã chạy được. **Khởi động lại Tauri để nạp quyền zoom mới; chỉ reload Vite chưa cập nhật quyền native.** Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+ 
+-Bóng GTK được bật khi app thực sự dùng backend Wayland và có sẵn custom titlebar do Tao tạo. Helper tái sử dụng widget đó ở trạng thái ẩn, không lắp titlebar mới hoặc tái tạo WebKit/input context. Backend khác giữ hành vi khung hiện có. Bản xem trong trình duyệt không thể hiện bóng nằm bên ngoài webview.
++Khung ngoài vẫn bo 8px ở cửa sổ nổi; zoom nội dung bù lại bán kính HTML để khớp khung GTK. Bóng GTK, vùng kéo và resize cửa sổ được giữ từ 0.1.5. Bản xem trong trình duyệt dùng CSS zoom để kiểm tra giao diện, không thể hiện bóng bên ngoài webview.
++
++Nguồn API: [Tauri — Webview.setZoom](https://v2.tauri.app/reference/javascript/api/namespacewebview/#setzoom). Các mức zoom, bố cục và phím tắt bên trên là lựa chọn của ứng dụng.
+ 
+ ### Dòng ký tự lạ khi quay lại Fish
+ 
+@@ -42,7 +45,7 @@ Nguồn: [Fish — feature flags và query-term](https://fishshell.com/docs/curr
+ 
+ ### Phần bộ gõ được giữ từ 0.1.3
+ 
+-Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.4 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
++Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.6 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
+ 
+ ### Công tắc chẩn đoán, chỉ cho tiến trình này
+ 
+@@ -87,10 +90,12 @@ Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/
+ | `Ctrl+S` | Lưu ngay |
+ | `Ctrl+Shift+E` | Xuất ghi chú đang mở thành Markdown |
+ | `Ctrl+\` | Hiện/ẩn thanh thư mục |
++| `Ctrl+-` / `Ctrl++` hoặc `Ctrl+=` | Thu nhỏ / phóng to toàn bộ giao diện |
++| `Ctrl+0` | Đặt lại mức thu phóng 100% |
+ | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Đậm / nghiêng / gạch chân trong nội dung |
+ | `Esc` | Đóng menu hoặc thoát chế độ tập trung |
+ 
+-Thanh trạng thái cho biết ghi chú đang lưu hay đã lưu. Khi ghi lỗi, ứng dụng hiện nút **Thử lưu lại** và **Xuất bản sao** để giữ nội dung đang có trong bộ nhớ. Ghi chú đã đưa vào thùng rác được mở ở chế độ chỉ đọc; có thể khôi phục hoặc chọn xóa vĩnh viễn trong menu của ghi chú.
++Biểu tượng lưu trên header của editor cho biết ghi chú đang lưu hay đã lưu; rê chuột lên biểu tượng để xem trạng thái. Khi ghi lỗi, ứng dụng hiện nút **Thử lưu lại** và **Xuất bản sao** để giữ nội dung đang có trong bộ nhớ. Ghi chú đã đưa vào thùng rác được mở ở chế độ chỉ đọc; có thể khôi phục hoặc chọn xóa vĩnh viễn trong menu của ghi chú.
+ 
+ ## Chạy trên Arch Linux
+ 
+@@ -200,7 +205,7 @@ SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp
+ 
+ Cấu hình 0.1.2 tắt native decoration, bật nền native trong suốt và cắt mặt ứng dụng theo góc 8px. Kéo/resize/thu nhỏ dùng API Tauri và compositor. Hãy chạy trực tiếp trong phiên GNOME đang sử dụng; không cần đặt biến ép backend đồ họa trong lệnh chạy thông thường.
+ 
+-**Người dùng đã chạy thành công bản native 0.1.3; bản mới 0.1.5 được kiểm tra frontend, CSS GTK và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
++**Người dùng đã chạy thành công bản native 0.1.3; bản mới 0.1.6 được kiểm tra frontend, CSS GTK và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
+ 
+ Nếu gặp lỗi khởi động, chạy từ terminal để lấy thông báo cụ thể:
+ 
+@@ -227,7 +232,7 @@ npx playwright install chromium
+ npm run test:e2e
+ ```
+ 
+-Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **25/25**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 8 trường hợp cửa sổ qua IPC Tauri giả lập, 5 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản 0.1.5 chưa được build Rust hoặc chạy trực tiếp trên Mutter trong môi trường chuẩn bị bản vá. CSS bóng đã được parser của GTK 3.24.49 thật chấp nhận; kết quả này xác nhận cú pháp, không xác nhận bóng đã được vẽ trên compositor.
++Build TypeScript/Vite đạt; **33/33 kiểm thử logic** và **31/31 kiểm thử Playwright** đạt. Phạm vi gồm logic dữ liệu/lưu, thu phóng, giới hạn độ rộng, các luồng ghi chú, bảo vệ khi đóng, caret, cuộn và menu trong cửa sổ nhỏ. Các ca mới kiểm tra kéo cột và nhớ bố cục, zoom khi đang nhập mà editor vẫn giữ nguyên, tọa độ caret ở nhiều mức zoom, menu/hộp thoại ở 720 × 480 với zoom 150%, và phản hồi IPC zoom chậm/lỗi. Đây là kiểm chứng frontend và IPC giả lập, không mô phỏng Fcitx hoặc compositor GNOME. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build Rust và chạy trực tiếp trên Mutter.
+ 
+ Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
+ 
+diff --git a/docs/architecture.md b/docs/architecture.md
+index c4824b7..5233913 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -79,12 +79,23 @@ Capability cho phép các thao tác window cần thiết: minimize, toggle-maxim
+ 
+ ## Phạm vi kiểm thử
+ 
+-Build TypeScript/Vite đạt. Đã chạy 22 kiểm thử logic và 25 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 8 kiểm tra cửa sổ qua IPC giả lập, 5 kiểm tra caret, 3 kiểm tra cuộn và 1 kiểm tra menu ở cửa sổ 720 × 480. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
++Build TypeScript/Vite đạt. Đã chạy 33 kiểm thử logic và 31 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 10 kiểm tra cửa sổ/zoom qua IPC giả lập, 5 kiểm tra caret, 3 kiểm tra cuộn, 1 kiểm tra menu ở cửa sổ 720 × 480 và 4 kiểm tra giao diện/zoom/kéo cột mới. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, nội dung chính xác và fallback composition/blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
+ 
+-Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.5. CSS bóng mới đã được parser của GTK 3.24.49 thật chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
++Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.6. CSS bóng mới đã được parser của GTK 3.24.49 thật chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
+ 
+ ## Hướng phát triển hợp lý
+ 
+ Sau khi xác nhận bản native chạy ổn trên máy đích, ưu tiên migration cơ sở dữ liệu và quy trình sao lưu trước. Đính kèm có thể lưu thành file riêng, tham chiếu bằng ID trong tài liệu. Đồng bộ nên là một lớp riêng với mô hình xung đột rõ ràng; cấu trúc folder đồng bộ bằng dịch vụ bên ngoài không tự làm cho SQLite đang mở trở thành dữ liệu cộng tác an toàn.
+ 
+-Giao diện 0.1.5 lấy cảm hứng từ khung panel, viền mảnh và nền chrome của [VS Code Modern UI](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/modernUI/README.md), kết hợp bố cục ghi chú và màu nhấn của Mộc.
++Giao diện từ 0.1.5 lấy cảm hứng từ khung panel, viền mảnh và nền chrome của [VS Code Modern UI](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/modernUI/README.md), kết hợp bố cục ghi chú và màu nhấn của Mộc.
++
++
++## Thu phóng và độ rộng các cột từ 0.1.6
++
++`useAppZoom` dùng `getCurrentWebview().setZoom()` trên Tauri, với quyền `core:webview:allow-set-webview-zoom`. `AppZoomController` nối tiếp các lời gọi, gộp các yêu cầu trung gian và chỉ công bố mức áp dụng sau khi IPC thành công. Cờ `ready` giữ sở thích đã lưu trong lúc khởi động còn đang chờ IPC. Lỗi giữ mức thành công trước đó. Phím tắt bắt ở capture nhưng bỏ qua composition, key229 và Alt/AltGr; không thay nội dung, selection hoặc focus.
++
++Bản web preview dùng CSS `zoom` trên phần tử gốc. Native page zoom dùng tọa độ CSS nhất quán, còn CSS zoom thay đổi `getBoundingClientRect()` so với kích thước layout. `SmoothCaret`, popover và separator quy đổi bằng tỷ lệ rect/layout thực tế. CSS frame bù `--app-zoom` để góc ngoài luôn khớp radius8 của GTK. Không transform tổ tiên của editor.
++
++`column-layout.ts` giữ hai độ rộng mong muốn (220px thư mục, 300px danh sách mặc định), tính độ rộng thực tế theo vùng app và chừa 280px cho editor khi đủ chỗ. Thư mục có giới hạn160–360px, danh sách200–520px. Dưới640 CSSpx thì thu gọn thư mục; dưới480px phần tối thiểu của editor giảm dần tới240px. Không ghi lại kích thước bị co tạm vào preferences. `ColumnResizer` dùng pointer capture, quy đổi zoom, hỗ trợ bàn phím và dọn drag khi blur/cancel/resize/unmount.
++
++Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc workspace SQLite/snapshot ghi chú. Bố cục dùng cùng panel/surface cho ba cột; không còn footer hay branding sidebar. Các nút cài đặt/chọn thư mục đi cùng cột đầu tiên đang hiển thị, còn editor và toolbar portal giữ cùng instance khi đổi zoom/độ rộng.
+diff --git a/package-lock.json b/package-lock.json
+index 5fa1e02..2505e3f 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "moc-notes",
+-  "version": "0.1.5",
++  "version": "0.1.6",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "moc-notes",
+-      "version": "0.1.5",
++      "version": "0.1.6",
+       "dependencies": {
+         "@tauri-apps/api": "2.13.0",
+         "@tiptap/core": "3.35.2",
+diff --git a/package.json b/package.json
+index 4515e16..b549779 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "moc-notes",
+   "private": true,
+-  "version": "0.1.5",
++  "version": "0.1.6",
+   "description": "A quiet, local-first notes app for Linux.",
+   "type": "module",
+   "engines": {
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index b4ba47e..002e5e6 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "moc-notes"
+-version = "0.1.5"
++version = "0.1.6"
+ description = "A quiet, offline notes app for Linux"
+ edition = "2021"
+ 
+diff --git a/src-tauri/capabilities/default.json b/src-tauri/capabilities/default.json
+index d590468..acbf31a 100644
+--- a/src-tauri/capabilities/default.json
++++ b/src-tauri/capabilities/default.json
+@@ -10,6 +10,7 @@
+     "core:window:allow-minimize",
+     "core:window:allow-toggle-maximize",
+     "core:window:allow-start-dragging",
+-    "core:window:allow-start-resize-dragging"
++    "core:window:allow-start-resize-dragging",
++    "core:webview:allow-set-webview-zoom"
+   ]
+ }
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 860e320..ca1eb4f 100644
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://schema.tauri.app/config/2",
+   "productName": "Mộc Notes",
+-  "version": "0.1.5",
++  "version": "0.1.6",
+   "identifier": "dev.moc.notes",
+   "build": {
+     "beforeDevCommand": "npm run dev",
+diff --git a/src/App.tsx b/src/App.tsx
+index 86cf22d..644484b 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,14 +1,17 @@
+-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+ import {
+   ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck,
+   CircleAlert, FileText, Folder, FolderInput, FolderPlus, HardDrive, Keyboard,
+   Leaf, Maximize2, Minimize2, Moon, MoreHorizontal, PanelLeft, Pin, PinOff,
+-  Plus, RotateCcw, Search, Settings2, SquarePen, Sun, Trash2, X,
++  Minus, Plus, RotateCcw, Search, Settings2, SquarePen, Sun, Trash2, X,
+ } from 'lucide-react';
+ import { invoke } from '@tauri-apps/api/core';
+ import { getCurrentWindow } from '@tauri-apps/api/window';
+ import { RichEditor } from './components/RichEditor';
+ import { WindowControls, WindowDragRegion, WindowFrame } from './components/WindowFrame';
++import { ColumnResizer } from './components/ColumnResizer';
++import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, type ColumnWidths } from './lib/column-layout';
++import { normalizeZoom, useAppZoom } from './lib/use-app-zoom';
+ import { docToMarkdown, docToPlainText } from './lib/export';
+ import { MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
+ import { SaveQueue } from './lib/save-queue';
+@@ -20,11 +23,11 @@ import type { Note, SaveStatus, View, Workspace } from './types';
+ type Modal = { type: 'folder'; id?: string } | { type: 'move'; noteId: string } | { type: 'delete'; noteId: string } | { type: 'settings' } | null;
+ type Toast = { message: string; actionLabel?: string; action?: () => void };
+ 
+-function getPreferences(): { theme: 'dark' | 'light'; folders: boolean } {
++function getPreferences(): { theme: 'dark' | 'light'; folders: boolean; zoom: number; columnWidths: ColumnWidths } {
+   try {
+     const p = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}');
+-    return { theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders === true };
+-  } catch { return { theme: 'dark', folders: false }; }
++    return { theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders === true, zoom: normalizeZoom(p.zoom), columnWidths: normalizeColumnWidths(p.columnWidths) };
++  } catch { return { theme: 'dark', folders: false, zoom: 1, columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
+ }
+ 
+ function IconButton({ label, children, onClick, active, disabled, className = '' }: {
+@@ -68,6 +71,9 @@ export default function App() {
+   const [preferences] = useState(getPreferences);
+   const [theme, setTheme] = useState(preferences.theme);
+   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
++  const [columnWidths, setColumnWidths] = useState(preferences.columnWidths);
++  const [shell, setShell] = useState<HTMLDivElement | null>(null);
++  const [viewport, setViewport] = useState(() => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }));
+   const [focus, setFocus] = useState(false);
+   const [toolbarPortal, setToolbarPortal] = useState<HTMLDivElement | null>(null);
+   const [notesScroller, setNotesScroller] = useState<HTMLDivElement | null>(null);
+@@ -81,10 +87,11 @@ export default function App() {
+   const [view, setView] = useState<View>('all');
+   const [query, setQuery] = useState('');
+   const [sort, setSort] = useState<'updated' | 'title'>('updated');
+-  const [menu, setMenu] = useState<'note' | 'sort' | null>(null);
++  const [menu, setMenu] = useState<'note' | 'sort' | 'browse' | null>(null);
+   const [modal, setModal] = useState<Modal>(null);
+   const [folderName, setFolderName] = useState('');
+   const [toast, setToast] = useState<Toast | null>(null);
++  const { zoom, ready: zoomReady, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useAppZoom(preferences.zoom, message => setToast({ message }));
+   const [dataPath, setDataPath] = useState('');
+   const [importBusy, setImportBusy] = useState(false);
+   const searchRef = useRef<HTMLInputElement>(null);
+@@ -95,6 +102,25 @@ export default function App() {
+     setSaveStatus(status); setSaveError(error || '');
+   });
+ 
++  // Measure logical layout pixels, including WebKit page zoom. Stored widths
++  // remain the user's preference when a small window temporarily clamps them.
++  useLayoutEffect(() => {
++    if (!shell) return;
++    const measure = () => {
++      const width = shell.clientWidth; const height = shell.clientHeight;
++      setViewport(previous => previous.width === width && previous.height === height ? previous : { width, height });
++    };
++    measure();
++    const observer = new ResizeObserver(measure);
++    observer.observe(shell);
++    window.addEventListener('resize', measure);
++    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
++  }, [shell]);
++  const layout = fitColumnWidths(viewport.width, columnWidths, { foldersOpen, focus });
++  const showFolders = layout.foldersVisible;
++  const showNotes = layout.notesVisible;
++  const editorWidth = viewport.width - layout.folderWidth - layout.notesWidth;
++
+   useEffect(() => {
+     let cancelled = false;
+     setLoadingError('');
+@@ -111,8 +137,8 @@ export default function App() {
+   useEffect(() => {
+     document.documentElement.dataset.theme = theme;
+     document.documentElement.style.colorScheme = theme;
+-    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, folders: foldersOpen })); } catch { /* Appearance is optional. */ }
+-  }, [theme, foldersOpen]);
++    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, folders: foldersOpen, zoom: zoomReady ? zoom : preferences.zoom, columnWidths })); } catch { /* Appearance is optional. */ }
++  }, [theme, foldersOpen, zoom, zoomReady, preferences.zoom, columnWidths]);
+ 
+   useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
+ 
+@@ -199,7 +225,7 @@ export default function App() {
+ 
+   useEffect(() => {
+     const hotkeys = (event: KeyboardEvent) => {
+-      if (event.isComposing || modal) return;
++      if (event.isComposing || event.keyCode === 229 || modal) return;
+       const mod = event.ctrlKey || event.metaKey;
+       if (!mod) { if (event.key === 'Escape') { setMenu(null); setFocus(false); } return; }
+       if (event.key.toLowerCase() === 'n' && !event.shiftKey && !event.altKey) { event.preventDefault(); createNote(); }
+@@ -220,6 +246,19 @@ export default function App() {
+     return () => { clearTimeout(timer); document.removeEventListener('pointerdown', dismiss); };
+   }, [menu]);
+ 
++  useLayoutEffect(() => {
++    const element = menuRef.current;
++    if (!menu || !element || !shell) return;
++    element.style.setProperty('--menu-shift', '0px');
++    const rect = element.getBoundingClientRect();
++    const frame = shell.getBoundingClientRect();
++    const scale = rect.width / element.offsetWidth || 1;
++    const inset = 8 * scale;
++    const shift = Math.max(frame.left + inset - rect.left, Math.min(0, frame.right - inset - rect.right));
++    element.style.setProperty('--menu-shift', `${shift / scale}px`);
++    element.style.maxHeight = `${Math.max(80, (frame.bottom - inset - rect.top) / scale)}px`;
++  }, [menu, shell, viewport, layout.folderWidth, layout.notesWidth, zoom]);
++
+   const trashNote = (note: Note) => {
+     updateNote(note.id, { deletedAt: new Date().toISOString() }); setMenu(null);
+     setToast({ message: 'Đã chuyển ghi chú vào thùng rác.', actionLabel: 'Hoàn tác', action: () => { updateNote(note.id, { deletedAt: null }); setSelectedId(note.id); setToast(null); } });
+@@ -249,6 +288,7 @@ export default function App() {
+   };
+ 
+   const openSettings = () => {
++    setMenu(null);
+     setModal({ type: 'settings' });
+     if (native) void invoke<string>('data_location').then(setDataPath).catch(() => setDataPath('Không đọc được vị trí dữ liệu.'));
+   };
+@@ -271,21 +311,25 @@ export default function App() {
+     groups.set(group, [...(groups.get(group) || []), note]);
+   }
+   const folderOfSelected = workspace.folders.find(f => f.id === selected?.folderId);
+-  const wordCount = selected?.plainText.trim().split(/\s+/).filter(Boolean).length || 0;
+-
+-  return <WindowFrame onError={onWindowError}><div className={`app-shell${foldersOpen && !focus ? ' with-folders' : ''}${focus ? ' focus-mode' : ''}`}>
+-    {foldersOpen && !focus && <aside className="folder-panel" aria-label="Thư mục">
++  const settingsButton = <IconButton label="Cài đặt và sao lưu" onClick={openSettings}><Settings2 size={18} /></IconButton>;
++  const listHeading = <div className="list-heading"><h1 title={viewName}>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>;
++  const newNoteButton = <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>;
++  const saveLabel = saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu';
++
++  return <WindowFrame onError={onWindowError}><div ref={setShell} className={`app-shell${showFolders ? ' with-folders' : ''}${!showNotes ? ' focus-mode' : ''}`}
++    style={{ '--viewport-height': `${viewport.height}px`, '--viewport-width': `${viewport.width}px` } as CSSProperties}>
++    {showFolders && <aside id="folder-panel" className="folder-panel" aria-label="Thư mục" style={{ width: layout.folderWidth, flexBasis: layout.folderWidth }}>
+       <WindowDragRegion as="header" className="folder-topbar" aria-label="Thanh công cụ thư mục">
+         <WindowControls /><div className="topbar-spacer" />
+-        <IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={20} /></IconButton>
++        {settingsButton}
+         <IconButton label="Ẩn thư mục" onClick={() => setFoldersOpen(false)}><PanelLeft size={20} /></IconButton>
+       </WindowDragRegion>
+-      <div className="workspace-label"><Leaf size={17} /><span>Mộc Notes</span><small>Trên máy này</small></div>
++      <div className="panel-surface folder-surface">
+       <nav className="folder-navigation">
+         <button className={`nav-item ${view === 'all' ? 'selected' : ''}`} onClick={() => changeView('all')}><FileText size={18} /><span>Tất cả ghi chú</span><small>{liveCount}</small></button>
+         <button className={`nav-item ${view === 'pinned' ? 'selected' : ''}`} onClick={() => changeView('pinned')}><Pin size={17} /><span>Đã ghim</span><small>{pinnedCount}</small></button>
+       </nav>
+-      <div className="folder-section-label label-with-action"><span>Thư mục</span><small>{workspace.folders.length}</small></div>
++      <div className="folder-section-label label-with-action"><span>Thư mục</span><IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
+       <nav className="folder-navigation folder-items">
+         {workspace.folders.map(f => <div className="folder-row" key={f.id}>
+           <button className={`nav-item ${view === `folder:${f.id}` ? 'selected' : ''}`} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span>{f.name}</span><small>{workspace.notes.filter(n => !n.deletedAt && n.folderId === f.id).length}</small></button>
+@@ -293,15 +337,26 @@ export default function App() {
+         </div>)}
+       </nav>
+       <button className={`nav-item trash-nav ${view === 'trash' ? 'selected' : ''}`} onClick={() => changeView('trash')}><Trash2 size={17} /><span>Thùng rác</span><small>{trashCount}</small></button>
+-      <div className="folder-bottom"><div className="local-label"><HardDrive size={15} /><span>{native ? 'Lưu trên máy này' : 'Bản dùng thử trên web'}</span></div><p>Ghi chú của riêng bạn.</p></div>
++      </div>
++      <ColumnResizer label="Độ rộng cột thư mục" controls="folder-panel" value={layout.folderWidth} min={layout.folderMin} max={layout.folderMax}
++        onChange={folderWidth => setColumnWidths(widths => ({ ...widths, folderWidth }))} onReset={() => setColumnWidths(widths => ({ ...widths, folderWidth: DEFAULT_COLUMN_WIDTHS.folderWidth }))} />
+     </aside>}
+ 
+-    {!focus && <section className="notes-panel" aria-label="Danh sách ghi chú">
+-      <WindowDragRegion as="header" className={`list-topbar${!foldersOpen ? ' has-window-controls' : ''}`} aria-label="Thanh công cụ ghi chú">
+-        {!foldersOpen && <><WindowControls /><IconButton label="Hiện thư mục" onClick={() => setFoldersOpen(true)}><PanelLeft size={20} /></IconButton></>}
+-        <div className="list-heading"><h1 title={viewName}>{viewName}</h1><p>{notes.length} ghi chú{query ? ' phù hợp' : ''}</p></div>
+-        <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>
++    {showNotes && <section id="notes-panel" className="notes-panel" aria-label="Danh sách ghi chú" style={{ width: layout.notesWidth, flexBasis: layout.notesWidth }}>
++      <WindowDragRegion as="header" className={`list-topbar${!showFolders ? ' has-window-controls' : ''}`} aria-label="Thanh công cụ ghi chú">
++        {showFolders ? <>{listHeading}{newNoteButton}</> : <><WindowControls /><div className="topbar-spacer" />{settingsButton}
++          <div className="menu-anchor" data-menu-anchor>
++            <IconButton label={viewport.width >= 640 ? 'Hiện thư mục' : 'Chọn thư mục'} onClick={() => viewport.width >= 640 ? setFoldersOpen(true) : setMenu(menu === 'browse' ? null : 'browse')}><PanelLeft size={20} /></IconButton>
++            {menu === 'browse' && <div className="dropdown browse-dropdown" ref={menuRef} role="menu" aria-label="Chọn thư mục" onKeyDown={menuKeys}>
++              <button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />Tất cả ghi chú</button>
++              <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />Đã ghim</button>
++              <hr />{workspace.folders.map(f => <button role="menuitem" key={f.id} onClick={() => changeView(`folder:${f.id}`)}><Folder size={16} /><span>{f.name}</span></button>)}
++              <hr /><button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />Thùng rác</button>
++            </div>}
++          </div></>}
+       </WindowDragRegion>
++      <div className="panel-surface notes-surface">
++      {!showFolders && <div className="list-body-heading">{listHeading}{newNoteButton}</div>}
+       <div className="list-search-row">
+       <label className="search-field"><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm kiếm" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd title="Ctrl+Shift+F">⌕</kbd>}</label>
+         <div className="menu-anchor" data-menu-anchor><IconButton label="Sắp xếp và chọn danh sách" onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
+@@ -319,24 +374,27 @@ export default function App() {
+       <div className="notes-scroll" ref={setNotesScroller}>
+         {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === 'Đã ghim' && <Pin size={12} />}{group}</h2>
+           {items.map(note => <button className={`note-card ${selected?.id === note.id ? 'selected' : ''}`} key={note.id} aria-pressed={selected?.id === note.id} onClick={() => { setSelectedId(note.id); setMenu(null); }}>
+-            <div className="note-card-title">{note.title.trim() || 'Ghi chú mới'}</div>
++            <div className="note-card-title"><span>{note.title.trim() || 'Ghi chú mới'}</span>{note.pinned && <Pin size={11} className="card-pin" aria-hidden="true" />}</div>
+             <div className="note-card-preview"><span className="note-card-time">{new Date(note.updatedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</span><span>{note.plainText.replace(/\s+/g, ' ').trim() || 'Chưa có nội dung'}</span></div>
+-            <div className="note-card-folder"><Folder size={12} /><span>{workspace.folders.find(f => f.id === note.folderId)?.name}</span>{note.pinned && <Pin size={11} className="card-pin" />}</div>
++            {!view.startsWith('folder:') && <div className="note-card-folder"><Folder size={11} /><span>{workspace.folders.find(f => f.id === note.folderId)?.name}</span></div>}
+           </button>)}
+         </section>) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? 'Chưa tìm thấy ghi chú' : view === 'trash' ? 'Thùng rác đang trống' : 'Một trang mới đang chờ'}</h3><p>{query ? 'Thử một từ khác hoặc xoá tìm kiếm.' : view === 'trash' ? 'Những ghi chú đã xoá sẽ ở đây.' : 'Viết ra ý tưởng đầu tiên của bạn.'}</p>{view !== 'trash' && !query && <button className="text-button" onClick={createNote}>Tạo ghi chú <Plus size={14} /></button>}</div>}
+       </div>
+-      <footer className="list-footer"><span><span className="status-dot" />{native ? 'Trên máy này' : 'Bản thử trên web'}</span><div><IconButton label={theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</IconButton><IconButton label="Cài đặt và sao lưu" onClick={openSettings}><Settings2 size={17} /></IconButton></div></footer>
++      </div>
++      <ColumnResizer label="Độ rộng danh sách ghi chú" controls="notes-panel" value={layout.notesWidth} min={layout.notesMin} max={layout.notesMax}
++        onChange={notesWidth => setColumnWidths(widths => ({ ...widths, notesWidth }))} onReset={() => setColumnWidths(widths => ({ ...widths, notesWidth: DEFAULT_COLUMN_WIDTHS.notesWidth }))} />
+     </section>}
+ 
+-    <main className="editor-panel">
++    <main className={`editor-panel${editorWidth < 420 ? ' is-narrow' : ''}`}>
+       <WindowDragRegion as="header" className="document-topbar" aria-label="Thanh công cụ soạn thảo">
+         <div className="document-navigation">
+-          {focus && <WindowControls />}
++          {!showNotes && <WindowControls />}
+           <IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
+-          {focus && <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>}
++          {!showNotes && <>{newNoteButton}{settingsButton}</>}
+         </div>
+         <div className="document-formatting-slot" ref={setToolbarPortal} />
+         <div className="document-actions">
++          <span className={`save-state ${saveStatus}`} aria-live="polite" title={saveLabel}>{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span className="sr-only">{saveLabel}</span></span>
+           {selected && !selected.deletedAt && <IconButton label={selected.pinned ? 'Bỏ ghim ghi chú' : 'Ghim ghi chú'} active={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
+           <IconButton className="document-export" label="Xuất Markdown (Ctrl+Shift+E)" disabled={!selected} onClick={() => void exportNote()}><ArrowDownToLine size={19} /></IconButton>
+           <div className="menu-anchor" data-menu-anchor><IconButton label="Thao tác ghi chú" disabled={!selected} onClick={() => setMenu(menu === 'note' ? null : 'note')}><MoreHorizontal size={21} /></IconButton>
+@@ -361,7 +419,6 @@ export default function App() {
+           meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
+ 
+       </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>Cho ý tưởng một chỗ ở.</h2><p>Chọn một ghi chú để đọc lại,<br />hoặc bắt đầu với một trang mới.</p><button className="primary-button" onClick={createNote}><Plus size={17} />Ghi chú mới<kbd>Ctrl N</kbd></button></div>}
+-      <footer className="editor-footer"><span className={`save-state ${saveStatus}`} aria-live="polite">{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span>{saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu'}</span></span><span>{selected ? <>{wordCount} từ<span className="footer-dot">·</span>{selected.plainText.length} ký tự{selected.deletedAt && <span className="readonly-label">Chỉ đọc</span>}</> : 'Mộc Notes'}</span></footer>
+     </main>
+ 
+     <input type="file" ref={fileRef} accept=".json,application/json" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void importBackup(file); }} />
+@@ -379,14 +436,19 @@ export default function App() {
+ 
+     {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setModal(null)}>Giữ lại</button><button className="danger-button" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</button></div></Dialog>}
+ 
+-    {modal?.type === 'settings' && <Dialog title="Góc nhỏ của bạn" onClose={() => setModal(null)}>
+-      <p className="dialog-description">Mộc Notes <span className="version-badge">0.1.5</span></p>
++    {modal?.type === 'settings' && <Dialog title="Cài đặt" onClose={() => setModal(null)}>
++      <p className="dialog-description">Không gian ghi chú của bạn <span className="version-badge">0.1.6</span></p>
+       <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch"><button className={theme === 'light' ? 'selected' : ''} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</button><button className={theme === 'dark' ? 'selected' : ''} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</button></div></div>
++      <div className="setting-row zoom-setting"><div><strong>Thu phóng ứng dụng</strong><p>Áp dụng cho cả ba cột.</p></div><div className="zoom-controls" role="group" aria-label="Thu phóng ứng dụng">
++        <IconButton label="Thu nhỏ giao diện (Ctrl+-)" disabled={!canZoomOut} onClick={zoomOut}><Minus size={16} /></IconButton>
++        <button className="zoom-value" aria-label="Đặt lại thu phóng (Ctrl+0)" title="Đặt lại 100% (Ctrl+0)" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
++        <IconButton label="Phóng to giao diện (Ctrl++)" disabled={!canZoomIn} onClick={zoomIn}><Plus size={16} /></IconButton>
++      </div></div>
++      <div className="setting-row column-setting"><div><strong>Độ rộng các cột</strong><p>Kéo đường chia cột. Nhấp đúp để đặt lại.</p></div><button className="secondary-button" onClick={() => setColumnWidths({ ...DEFAULT_COLUMN_WIDTHS })}>Đặt lại</button></div>
+       <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{dataPath && <code className="data-path">{dataPath}</code>}
+         <div className="backup-actions"><button className="secondary-button" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</button><button className="secondary-button" disabled={importBusy} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>
+       </div>
+       <div className="settings-section"><h3><Keyboard size={16} />Một vài lối tắt</h3><dl className="shortcuts"><div><dt>Ghi chú mới</dt><dd><kbd>Ctrl</kbd><kbd>N</kbd></dd></div><div><dt>Tìm ghi chú</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></dd></div><div><dt>Xuất Markdown</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></dd></div><div><dt>Lưu ngay</dt><dd><kbd>Ctrl</kbd><kbd>S</kbd></dd></div></dl></div>
+-      <div className="settings-signature"><Leaf size={15} />Viết một chút. Nhẹ đầu một chút.</div>
+     </Dialog>}
+ 
+     {notification}
+diff --git a/src/components/ColumnResizer.tsx b/src/components/ColumnResizer.tsx
+new file mode 100644
+index 0000000..1a70b5d
+--- /dev/null
++++ b/src/components/ColumnResizer.tsx
+@@ -0,0 +1,125 @@
++import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
++
++interface ColumnResizerProps {
++  label: string;
++  /** ID of the panel whose width this separator controls. */
++  controls: string;
++  value: number;
++  min: number;
++  max: number;
++  onChange: (value: number) => void;
++  onReset: () => void;
++  className?: string;
++}
++
++interface DragSession {
++  pointerId: number;
++  startX: number;
++  startWidth: number;
++  scale: number;
++  target: HTMLDivElement;
++  previousCursor: string;
++  previousSelection: string;
++}
++
++/** An overlay separator: it consumes no additional column width. */
++export function ColumnResizer({ label, controls, value, min, max, onChange, onReset, className = '' }: ColumnResizerProps) {
++  const [dragging, setDragging] = useState(false);
++  const session = useRef<DragSession | null>(null);
++  const latest = useRef({ value, min, max, onChange, onReset });
++  latest.current = { value, min, max, onChange, onReset };
++
++  const changeWidth = useCallback((next: number) => {
++    const current = latest.current;
++    current.onChange(Math.round(Math.max(current.min, Math.min(current.max, next))));
++  }, []);
++
++  const finish = useCallback(() => {
++    const active = session.current;
++    if (!active) return;
++    session.current = null;
++    document.documentElement.classList.remove('is-column-resizing');
++    if (document.body.style.cursor === 'col-resize') document.body.style.cursor = active.previousCursor;
++    if (document.body.style.userSelect === 'none') document.body.style.userSelect = active.previousSelection;
++    if (active.target.hasPointerCapture(active.pointerId)) active.target.releasePointerCapture(active.pointerId);
++    setDragging(false);
++  }, []);
++
++  useEffect(() => {
++    const hidden = () => { if (document.hidden) finish(); };
++    window.addEventListener('blur', finish);
++    window.addEventListener('resize', finish);
++    document.addEventListener('visibilitychange', hidden);
++    return () => {
++      window.removeEventListener('blur', finish);
++      window.removeEventListener('resize', finish);
++      document.removeEventListener('visibilitychange', hidden);
++      finish();
++    };
++  }, [finish]);
++
++  const begin = (event: PointerEvent<HTMLDivElement>) => {
++    if (event.button !== 0 || !event.isPrimary || latest.current.max <= latest.current.min) return;
++    event.preventDefault();
++    event.stopPropagation();
++    finish();
++    const target = event.currentTarget;
++    const panel = target.parentElement;
++    // Native page zoom uses logical CSS coordinates. CSS zoom in the browser
++    // preview scales client rectangles, so convert pointer movement back to
++    // the panel's layout pixels. Do not scale or touch the editable document.
++    const scale = panel && panel.offsetWidth > 0 ? panel.getBoundingClientRect().width / panel.offsetWidth : 1;
++    target.setPointerCapture(event.pointerId);
++    session.current = {
++      pointerId: event.pointerId,
++      startX: event.clientX,
++      startWidth: latest.current.value,
++      scale: Number.isFinite(scale) && scale > 0 ? scale : 1,
++      target,
++      previousCursor: document.body.style.cursor,
++      previousSelection: document.body.style.userSelect,
++    };
++    document.body.style.cursor = 'col-resize';
++    document.body.style.userSelect = 'none';
++    document.documentElement.classList.add('is-column-resizing');
++    setDragging(true);
++  };
++
++  const move = (event: PointerEvent<HTMLDivElement>) => {
++    const active = session.current;
++    if (!active || event.pointerId !== active.pointerId) return;
++    event.preventDefault();
++    changeWidth(active.startWidth + (event.clientX - active.startX) / active.scale);
++  };
++
++  const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
++    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return;
++    const step = event.shiftKey ? 20 : 10;
++    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
++      event.preventDefault();
++      event.stopPropagation();
++      changeWidth(latest.current.value + (event.key === 'ArrowLeft' ? -step : step));
++    } else if (event.key === 'Home' || event.key === 'End') {
++      event.preventDefault();
++      event.stopPropagation();
++      changeWidth(event.key === 'Home' ? latest.current.min : latest.current.max);
++    } else if (event.key === 'Escape' && session.current) {
++      event.preventDefault();
++      event.stopPropagation();
++      finish();
++    }
++  };
++
++  return <div
++    className={`column-resizer ${dragging ? 'is-dragging' : ''} ${className}`}
++    role="separator" aria-orientation="vertical" aria-label={label}
++    aria-controls={controls} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value)}
++    aria-valuetext={`${Math.round(value)} pixel`} aria-disabled={max <= min}
++    title={`${label} · Kéo để thay đổi, nhấp đúp để đặt lại`}
++    tabIndex={0} data-window-no-drag
++    onPointerDown={begin} onPointerMove={move}
++    onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
++    onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); finish(); latest.current.onReset(); }}
++    onKeyDown={keydown}
++  />;
++}
+diff --git a/src/components/RichEditor.tsx b/src/components/RichEditor.tsx
+index 68e7142..9ac1ef6 100644
+--- a/src/components/RichEditor.tsx
++++ b/src/components/RichEditor.tsx
+@@ -124,13 +124,27 @@ export function RichEditor({
+ 
+   useEffect(() => {
+     if (!menu) return;
+-    const fitMenu = () => {
++    let frame: number | null = null;
++    const fitMenuNow = () => {
++      frame = null;
+       const popover = menuRef.current;
+       if (!popover) return;
+       popover.style.setProperty('--editor-menu-shift', '0px');
+-      const bounds = popover.getBoundingClientRect();
++      let bounds = popover.getBoundingClientRect();
++      // CSS zoom (the browser preview) scales DOM rects but not the local
++      // dimensions used by styles. Native page zoom has a scale close to one.
++      const scaleX = popover.offsetWidth ? bounds.width / popover.offsetWidth : 1;
++      if (scaleX <= 0) return;
++      popover.style.maxWidth = `${Math.max(0, (window.innerWidth - 24) / scaleX)}px`;
++      // Zoom is uniform. Reuse the width scale so rounding offsetHeight does
++      // not make the height cap oscillate between ResizeObserver callbacks.
++      popover.style.maxHeight = `${Math.max(0, (window.innerHeight - bounds.top - 12) / scaleX)}px`;
++      bounds = popover.getBoundingClientRect();
+       const shift = Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right));
+-      popover.style.setProperty('--editor-menu-shift', `${shift}px`);
++      popover.style.setProperty('--editor-menu-shift', `${shift / scaleX}px`);
++    };
++    const fitMenu = () => {
++      if (frame === null) frame = requestAnimationFrame(fitMenuNow);
+     };
+     const dismiss = (event: PointerEvent) => {
+       if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
+@@ -145,12 +159,19 @@ export function RichEditor({
+     document.addEventListener('pointerdown', dismiss);
+     document.addEventListener('keydown', escape);
+     window.addEventListener('resize', fitMenu);
+-    fitMenu();
++    window.addEventListener('moc:app-zoom', fitMenu);
++    const resize = new ResizeObserver(fitMenu);
++    if (toolbarRef.current) resize.observe(toolbarRef.current);
++    if (menuRef.current) resize.observe(menuRef.current);
++    fitMenuNow();
+     menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+     return () => {
+       document.removeEventListener('pointerdown', dismiss);
+       document.removeEventListener('keydown', escape);
+       window.removeEventListener('resize', fitMenu);
++      window.removeEventListener('moc:app-zoom', fitMenu);
++      resize.disconnect();
++      if (frame !== null) cancelAnimationFrame(frame);
+     };
+   }, [menu]);
+ 
+diff --git a/src/components/SmoothCaret.tsx b/src/components/SmoothCaret.tsx
+index aa95ab4..f2db414 100644
+--- a/src/components/SmoothCaret.tsx
++++ b/src/components/SmoothCaret.tsx
+@@ -97,12 +97,18 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+         || rect.bottom <= rect.top) return hide();
+ 
+       const scrollRect = scroller.getBoundingClientRect();
+-      const originX = scrollRect.left + scroller.clientLeft;
+-      const originY = scrollRect.top + scroller.clientTop;
++      // Native webview zoom keeps viewport coordinates in CSS pixels. The web
++      // preview uses CSS zoom instead: DOM rects are scaled, but scroll/client
++      // offsets and the overlay's transform are still local CSS pixels.
++      const scaleX = scroller.offsetWidth ? scrollRect.width / scroller.offsetWidth : 1;
++      const scaleY = scroller.offsetHeight ? scrollRect.height / scroller.offsetHeight : 1;
++      if (scaleX <= 0 || scaleY <= 0) return hide();
++      const originX = scrollRect.left + scroller.clientLeft * scaleX;
++      const originY = scrollRect.top + scroller.clientTop * scaleY;
+       let left = originX;
+-      let right = originX + scroller.clientWidth;
++      let right = originX + scroller.clientWidth * scaleX;
+       let top = originY;
+-      let bottom = originY + scroller.clientHeight;
++      let bottom = originY + scroller.clientHeight * scaleY;
+ 
+       // The overlay lives outside contenteditable, so honor the clipping of
+       // nested table/code scrollers as well as the main document viewport.
+@@ -114,22 +120,25 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+         const clipsY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+         if (clipsX || clipsY) {
+           const bounds = ancestor.getBoundingClientRect();
++          const element = ancestor as HTMLElement;
++          const clipScaleX = element.offsetWidth ? bounds.width / element.offsetWidth : scaleX;
++          const clipScaleY = element.offsetHeight ? bounds.height / element.offsetHeight : scaleY;
+           if (clipsX) {
+-            left = Math.max(left, bounds.left + ancestor.clientLeft);
+-            right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
++            left = Math.max(left, bounds.left + ancestor.clientLeft * clipScaleX);
++            right = Math.min(right, bounds.left + (ancestor.clientLeft + ancestor.clientWidth) * clipScaleX);
+           }
+           if (clipsY) {
+-            top = Math.max(top, bounds.top + ancestor.clientTop);
+-            bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
++            top = Math.max(top, bounds.top + ancestor.clientTop * clipScaleY);
++            bottom = Math.min(bottom, bounds.top + (ancestor.clientTop + ancestor.clientHeight) * clipScaleY);
+           }
+         }
+         ancestor = ancestor.parentElement;
+       }
+-      if (rect.left < left || rect.left + 2 > right || rect.top < top || rect.bottom > bottom) return hide();
++      if (rect.left < left || rect.left + 2 * scaleX > right || rect.top < top || rect.bottom > bottom) return hide();
+ 
+-      const x = rect.left - originX + scroller.scrollLeft;
+-      const y = rect.top - originY + scroller.scrollTop;
+-      const height = rect.bottom - rect.top;
++      const x = (rect.left - originX) / scaleX + scroller.scrollLeft;
++      const y = (rect.top - originY) / scaleY + scroller.scrollTop;
++      const height = (rect.bottom - rect.top) / scaleY;
+       const position = `${x}:${y}:${height}`;
+       const resumeFrom = interruptedPosition
+         ?? (resumeAnimation && position !== lastPosition ? visualPosition() : null);
+@@ -226,6 +235,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+     win.addEventListener('blur', windowBlur);
+     win.addEventListener('focus', focus);
+     win.addEventListener('resize', schedule);
++    win.addEventListener('moc:app-zoom', schedule);
+     reducedMotion.addEventListener('change', motion);
+     const resize = new ResizeObserver(schedule);
+     resize.observe(scroller);
+@@ -253,6 +263,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+       win.removeEventListener('blur', windowBlur);
+       win.removeEventListener('focus', focus);
+       win.removeEventListener('resize', schedule);
++      win.removeEventListener('moc:app-zoom', schedule);
+       reducedMotion.removeEventListener('change', motion);
+       resize.disconnect();
+     };
+diff --git a/src/components/window-frame.css b/src/components/window-frame.css
+index 770cd18..7324ab5 100644
+--- a/src/components/window-frame.css
++++ b/src/components/window-frame.css
+@@ -8,8 +8,8 @@
+   min-height: 0;
+   overflow: hidden;
+   isolation: isolate;
+-  border: 1px solid var(--border);
+-  border-radius: 8px;
++  border: calc(1px / var(--app-zoom, 1)) solid var(--border);
++  border-radius: calc(8px / var(--app-zoom, 1));
+   background: var(--bg);
+ }
+ 
+diff --git a/src/lib/app-zoom.test.ts b/src/lib/app-zoom.test.ts
+new file mode 100644
+index 0000000..13b611f
+--- /dev/null
++++ b/src/lib/app-zoom.test.ts
+@@ -0,0 +1,91 @@
++import { describe, expect, it, vi } from 'vitest';
++import { AppZoomController, normalizeZoom, stepZoom } from './app-zoom';
++
++function deferred() {
++  let resolve!: () => void;
++  let reject!: (error: Error) => void;
++  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
++  return { promise, resolve, reject };
++}
++
++describe('app zoom', () => {
++  it('normalizes stored preferences and clamps the selectable levels', () => {
++    expect([undefined, '1.25', NaN, Infinity, null].map(normalizeZoom)).toEqual([1, 1, 1, 1, 1]);
++    expect(normalizeZoom(-4)).toBe(0.75);
++    expect(normalizeZoom(10)).toBe(1.5);
++    expect(normalizeZoom(1.24)).toBe(1.25);
++    expect(stepZoom(0.75, -1)).toBe(0.75);
++    expect(stepZoom(1.5, 1)).toBe(1.5);
++    expect(stepZoom(1, -1)).toBe(0.9);
++  });
++
++  it('serializes calls and coalesces repeated hotkeys to the newest level', async () => {
++    const first = deferred();
++    const apply = vi.fn<(level: number) => Promise<void>>().mockImplementationOnce(() => first.promise).mockResolvedValue(undefined);
++    const applied = vi.fn();
++    const controller = new AppZoomController(apply, applied, vi.fn());
++    controller.request(1.1);
++    controller.request(stepZoom(controller.requested, 1));
++    controller.request(stepZoom(controller.requested, 1));
++    expect(apply.mock.calls).toEqual([[1.1]]);
++    expect(applied).not.toHaveBeenCalled();
++    first.resolve();
++    await vi.waitFor(() => expect(applied).toHaveBeenLastCalledWith(1.5));
++    expect(apply.mock.calls).toEqual([[1.1], [1.5]]);
++  });
++
++  it('honors reset while an earlier native request is still pending', async () => {
++    const first = deferred();
++    const apply = vi.fn<(level: number) => Promise<void>>().mockImplementationOnce(() => first.promise).mockResolvedValue(undefined);
++    const applied = vi.fn();
++    const controller = new AppZoomController(apply, applied, vi.fn());
++    controller.request(1.25);
++    controller.request(1);
++    first.resolve();
++    await vi.waitFor(() => expect(applied).toHaveBeenLastCalledWith(1));
++    expect(apply.mock.calls).toEqual([[1.25], [1]]);
++  });
++
++  it('retains the successful level after an error and allows retry', async () => {
++    const apply = vi.fn<(level: number) => Promise<void>>().mockRejectedValueOnce(new Error('permission denied')).mockResolvedValue(undefined);
++    const applied = vi.fn();
++    const failed = vi.fn();
++    const controller = new AppZoomController(apply, applied, failed);
++    controller.request(1.25);
++    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
++    expect(controller.requested).toBe(1);
++    expect(applied).not.toHaveBeenCalled();
++    controller.request(1.25);
++    await vi.waitFor(() => expect(applied).toHaveBeenLastCalledWith(1.25));
++  });
++
++  it('does not let an old rejection discard a newer request', async () => {
++    const first = deferred();
++    const apply = vi.fn<(level: number) => Promise<void>>().mockImplementationOnce(() => first.promise).mockResolvedValue(undefined);
++    const applied = vi.fn();
++    const failed = vi.fn();
++    const controller = new AppZoomController(apply, applied, failed);
++    controller.request(1.1);
++    controller.request(0.9);
++    first.reject(new Error('temporarily unavailable'));
++    await vi.waitFor(() => expect(applied).toHaveBeenLastCalledWith(0.9));
++    expect(apply.mock.calls).toEqual([[1.1], [0.9]]);
++    expect(failed).not.toHaveBeenCalled();
++  });
++
++  it('settles initialization if reset cancels a pending stored zoom that fails', async () => {
++    const first = deferred();
++    const apply = vi.fn<(level: number) => Promise<void>>().mockImplementationOnce(() => first.promise);
++    const applied = vi.fn();
++    const failed = vi.fn();
++    const settled = vi.fn();
++    const controller = new AppZoomController(apply, applied, failed, settled);
++    controller.request(1.25);
++    controller.request(1);
++    first.reject(new Error('permission denied'));
++    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
++    expect(controller.requested).toBe(1);
++    expect(applied).not.toHaveBeenCalled();
++    expect(failed).not.toHaveBeenCalled();
++  });
++});
+diff --git a/src/lib/app-zoom.ts b/src/lib/app-zoom.ts
+new file mode 100644
+index 0000000..f410a2c
+--- /dev/null
++++ b/src/lib/app-zoom.ts
+@@ -0,0 +1,58 @@
++export const APP_ZOOM_LEVELS = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5] as const;
++
++export function normalizeZoom(value: unknown): number {
++  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
++  return APP_ZOOM_LEVELS.reduce<number>((nearest, level) =>
++    Math.abs(level - value) < Math.abs(nearest - value) ? level : nearest, 1);
++}
++
++export function stepZoom(current: number, direction: -1 | 1): number {
++  const index = APP_ZOOM_LEVELS.indexOf(normalizeZoom(current) as typeof APP_ZOOM_LEVELS[number]);
++  return APP_ZOOM_LEVELS[Math.max(0, Math.min(APP_ZOOM_LEVELS.length - 1, index + direction))];
++}
++
++/** Serializes native calls so a slow old request cannot replace the newest zoom. */
++export class AppZoomController {
++  private applied = 1;
++  private target = 1;
++  private running = false;
++  private disposed = false;
++
++  constructor(
++    private readonly apply: (level: number) => Promise<void>,
++    private readonly onApplied: (level: number) => void,
++    private readonly onError: (error: unknown) => void,
++    private readonly onSettled: () => void = () => {},
++  ) {}
++
++  get requested(): number { return this.target; }
++
++  request(level: number): void {
++    if (this.disposed) return;
++    this.target = normalizeZoom(level);
++    if (!this.running) void this.drain();
++  }
++
++  dispose(): void { this.disposed = true; }
++
++  private async drain(): Promise<void> {
++    this.running = true;
++    while (!this.disposed && this.target !== this.applied) {
++      const next = this.target;
++      try {
++        await this.apply(next);
++        this.applied = next;
++        if (!this.disposed) this.onApplied(next);
++      } catch (error) {
++        // A newer request still gets its chance; only report failure of the
++        // currently requested level and keep the last successful preference.
++        if (!this.disposed && this.target === next) {
++          this.target = this.applied;
++          this.onError(error);
++        }
++      }
++    }
++    this.running = false;
++    if (!this.disposed) this.onSettled();
++  }
++}
+diff --git a/src/lib/column-layout.test.ts b/src/lib/column-layout.test.ts
+new file mode 100644
+index 0000000..c922669
+--- /dev/null
++++ b/src/lib/column-layout.test.ts
+@@ -0,0 +1,52 @@
++import { describe, expect, it } from 'vitest';
++import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths } from './column-layout';
++
++describe('resizable columns', () => {
++  it('validates persisted widths without accepting invalid numeric data', () => {
++    expect(normalizeColumnWidths({ folderWidth: Number.NaN, notesWidth: '500' })).toEqual(DEFAULT_COLUMN_WIDTHS);
++    expect(normalizeColumnWidths({ folderWidth: 999, notesWidth: 1 })).toEqual({ folderWidth: 360, notesWidth: 200 });
++    expect(normalizeColumnWidths(null)).toEqual(DEFAULT_COLUMN_WIDTHS);
++  });
++
++  it('fits a smaller window while retaining the preferred sizes for expansion', () => {
++    const preferred = { folderWidth: 300, notesWidth: 500 };
++    const compact = fitColumnWidths(720, preferred, { foldersOpen: true, focus: false });
++    expect(compact.folderWidth + compact.notesWidth).toBe(440);
++    expect(compact.folderWidth).toBeGreaterThanOrEqual(160);
++    expect(compact.notesWidth).toBeGreaterThanOrEqual(200);
++    expect(fitColumnWidths(1260, preferred, { foldersOpen: true, focus: false })).toMatchObject(preferred);
++    expect(preferred).toEqual({ folderWidth: 300, notesWidth: 500 });
++  });
++
++  it('exposes resize bounds that leave room for the other columns and editor', () => {
++    const layout = fitColumnWidths(900, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
++    expect(layout.folderMax + layout.notesWidth).toBeLessThanOrEqual(900 - 280);
++    expect(layout.notesMax + layout.folderWidth).toBeLessThanOrEqual(900 - 280);
++    expect(layout.folderWidth).toBeLessThanOrEqual(layout.folderMax);
++    expect(layout.notesWidth).toBeLessThanOrEqual(layout.notesMax);
++  });
++
++  it('temporarily collapses navigation at high zoom instead of pushing the editor off screen', () => {
++    expect(fitColumnWidths(639, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
++      foldersVisible: false, notesVisible: true, folderWidth: 0,
++    });
++    expect(fitColumnWidths(478, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
++      foldersVisible: false, notesVisible: true, folderWidth: 0, notesWidth: 200,
++    });
++    expect(fitColumnWidths(439, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
++      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
++    });
++    const restored = fitColumnWidths(900, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
++    expect(restored.foldersVisible).toBe(true);
++    expect(restored.notesVisible).toBe(true);
++  });
++
++  it('honors explicit folder and focus modes without changing stored widths', () => {
++    expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: false, focus: false })).toMatchObject({
++      foldersVisible: false, folderWidth: 0, notesVisible: true, notesWidth: 300,
++    });
++    expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: true })).toMatchObject({
++      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
++    });
++  });
++});
+diff --git a/src/lib/column-layout.ts b/src/lib/column-layout.ts
+new file mode 100644
+index 0000000..e791e05
+--- /dev/null
++++ b/src/lib/column-layout.ts
+@@ -0,0 +1,78 @@
++export interface ColumnWidths {
++  folderWidth: number;
++  notesWidth: number;
++}
++
++export const DEFAULT_COLUMN_WIDTHS: Readonly<ColumnWidths> = {
++  folderWidth: 220,
++  notesWidth: 300,
++};
++
++const FOLDER_MIN = 160;
++const FOLDER_MAX = 360;
++const NOTES_MIN = 200;
++const NOTES_MAX = 520;
++const EDITOR_MIN = 280;
++const COMPACT_EDITOR_MIN = 240;
++
++function boundedWidth(value: unknown, fallback: number, min: number, max: number): number {
++  return typeof value === 'number' && Number.isFinite(value)
++    ? Math.max(min, Math.min(max, Math.round(value)))
++    : fallback;
++}
++
++/** Preferences are desired widths, independent of the currently available space. */
++export function normalizeColumnWidths(value: unknown): ColumnWidths {
++  const widths = value && typeof value === 'object' ? value as Partial<ColumnWidths> : {};
++  return {
++    folderWidth: boundedWidth(widths.folderWidth, DEFAULT_COLUMN_WIDTHS.folderWidth, FOLDER_MIN, FOLDER_MAX),
++    notesWidth: boundedWidth(widths.notesWidth, DEFAULT_COLUMN_WIDTHS.notesWidth, NOTES_MIN, NOTES_MAX),
++  };
++}
++
++export interface ColumnLayout extends ColumnWidths {
++  foldersVisible: boolean;
++  notesVisible: boolean;
++  folderMin: number;
++  folderMax: number;
++  notesMin: number;
++  notesMax: number;
++}
++
++/**
++ * Fit visible columns to CSS pixels, including page zoom. A narrow viewport may
++ * temporarily hide navigation; it never overwrites the user's preferred widths.
++ * The editor keeps a usable minimum instead of extending beyond the window.
++ */
++export function fitColumnWidths(
++  containerWidth: number,
++  preferred: ColumnWidths,
++  { foldersOpen, focus }: { foldersOpen: boolean; focus: boolean },
++): ColumnLayout {
++  const availableWidth = Number.isFinite(containerWidth) ? Math.max(0, Math.floor(containerWidth)) : 0;
++  const desired = normalizeColumnWidths(preferred);
++  const notesVisible = !focus && availableWidth >= NOTES_MIN + COMPACT_EDITOR_MIN;
++  const foldersVisible = notesVisible && foldersOpen && availableWidth >= FOLDER_MIN + NOTES_MIN + EDITOR_MIN;
++  const editorMin = Math.min(EDITOR_MIN, Math.max(COMPACT_EDITOR_MIN, availableWidth - NOTES_MIN));
++  let folderWidth = foldersVisible ? desired.folderWidth : 0;
++  let notesWidth = notesVisible ? desired.notesWidth : 0;
++
++  let overflow = folderWidth + notesWidth + editorMin - availableWidth;
++  if (notesVisible && overflow > 0) {
++    const reduction = Math.min(overflow, notesWidth - NOTES_MIN);
++    notesWidth -= reduction;
++    overflow -= reduction;
++  }
++  if (foldersVisible && overflow > 0) folderWidth -= Math.min(overflow, folderWidth - FOLDER_MIN);
++
++  return {
++    foldersVisible,
++    notesVisible,
++    folderWidth,
++    notesWidth,
++    folderMin: FOLDER_MIN,
++    folderMax: Math.max(FOLDER_MIN, Math.min(FOLDER_MAX, availableWidth - notesWidth - editorMin)),
++    notesMin: NOTES_MIN,
++    notesMax: Math.max(NOTES_MIN, Math.min(NOTES_MAX, availableWidth - folderWidth - editorMin)),
++  };
++}
+diff --git a/src/lib/use-app-zoom.ts b/src/lib/use-app-zoom.ts
+new file mode 100644
+index 0000000..287aa44
+--- /dev/null
++++ b/src/lib/use-app-zoom.ts
+@@ -0,0 +1,79 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { getCurrentWebview } from '@tauri-apps/api/webview';
++import { APP_ZOOM_LEVELS, AppZoomController, normalizeZoom, stepZoom } from './app-zoom';
++import { native } from './storage';
++
++export { normalizeZoom } from './app-zoom';
++
++/** Page zoom in Tauri; CSS zoom is only the standalone browser preview fallback. */
++export function useAppZoom(initialZoom: number, onError: (message: string) => void) {
++  const initial = useRef(normalizeZoom(initialZoom));
++  const errorHandler = useRef(onError);
++  errorHandler.current = onError;
++  const controller = useRef<AppZoomController | null>(null);
++  const [zoom, setZoom] = useState(1);
++  // Keep an existing stored preference intact while its initial native IPC
++  // request is pending. A failed initial request then settles at the old 100%.
++  const [ready, setReady] = useState(initial.current === 1);
++
++  useEffect(() => {
++    const root = document.documentElement;
++    const previousZoom = root.style.zoom;
++    const previousVariable = root.style.getPropertyValue('--app-zoom');
++    const previousCssVariable = root.style.getPropertyValue('--app-css-zoom');
++    const publish = (level: number) => {
++      // The native GTK outer radius stays eight physical logical pixels even
++      // when the web content is zoomed. Frame CSS can compensate with this.
++      root.style.setProperty('--app-zoom', String(level));
++      root.style.setProperty('--app-css-zoom', String(native ? 1 : level));
++      setZoom(level);
++      window.dispatchEvent(new Event('moc:app-zoom'));
++      // CSS zoom does not fire a browser resize event. Caret/toolbar geometry
++      // needs the same notification as native page zoom and a window resize.
++      window.dispatchEvent(new Event('resize'));
++    };
++    const next = new AppZoomController(async level => {
++      if (native) await getCurrentWebview().setZoom(level);
++      else root.style.zoom = String(level);
++    }, publish, () => {
++      errorHandler.current('Không thể đổi mức thu phóng. Mức đã áp dụng được giữ lại. Hãy thử lại.');
++    }, () => setReady(true));
++    controller.current = next;
++    root.style.setProperty('--app-zoom', '1');
++    root.style.setProperty('--app-css-zoom', '1');
++    next.request(initial.current);
++
++    const shortcut = (event: KeyboardEvent) => {
++      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || !(event.ctrlKey || event.metaKey)) return;
++      let level: number;
++      if (event.key === '-' || event.code === 'NumpadSubtract') level = stepZoom(next.requested, -1);
++      else if (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd') level = stepZoom(next.requested, 1);
++      else if (event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0') level = 1;
++      else return;
++      event.preventDefault();
++      event.stopPropagation();
++      next.request(level);
++    };
++    document.addEventListener('keydown', shortcut, true);
++    return () => {
++      document.removeEventListener('keydown', shortcut, true);
++      next.dispose();
++      if (controller.current === next) controller.current = null;
++      if (!native) root.style.zoom = previousZoom;
++      if (previousVariable) root.style.setProperty('--app-zoom', previousVariable);
++      else root.style.removeProperty('--app-zoom');
++      if (previousCssVariable) root.style.setProperty('--app-css-zoom', previousCssVariable);
++      else root.style.removeProperty('--app-css-zoom');
++    };
++  }, []);
++
++  const zoomIn = useCallback(() => {
++    if (controller.current) controller.current.request(stepZoom(controller.current.requested, 1));
++  }, []);
++  const zoomOut = useCallback(() => {
++    if (controller.current) controller.current.request(stepZoom(controller.current.requested, -1));
++  }, []);
++  const resetZoom = useCallback(() => controller.current?.request(1), []);
++
++  return { zoom, ready, zoomIn, zoomOut, resetZoom, canZoomIn: zoom < APP_ZOOM_LEVELS.at(-1)!, canZoomOut: zoom > APP_ZOOM_LEVELS[0] };
++}
+diff --git a/src/styles.css b/src/styles.css
+index 09ebb32..35d1ba8 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -8,10 +8,10 @@
+   --chrome-height: 52px;
+   --shell: #222326;
+   --bg: #1c1c1e;
+-  --panel: #202023;
++  --panel: #232427;
+   --panel-soft: #303033;
+   --folder-bg: #242426;
+-  --sidebar-surface: #252629;
++  --sidebar-surface: #242529;
+   --text: #f2f2f3;
+   --muted: #a3a3ab;
+   --faint: #898990;
+@@ -35,10 +35,10 @@
+ :root[data-theme='light'] {
+   --shell: #f0f0f2;
+   --bg: #fffefd;
+-  --panel: #fbfaf7;
++  --panel: #fffefd;
+   --panel-soft: #eeede9;
+   --folder-bg: #eeeee9;
+-  --sidebar-surface: #f0f0f2;
++  --sidebar-surface: #f9f9fa;
+   --text: #252526;
+   --muted: #767671;
+   --faint: #8a8983;
+@@ -59,7 +59,7 @@
+ }
+ * { box-sizing: border-box; }
+ html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+-body { min-width: 620px; }
++body { min-width: 0; }
+ button, input, select { font: inherit; }
+ button { color: inherit; cursor: pointer; border: 0; background: none; }
+ button:disabled { opacity: .35; cursor: default; }
+@@ -75,103 +75,106 @@ svg { vertical-align: middle; }
+ ::-webkit-scrollbar-thumb { background: #88888838; border-radius: 10px; }
+ ::-webkit-scrollbar-thumb:hover { background: #88888866; }
+ 
+-.app-shell { position: relative; display: flex; flex: 1 1 0; min-height: 0; width: 100%; height: 100%; background: var(--shell); isolation: isolate; }
++.app-shell { position: relative; display: flex; flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; height: 100%; background: var(--shell); isolation: isolate; }
++.panel-surface { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; margin: 0 4px 8px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel); }
++.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+ .icon-button { display: inline-flex; justify-content: center; align-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 9px; background: var(--control-surface); color: var(--text); transition: background .12s, color .12s, border-color .12s; flex-shrink: 0; }
+ .icon-button svg { stroke-width: 1.75; }
+ .icon-button:hover:not(:disabled) { background: var(--panel-soft); border-color: var(--control-border); }
+ .icon-button.active { color: var(--accent); background: var(--accent-soft); }
+ .icon-button.new-note-icon { color: var(--accent); }
+ .icon-button.new-note-icon:hover { background: var(--accent-soft); }
+-.topbar-spacer { flex: 1; min-width: 6px; }
++.topbar-spacer { flex: 1; min-width: 0; align-self: stretch; }
+ .folder-topbar, .list-topbar, .document-topbar { display: flex; align-items: center; height: var(--chrome-height); min-height: var(--chrome-height); flex: 0 0 var(--chrome-height); gap: 8px; background: var(--shell); }
+ 
+-.folder-panel { width: 236px; flex: 0 0 236px; display: flex; flex-direction: column; background: var(--sidebar-surface); border-right: 1px solid var(--border-soft); min-height: 0; user-select: none; }
+-.folder-topbar { padding: 0 12px 0 8px; gap: 5px; }
+-.folder-topbar .icon-button { width: 34px; height: 34px; }
+-.workspace-label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 17px 25px 22px; font-size: 15px; font-weight: 600; color: var(--text); }
+-.workspace-label > svg { color: var(--accent); stroke-width: 1.7; }
+-.workspace-label > small { width: 100%; font-size: 12px; font-weight: 400; color: var(--muted); padding-left: 24px; }
+-.folder-section-label { font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 25px; margin-bottom: 10px; }
+-.label-with-action { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
+-.label-with-action small { font-weight: 400; color: var(--faint); }
+-.folder-navigation { display: flex; flex-direction: column; gap: 4px; padding: 0 13px; }
++.folder-panel { flex: 0 0 auto; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; user-select: none; }
++.folder-topbar { padding: 0 6px 0 8px; gap: 3px; }
++.folder-topbar .icon-button { width: 30px; height: 32px; }
++.folder-surface { margin-left: 8px; padding: 10px 0; background: var(--sidebar-surface); overflow: hidden; }
++.folder-section-label { font-size: 11px; color: var(--muted); font-weight: 600; padding: 0 13px 0 17px; margin-bottom: 5px; }
++.label-with-action { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
++.folder-section-label .icon-button { width: 25px; height: 25px; background: transparent; color: var(--muted); }
++.folder-navigation { display: flex; flex-direction: column; gap: 2px; padding: 0 7px; }
+ .folder-items { min-height: 0; overflow-y: auto; }
+-.nav-item { width: 100%; min-width: 0; min-height: 43px; padding: 10px 12px; display: flex; align-items: center; gap: 11px; border-radius: 13px; text-align: left; color: var(--text); font-size: 14px; }
++.nav-item { width: 100%; min-width: 0; min-height: 36px; padding: 8px 9px; display: flex; align-items: center; gap: 8px; border-radius: 7px; text-align: left; color: var(--text); font-size: 13px; }
+ .nav-item > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+-.nav-item > svg { color: var(--accent); width: 20px; height: 20px; stroke-width: 1.55; }
++.nav-item > svg { color: var(--accent); width: 17px; height: 17px; stroke-width: 1.6; }
+ .nav-item > small { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+ .nav-item:hover { background: var(--hover); }
+ .nav-item.selected { background: var(--nav-selected); }
+ .nav-item.selected > span { font-weight: 550; }
+ .folder-row { position: relative; }
+-.folder-rename { display: none; position: absolute; right: 6px; top: 8px; background: var(--panel-soft); color: var(--muted); border-radius: 8px; width: 27px; height: 27px; }
++.folder-rename { display: none; position: absolute; right: 5px; top: 5px; background: var(--panel-soft); color: var(--muted); border-radius: 6px; width: 26px; height: 26px; }
+ .folder-row:hover .folder-rename, .folder-row:focus-within .folder-rename { display: grid; place-items: center; }
+ .folder-row:hover small, .folder-row:focus-within small { visibility: hidden; }
+-.trash-nav { margin: 22px 13px 0; width: calc(100% - 26px); }
+-.folder-bottom { padding: 26px 25px 21px; margin-top: auto; }
+-.local-label { display: flex; gap: 7px; align-items: center; font-size: 11px; color: var(--muted); }
+-.folder-bottom p { font-size: 11px; color: var(--faint); margin: 7px 0 0; }
++.trash-nav { flex-shrink: 0; margin: 18px 7px 0; width: calc(100% - 14px); }
+ 
+-.notes-panel { flex: 0 0 320px; width: 320px; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border-soft); min-height: 0; user-select: none; }
+-.app-shell:not(.with-folders) .notes-panel { width: 366px; flex-basis: 366px; }
+-.list-topbar { padding: 0 18px; gap: 10px; }
+-.list-topbar.has-window-controls { gap: 8px; padding: 0 12px 0 8px; }
++.notes-panel { flex: 0 0 auto; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; user-select: none; }
++.app-shell:not(.with-folders) .notes-surface { margin-left: 8px; }
++.list-topbar { padding: 0 12px 0 17px; gap: 8px; }
++.list-topbar.has-window-controls { gap: 3px; padding: 0 6px 0 8px; }
++.list-topbar.has-window-controls .icon-button { width: 30px; height: 32px; }
+ .list-topbar .icon-button { width: 36px; height: 36px; }
+ .list-heading { min-width: 0; flex: 1; }
+-.list-heading h1 { margin: 0; font-size: 18px; letter-spacing: -.35px; line-height: 1.4; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+-.list-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+-.has-window-controls .list-heading h1 { font-size: 16px; }
+-.list-search-row { display: flex; align-items: center; gap: 8px; margin: 7px 17px 24px; }
++.list-heading h1 { margin: 0; font-size: 16px; letter-spacing: -.3px; line-height: 1.35; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
++.list-heading p { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
++.list-body-heading { display: flex; align-items: center; gap: 4px; padding: 13px 9px 3px 13px; }
++.list-body-heading .icon-button { width: 30px; height: 32px; }
++.list-search-row { display: flex; align-items: center; gap: 4px; margin: 10px 9px 14px; }
+ .list-search-row > .menu-anchor > .icon-button { width: 32px; height: 32px; background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
+-.search-field { display: flex; flex: 1; min-width: 0; height: 37px; align-items: center; gap: 8px; padding: 0 12px; border-radius: 11px; background: var(--panel-soft); color: var(--muted); border: 1px solid transparent; }
++.search-field { display: flex; flex: 1; min-width: 0; height: 32px; align-items: center; gap: 7px; padding: 0 9px; border-radius: 7px; background: var(--panel-soft); color: var(--muted); border: 1px solid transparent; }
+ .search-field:focus-within { border-color: #d9aa3570; box-shadow: 0 0 0 2px #d9aa350d; }
+ .search-field input { border: 0; width: 100%; min-width: 0; background: transparent; color: var(--text); font-size: 13px; }
+ .search-field kbd { font-size: 16px; opacity: .6; }
+ .search-field button { padding: 0; color: var(--muted); }
+-.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 13px 24px; scroll-padding: 14px; }
+-.note-group h2 { display: flex; align-items: center; gap: 6px; margin: 23px 13px 10px; font-size: 13px; font-weight: 650; color: var(--text); }
++.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 7px 12px; scroll-padding: 10px; border-radius: 0 0 10px 10px; }
++.note-group h2 { display: flex; align-items: center; gap: 6px; margin: 17px 9px 7px; font-size: 11px; font-weight: 600; color: var(--muted); }
+ .note-group:first-child h2 { margin-top: 0; }
+ .note-group h2 svg { color: var(--accent); }
+-.note-card { width: 100%; text-align: left; border-radius: 13px; padding: 14px 17px; margin-bottom: 5px; display: flex; flex-direction: column; gap: 6px; position: relative; min-height: 100px; }
+-.note-card::after { content: ''; position: absolute; height: 1px; background: var(--border-soft); right: 17px; left: 17px; bottom: -2px; }
++.note-card { width: 100%; text-align: left; border-radius: 8px; padding: 9px 11px; margin-bottom: 3px; display: flex; flex-direction: column; gap: 3px; position: relative; min-height: 0; }
++.note-card::after { content: ''; position: absolute; height: 1px; background: var(--border-soft); right: 11px; left: 11px; bottom: -2px; }
+ .note-card:last-child::after, .note-card.selected::after { display: none; }
+ .note-card:hover:not(.selected) { background: var(--hover); }
+-.note-card-title { font-weight: 650; font-size: 15px; line-height: 1.45; color: var(--text); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-.note-card-preview { display: flex; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--muted); width: 100%; }
++.note-card-title { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 14px; line-height: 1.4; color: var(--text); width: 100%; }
++.note-card-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.note-card-preview { display: flex; gap: 7px; font-size: 12px; line-height: 1.4; color: var(--muted); width: 100%; }
+ .note-card-time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+ .note-card-preview > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-.note-card-folder { display: flex; align-items: center; gap: 5px; color: var(--faint); font-size: 12px; }
++.note-card-folder { display: flex; align-items: center; gap: 4px; color: var(--faint); font-size: 11px; line-height: 1.4; }
+ .note-card-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ .card-pin { margin-left: auto; }
+-.note-card.selected { background: linear-gradient(120deg, #ffffff0c, #ffffff00), var(--selected); box-shadow: inset 0 1px 0 #fff4, 0 3px 9px #00000004; }
++.note-card.selected { background: var(--selected); box-shadow: inset 0 1px 0 #fff3; }
+ .note-card.selected .note-card-title { color: var(--selected-text); }
+ .note-card.selected .note-card-preview, .note-card.selected .note-card-folder { color: var(--selected-text); opacity: .78; }
+ .note-card.selected .note-card-time { color: inherit; }
+-.list-footer { height: 46px; min-height: 46px; border-top: 1px solid var(--border-soft); padding: 0 17px 0 22px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 11px; }
+-.list-footer > span, .list-footer > div { display: flex; align-items: center; gap: 7px; }
+-.status-dot { height: 5px; width: 5px; border-radius: 50%; background: var(--green); }
+-.list-footer .icon-button { width: 29px; height: 29px; border: 0; box-shadow: none; background: transparent; color: var(--muted); }
++
++.column-resizer { position: absolute; top: var(--chrome-height); bottom: 8px; right: -4px; width: 8px; z-index: 45; cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
++.column-resizer::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 3px; width: 2px; border-radius: 2px; background: transparent; transition: background 120ms ease; }
++.column-resizer:hover::after, .column-resizer:focus-visible::after, .column-resizer.is-dragging::after { background: var(--accent); }
++.is-column-resizing, .is-column-resizing * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
+ 
+ .editor-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--shell); }
+-.editor-panel > .rich-editor { margin: 0 8px 6px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg); overflow: hidden; }
+-.editor-panel > .empty-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; margin: 0 8px 6px; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg); }
+-.document-topbar { gap: 10px; padding: 0 20px; position: relative; z-index: 25; }
+-.document-navigation { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
++.editor-panel > .rich-editor { margin: 0 8px 8px 4px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg); overflow: hidden; }
++.editor-panel > .empty-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; margin: 0 8px 8px 4px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg); }
++.focus-mode .editor-panel > :is(.rich-editor, .empty-editor) { margin-left: 8px; }
++.document-topbar { gap: 8px; padding: 0 12px; position: relative; z-index: 25; }
++.document-navigation { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+ .document-formatting-slot { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; overflow: visible; }
+ .document-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+-.save-state { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
++.save-state { color: var(--muted); display: flex; align-items: center; justify-content: center; width: 22px; height: 28px; flex-shrink: 0; }
+ .save-state.saved > svg { color: var(--green); }
+ .save-state.error { color: var(--danger); }
+ .saving-dot { width: 5px; height: 5px; background: var(--accent); border-radius: 50%; animation: saving 1s ease-in-out infinite; }
+ @keyframes saving { 50% { opacity: .3; } }
+-.editor-footer { flex: 0 0 28px; min-height: 28px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--faint); }
+-.editor-footer > span { display: flex; align-items: center; gap: 8px; }
+-.footer-dot { opacity: .65; }
+ .editor-location { display: inline-flex; align-items: center; gap: 5px; }
+-.readonly-label { margin-left: 8px; }
++.editor-panel.is-narrow .document-topbar { padding: 0 6px; gap: 4px; }
++.editor-panel.is-narrow .document-actions { gap: 0; }
++.editor-panel.is-narrow .document-actions > :is(.icon-button, .save-state) { display: none; }
++.editor-panel.is-narrow .document-topbar .icon-button { width: 30px; height: 34px; }
+ 
+ .menu-anchor { position: relative; }
+-.dropdown { position: absolute; top: calc(100% + 8px); right: 0; min-width: 232px; border: 1px solid var(--border); padding: 6px; background: var(--panel); border-radius: 13px; box-shadow: 0 14px 40px var(--shadow), 0 1px 3px #0001; z-index: 30; }
++.dropdown { position: absolute; top: calc(100% + 8px); right: 0; width: 232px; max-width: calc(var(--viewport-width, 100vw) - 24px); max-height: calc(var(--viewport-height, 100dvh) - 120px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); padding: 6px; background: var(--panel); border-radius: 10px; box-shadow: 0 14px 40px var(--shadow), 0 1px 3px #0001; z-index: 50; transform: translateX(var(--menu-shift, 0px)); }
++.browse-dropdown { left: -80px; right: auto; max-height: calc(var(--viewport-height, 100dvh) - 74px); }
+ .dropdown button { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; border-radius: 7px; padding: 10px; font-size: 12px; }
+ .dropdown button > span { flex: 1; }
+ .dropdown button:hover, .dropdown button:focus-visible { background: var(--panel-soft); outline: none; }
+@@ -198,8 +201,8 @@ svg { vertical-align: middle; }
+ .secondary-button:hover:not(:disabled) { border-color: var(--muted); }
+ .danger-button { background: #ab4540; color: #fff; }
+ 
+-.dialog-backdrop { position: absolute; inset: 0; z-index: 80; background: #0007; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); display: grid; place-items: center; padding: 30px; animation: appear .12s ease-out; }
+-.dialog { width: 460px; max-width: 100%; max-height: calc(100dvh - var(--chrome-height) - 60px); overflow: auto; padding: 30px; background: var(--panel); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 30px 100px #0004; position: relative; }
++.dialog-backdrop { position: absolute; inset: 0; z-index: 80; background: #0007; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 30px; animation: appear .12s ease-out; }
++.dialog { width: 460px; min-width: 0; max-width: 100%; max-height: calc(var(--viewport-height, 100dvh) - var(--chrome-height) - 60px); overflow: auto; overscroll-behavior: contain; padding: 26px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 30px 100px #0004; position: relative; }
+ .dialog-close { position: absolute; right: 14px; top: 14px; }
+ .dialog h2 { font-size: 21px; font-weight: 600; letter-spacing: -.5px; margin: 4px 20px 18px 0; }
+ .dialog-description { color: var(--muted); font-size: 12px; line-height: 1.85; margin-bottom: 24px; }
+@@ -216,6 +219,12 @@ svg { vertical-align: middle; }
+ .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+ .setting-row strong { font-weight: 550; font-size: 13px; }
+ .setting-row p { color: var(--muted); font-size: 10px; margin: 6px 0 0; }
++.zoom-setting, .column-setting { margin-top: 20px; }
++.zoom-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
++.zoom-controls .icon-button { width: 27px; height: 28px; background: transparent; border-radius: 5px; }
++.zoom-value { min-width: 48px; padding: 6px 4px; border-radius: 5px; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
++.zoom-value:hover { background: var(--panel-soft); }
++.column-setting .secondary-button { flex-shrink: 0; padding: 8px 12px; font-size: 11px; }
+ .theme-switch { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border); }
+ .theme-switch button { display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 5px; font-size: 10px; color: var(--muted); }
+ .theme-switch button.selected { color: var(--text); background: var(--panel-soft); }
+@@ -232,7 +241,6 @@ svg { vertical-align: middle; }
+ .shortcuts dt { color: var(--muted); font-size: 11px; }
+ .shortcuts dd { display: flex; gap: 4px; }
+ .shortcuts kbd { border: 1px solid var(--border); background: var(--bg); border-radius: 4px; padding: 3px 5px; color: var(--muted); font-size: 9px; }
+-.settings-signature { border-top: 1px solid var(--border); padding-top: 20px; margin-top: 22px; color: var(--faint); font-size: 10px; display: flex; gap: 7px; align-items: center; justify-content: center; }
+ 
+ .toast { display: flex; gap: 10px; align-items: center; position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: min(700px, 90vw); padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--panel-soft); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 30px var(--shadow); z-index: 100; font-size: 12px; animation: appear .18s ease-out; }
+ .toast > svg { color: var(--accent); flex-shrink: 0; }
+@@ -261,56 +269,7 @@ svg { vertical-align: middle; }
+ .app-shell:has(.dialog-backdrop) .list-heading { pointer-events: none; opacity: .45; }
+ .dropdown button { font-size: 13px; padding: 11px; }
+ .dialog-description { font-size: 13px; }
+-.focus-mode .document-topbar { padding-left: 8px; padding-right: 16px; }
++.focus-mode .document-topbar { padding-left: 8px; padding-right: 8px; }
+ .focus-mode .document-formatting-slot { justify-content: center; }
+ 
+-@media (min-width: 1500px) {
+-  .folder-panel { width: 258px; flex-basis: 258px; }
+-  .notes-panel { width: 350px; flex-basis: 350px; }
+-  .app-shell:not(.with-folders) .notes-panel { width: 390px; flex-basis: 390px; }
+-  .document-topbar { padding-left: 24px; padding-right: 24px; }
+-}
+-@media (max-width: 1180px) {
+-  .folder-panel { width: 210px; flex-basis: 210px; }
+-  .notes-panel { width: 282px; flex-basis: 282px; }
+-  .folder-topbar { padding: 0 10px 0 8px; gap: 4px; }
+-  .document-topbar { padding: 0 14px; gap: 8px; }
+-  .document-actions { gap: 3px; }
+-  .document-topbar .icon-button { width: 36px; height: 36px; }
+-}
+-@media (max-width: 940px) {
+-  .folder-panel { width: 180px; flex-basis: 180px; }
+-  .notes-panel { width: 240px; flex-basis: 240px; }
+-  .app-shell:not(.with-folders) .notes-panel { width: 324px; flex-basis: 324px; }
+-  .folder-topbar { padding: 0 8px; gap: 3px; }
+-  .folder-topbar .icon-button { width: 30px; height: 30px; }
+-  .workspace-label { margin-left: 22px; }
+-  .folder-navigation { padding: 0 10px; }
+-  .nav-item { padding: 10px; gap: 8px; font-size: 13px; }
+-  .list-topbar { padding: 0 15px; }
+-  .list-heading h1 { font-size: 16px; }
+-  .has-window-controls .list-heading h1 { font-size: 14px; }
+-  .list-topbar.has-window-controls { gap: 5px; padding: 0 8px; }
+-  .list-search-row { margin-left: 14px; margin-right: 12px; gap: 3px; }
+-  .note-card { padding: 13px 15px; }
+-  .document-topbar { padding: 0 11px; gap: 7px; }
+-  .document-actions { gap: 2px; }
+-  .document-actions .document-export { display: none; }
+-  .document-topbar .icon-button { width: 32px; height: 36px; }
+-  .editor-footer { padding: 0 20px; font-size: 10px; }
+-  .list-footer { padding-left: 18px; padding-right: 12px; }
+-}
+-@media (max-width: 760px) {
+-  .folder-panel { width: 168px; flex-basis: 168px; }
+-  .with-folders .notes-panel { width: 215px; flex-basis: 215px; }
+-  .folder-topbar { padding: 0 8px; }
+-  .folder-topbar .window-controls { gap: 4px; }
+-  .folder-topbar .window-control { width: 28px; height: 28px; flex-basis: 28px; }
+-  .workspace-label { margin-left: 18px; }
+-  .folder-section-label { padding-left: 20px; padding-right: 20px; }
+-  .folder-bottom { padding-left: 20px; padding-right: 15px; }
+-  .list-footer > span { font-size: 10px; }
+-  .document-actions > .icon-button:not(.document-export) { display: none; }
+-  .editor-footer { padding: 0 16px; }
+-}
+ @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+diff --git a/tests/modern-layout.spec.ts b/tests/modern-layout.spec.ts
+new file mode 100644
+index 0000000..86d5b6d
+--- /dev/null
++++ b/tests/modern-layout.spec.ts
+@@ -0,0 +1,201 @@
++import { expect, test, type Locator, type Page } from '@playwright/test';
++
++const PREFERENCES_KEY = 'moc-notes.preferences.v1';
++const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
++const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
++
++async function openApp(page: Page, zoom = 1) {
++  await page.addInitScript(({ key, level }) => {
++    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme: 'light', folders: true, zoom: level }));
++  }, { key: PREFERENCES_KEY, level: zoom });
++  await page.goto('/');
++  await expect(titleInput(page)).toBeVisible();
++}
++
++async function preferences(page: Page) {
++  return page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), PREFERENCES_KEY);
++}
++
++async function dragBy(page: Page, separator: Locator, delta: number) {
++  const bounds = await separator.boundingBox();
++  expect(bounds).not.toBeNull();
++  const x = bounds!.x + bounds!.width / 2;
++  const y = bounds!.y + Math.min(100, bounds!.height / 2);
++  await page.mouse.move(x, y);
++  await page.mouse.down();
++  await page.mouse.move(x + delta, y, { steps: 8 });
++  await page.mouse.up();
++}
++
++async function expectFits(page: Page, element: Locator) {
++  await expect(element).toBeVisible();
++  await expect.poll(async () => {
++    const bounds = await element.boundingBox();
++    if (!bounds) return false;
++    const viewport = page.viewportSize()!;
++    return bounds.x >= -1 && bounds.y >= -1
++      && bounds.x + bounds.width <= viewport.width + 1
++      && bounds.y + bounds.height <= viewport.height + 1;
++  }).toBe(true);
++}
++
++async function expectCaretAligned(page: Page) {
++  const caret = page.locator('.editor-smooth-caret');
++  await expect(caret).toBeVisible();
++  await expect.poll(() => caret.evaluate(element => {
++    const selection = document.getSelection();
++    if ((element as HTMLElement).hidden || !selection?.isCollapsed || !selection.rangeCount) return Infinity;
++    const native = selection.getRangeAt(0).getBoundingClientRect();
++    const visual = element.getBoundingClientRect();
++    return Math.max(Math.abs(visual.left - native.left), Math.abs(visual.top - native.top));
++  })).toBeLessThan(2.5);
++}
++
++test('three compact surfaces replace the branding and footers, and folder cards omit redundant locations', async ({ page }) => {
++  await openApp(page);
++  await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
++  const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
++  await expect(surfaces).toHaveCount(3);
++  const bounds = await surfaces.evaluateAll(elements => elements.map(element => ({
++    top: element.getBoundingClientRect().top,
++    radius: parseFloat(getComputedStyle(element).borderTopLeftRadius),
++  })));
++  expect(Math.max(...bounds.map(value => value.top)) - Math.min(...bounds.map(value => value.top))).toBeLessThan(2);
++  expect(bounds.every(value => value.radius >= 8)).toBe(true);
++
++  const cards = page.locator('.note-card');
++  await expect(cards).toHaveCount(4);
++  await expect(cards.locator('.note-card-folder')).toHaveCount(4);
++  const allHeight = (await cards.first().boundingBox())!.height;
++  expect(allHeight).toBeLessThanOrEqual(86);
++
++  const folders = page.getByRole('complementary', { name: 'Thư mục' });
++  await folders.getByRole('button', { name: /^Cá nhân/ }).click();
++  await expect(cards).toHaveCount(2);
++  await expect(cards.locator('.note-card-folder')).toHaveCount(0);
++  expect((await cards.first().boundingBox())!.height).toBeLessThan(allHeight - 10);
++
++  await folders.getByRole('button', { name: /^Đã ghim/ }).click();
++  await expect(cards).toHaveCount(1);
++  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
++  await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
++  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
++  await folders.getByRole('button', { name: /^Thùng rác/ }).click();
++  await expect(cards).toHaveCount(1);
++  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
++});
++
++test('column dividers support pointer and keyboard resizing, retain preferences and recover after a narrow window', async ({ page }) => {
++  await openApp(page);
++  const folder = page.locator('.folder-panel');
++  const notes = page.locator('.notes-panel');
++  const folderDivider = page.getByRole('separator', { name: 'Độ rộng cột thư mục', exact: true });
++  const notesDivider = page.getByRole('separator', { name: 'Độ rộng danh sách ghi chú', exact: true });
++  const originalEditor = await documentInput(page).elementHandle();
++  const originalText = await documentInput(page).innerText();
++  const beforeFolder = (await folder.boundingBox())!.width;
++  const beforeNotes = (await notes.boundingBox())!.width;
++
++  await dragBy(page, folderDivider, 65);
++  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 65, 0);
++  await dragBy(page, notesDivider, 85);
++  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes + 85, 0);
++  await folderDivider.focus();
++  await page.keyboard.press('ArrowRight');
++  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 75, 0);
++  await notesDivider.dblclick();
++  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes, 0);
++  await dragBy(page, notesDivider, 40);
++  expect(await originalEditor!.evaluate(element => element.isConnected)).toBe(true);
++  await expect(documentInput(page)).toHaveText(originalText, { useInnerText: true });
++
++  const wanted = (await preferences(page)).columnWidths;
++  expect(wanted.folderWidth).toBeCloseTo(beforeFolder + 75, 0);
++  expect(wanted.notesWidth).toBeCloseTo(beforeNotes + 40, 0);
++  await page.setViewportSize({ width: 720, height: 480 });
++  await expectFits(page, page.locator('.editor-panel'));
++  expect((await preferences(page)).columnWidths).toEqual(wanted);
++  await page.setViewportSize({ width: 1440, height: 960 });
++  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(wanted.folderWidth, 0);
++  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(wanted.notesWidth, 0);
++
++  await page.reload();
++  await expect(titleInput(page)).toBeVisible();
++  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(wanted.folderWidth, 0);
++  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(wanted.notesWidth, 0);
++});
++
++test('app zoom keeps the editor mounted, input immediate and the smooth caret aligned', async ({ page }) => {
++  await openApp(page);
++  await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
++  await titleInput(page).fill('Thu phóng khi đang viết');
++  const text = 'Một câu tiếng Việt vẫn giữ nguyên';
++  await documentInput(page).fill(text);
++  await page.keyboard.press('End');
++  const originalEditor = await documentInput(page).elementHandle();
++  await expectCaretAligned(page);
++
++  for (const zoom of [1.1, 1.25, 1.5]) {
++    await page.keyboard.press('Control+=');
++    await expect.poll(async () => (await preferences(page)).zoom).toBe(zoom);
++    await expect(documentInput(page)).toBeFocused();
++    await expect(documentInput(page)).toHaveText(text);
++    expect(await originalEditor!.evaluate(element => element.isConnected)).toBe(true);
++    await expectCaretAligned(page);
++  }
++  await page.keyboard.insertText(' và vẫn viết tiếp');
++  await expect(documentInput(page)).toHaveText(`${text} và vẫn viết tiếp`);
++  await expectCaretAligned(page);
++
++  // Synthetic keys verify only the shortcut guard; they do not emulate Fcitx.
++  for (const init of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
++    const prevented = await documentInput(page).evaluate((element, extra) => {
++      const event = new KeyboardEvent('keydown', { key: '=', code: 'Equal', ctrlKey: true, bubbles: true, cancelable: true, ...extra });
++      element.dispatchEvent(event);
++      return event.defaultPrevented;
++    }, init);
++    expect(prevented).toBe(false);
++    expect((await preferences(page)).zoom).toBe(1.5);
++  }
++
++  await page.keyboard.press('Control+-');
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(1.25);
++  await page.keyboard.press('Control+0');
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(1);
++  await page.keyboard.press('Control+-');
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(0.9);
++  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
++  await page.reload();
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(0.9);
++  await expect(page.getByRole('button', { name: /^Thu phóng khi đang viết(?:\s|$)/ })).toBeVisible();
++});
++
++test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 window', async ({ page }) => {
++  await page.setViewportSize({ width: 720, height: 480 });
++  await openApp(page, 1.5);
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(1.5);
++  await expectFits(page, page.locator('.window-frame'));
++  await expectFits(page, page.locator('.editor-panel'));
++  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' })).toHaveCount(1);
++  await page.getByRole('button', { name: 'Chọn thư mục', exact: true }).click();
++  const folders = page.getByRole('menu', { name: 'Chọn thư mục', exact: true });
++  await expectFits(page, folders);
++  await folders.getByRole('menuitem', { name: 'Cá nhân', exact: true }).click();
++  await expect(page.locator('.note-card')).toHaveCount(2);
++  await expect(page.locator('.note-card-folder')).toHaveCount(0);
++  for (const [button, label] of [['Kiểu văn bản', 'Kiểu văn bản'], ['Bảng', 'Thao tác bảng']]) {
++    await page.getByRole('button', { name: button, exact: true }).click();
++    const menu = page.getByRole('menu', { name: label, exact: true });
++    await expectFits(page, menu);
++    await page.keyboard.press('Escape');
++    await expect(menu).toBeHidden();
++  }
++  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
++  const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
++  await expectFits(page, dialog);
++  await page.keyboard.press('Control+0');
++  await expect.poll(async () => (await preferences(page)).zoom).toBe(1);
++  await expectFits(page, dialog);
++  await page.keyboard.press('Escape');
++  await expect(page.getByRole('complementary', { name: 'Thư mục' })).toBeVisible();
++});
+diff --git a/tests/window-frame.spec.ts b/tests/window-frame.spec.ts
+index e5725b6..387517d 100644
+--- a/tests/window-frame.spec.ts
++++ b/tests/window-frame.spec.ts
+@@ -17,6 +17,13 @@ interface NativeWindowMock {
+   failWrites: boolean;
+   waitingWrites: number;
+   releaseWrites: () => void;
++  zoom: number;
++  holdZoom: boolean;
++  failZoom: boolean;
++  waitingZoom: number;
++  activeZoom: number;
++  maximumConcurrentZoom: number;
++  releaseZoom: () => void;
+   setWindowState: (state: { maximized?: boolean; fullscreen?: boolean; tiled?: boolean }) => Promise<void>;
+ }
+ 
+@@ -29,14 +36,15 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
+ 
+ /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
+  * This is not a substitute for testing window movement/transparency in GNOME. */
+-async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean } = {}) {
+-  await page.addInitScript(({ tiled = false, holdFrameQuery = false }) => {
++async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
++  await page.addInitScript(({ tiled = false, holdFrameQuery = false, holdZoom = false }) => {
+     type EventPayload = { event: string; id: number; payload: unknown };
+     const callbacks = new Map<number, (event: EventPayload) => unknown>();
+     const listeners = new Map<number, { event: string; handler: number }>();
+     let nextId = 1;
+     let writeGates: (() => void)[] = [];
+     let frameQueryGates: (() => void)[] = [];
++    let zoomGates: (() => void)[] = [];
+ 
+     const emit = async (event: string, payload: unknown) => {
+       for (const [id, listener] of [...listeners]) {
+@@ -51,6 +59,7 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
+       minimized: false, destroyed: false, maximized: false, fullscreen: false,
+       tiled, holdFrameQuery, waitingFrameQueries: 0,
+       holdWrites: false, failWrites: false, waitingWrites: 0,
++      zoom: 1, holdZoom, failZoom: false, waitingZoom: 0, activeZoom: 0, maximumConcurrentZoom: 0,
+       releaseFrameQueries() {
+         mock.holdFrameQuery = false;
+         const gates = frameQueryGates;
+@@ -63,6 +72,12 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
+         writeGates = [];
+         gates.forEach(resolve => resolve());
+       },
++      releaseZoom() {
++        mock.holdZoom = false;
++        const gates = zoomGates;
++        zoomGates = [];
++        gates.forEach(resolve => resolve());
++      },
+       async setWindowState(state) {
+         if (state.maximized !== undefined) mock.maximized = state.maximized;
+         if (state.fullscreen !== undefined) mock.fullscreen = state.fullscreen;
+@@ -99,6 +114,20 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
+               return;
+             case 'plugin:window|is_maximized': return mock.maximized;
+             case 'plugin:window|is_fullscreen': return mock.fullscreen;
++            case 'plugin:webview|set_webview_zoom': {
++              mock.activeZoom++;
++              mock.maximumConcurrentZoom = Math.max(mock.maximumConcurrentZoom, mock.activeZoom);
++              try {
++                if (mock.holdZoom) {
++                  mock.waitingZoom++;
++                  await new Promise<void>(resolve => zoomGates.push(resolve));
++                  mock.waitingZoom--;
++                }
++                if (mock.failZoom) throw new Error('Mock zoom permission denied');
++                mock.zoom = args.value as number;
++                return;
++              } finally { mock.activeZoom--; }
++            }
+             case 'plugin:window|minimize':
+               mock.minimized = true;
+               return;
+@@ -177,9 +206,9 @@ test('browser preview shows the rounded frame with unavailable native controls',
+ test('mocked native controls route minimize, drag and resize; maximized/fullscreen edges are square', async ({ page }) => {
+   await installNativeWindowMock(page);
+   const frame = page.locator('.window-frame');
+-  // The client toolbar is now the drag region. Its heading is non-interactive;
++  // The client toolbar is the drag region. Its spacer is non-interactive;
+   // clicking coordinates across the entire toolbar could hit an actual button.
+-  const header = page.locator('.list-topbar .list-heading');
++  const header = page.locator('.list-topbar .topbar-spacer');
+   await expect(frame).toHaveAttribute('data-native', 'true');
+   await expect(frame).toHaveCSS('border-radius', '8px');
+ 
+@@ -283,7 +312,7 @@ test('one controls group follows the first visible panel across folder and focus
+ test('dialog keyboard focus returns from native window controls after minimize', async ({ page }) => {
+   await installNativeWindowMock(page);
+   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+-  const dialog = page.getByRole('dialog', { name: 'Góc nhỏ của bạn', exact: true });
++  const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
+   const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
+   const last = dialog.getByRole('button', { name: 'Nhập bản sao lưu', exact: true });
+   const minimize = page.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true });
+@@ -352,3 +381,74 @@ test('a failed close-time save keeps the window open and can be retried', async
+   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.destroyed)).toBe(true);
+   expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace?.notes.some(note => note.plainText === 'Nội dung chưa được phép mất.'))).toBe(true);
+ });
++
++test('native zoom shortcuts use the webview API, preserve input and restore the saved level', async ({ page }) => {
++  await installNativeWindowMock(page, { holdZoom: true });
++  await page.evaluate(() => { window.__mocWindowMock.holdZoom = false; });
++  await documentInput(page).fill('Xin chào, nội dung không đổi khi thu phóng.');
++  await page.keyboard.press('Control+Equal');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom')))
++    .toEqual([{ command: 'plugin:webview|set_webview_zoom', args: { label: 'main', value: 1.1 } }]);
++  await expect(documentInput(page)).toHaveText('Xin chào, nội dung không đổi khi thu phóng.');
++  // Native execution must not also apply browser CSS zoom. The IPC mock tests
++  // routing and state; the real WebKit rendering is exercised on the desktop.
++  expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('');
++  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-css-zoom').trim())).toBe('1');
++
++  await page.evaluate(() => {
++    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', code: 'Minus', ctrlKey: true, isComposing: true }));
++    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', code: 'Minus', ctrlKey: true, altKey: true }));
++  });
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom'))).toHaveLength(1);
++
++  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
++  await page.reload();
++  await expect(titleInput(page)).toBeVisible();
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingZoom)).toBe(1);
++  // A delayed startup application must not replace the existing preference
++  // with the initial WebKit default while the request is still pending.
++  expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
++  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
++  await page.evaluate(() => window.__mocWindowMock.releaseZoom());
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
++
++  await page.keyboard.press('Control+Minus');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
++  await page.keyboard.press('Control+Minus');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(0.9);
++  await page.keyboard.press('Control+Digit0');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
++});
++
++test('native zoom requests are serialized and a failed change preserves the applied preference', async ({ page }) => {
++  await installNativeWindowMock(page);
++  await page.evaluate(() => { window.__mocWindowMock.holdZoom = true; });
++  await page.keyboard.press('Control+Equal');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingZoom)).toBe(1);
++  await page.keyboard.press('Control+Equal');
++  await page.keyboard.press('Control+Equal');
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
++  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
++
++  await page.evaluate(() => window.__mocWindowMock.releaseZoom());
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
++  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1, 1.5]);
++  expect(await page.evaluate(() => window.__mocWindowMock.maximumConcurrentZoom)).toBe(1);
++
++  await page.evaluate(() => { window.__mocWindowMock.failZoom = true; });
++  await page.keyboard.press('Control+Minus');
++  await expect(page.getByRole('status')).toContainText('Không thể đổi mức thu phóng');
++  expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
++  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
++
++  await page.evaluate(() => { window.__mocWindowMock.failZoom = false; });
++  await page.keyboard.press('Control+Digit0');
++  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
++  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
++});

@@ -1,0 +1,201 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const PREFERENCES_KEY = 'moc-notes.preferences.v1';
+const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
+const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
+
+async function openApp(page: Page, zoom = 1) {
+  await page.addInitScript(({ key, level }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ theme: 'light', folders: true, zoom: level }));
+  }, { key: PREFERENCES_KEY, level: zoom });
+  await page.goto('/');
+  await expect(titleInput(page)).toBeVisible();
+}
+
+async function preferences(page: Page) {
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key) || '{}'), PREFERENCES_KEY);
+}
+
+async function dragBy(page: Page, separator: Locator, delta: number) {
+  const bounds = await separator.boundingBox();
+  expect(bounds).not.toBeNull();
+  const x = bounds!.x + bounds!.width / 2;
+  const y = bounds!.y + Math.min(100, bounds!.height / 2);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + delta, y, { steps: 8 });
+  await page.mouse.up();
+}
+
+async function expectFits(page: Page, element: Locator) {
+  await expect(element).toBeVisible();
+  await expect.poll(async () => {
+    const bounds = await element.boundingBox();
+    if (!bounds) return false;
+    const viewport = page.viewportSize()!;
+    return bounds.x >= -1 && bounds.y >= -1
+      && bounds.x + bounds.width <= viewport.width + 1
+      && bounds.y + bounds.height <= viewport.height + 1;
+  }).toBe(true);
+}
+
+async function expectCaretAligned(page: Page) {
+  const caret = page.locator('.editor-smooth-caret');
+  await expect(caret).toBeVisible();
+  await expect.poll(() => caret.evaluate(element => {
+    const selection = document.getSelection();
+    if ((element as HTMLElement).hidden || !selection?.isCollapsed || !selection.rangeCount) return Infinity;
+    const native = selection.getRangeAt(0).getBoundingClientRect();
+    const visual = element.getBoundingClientRect();
+    return Math.max(Math.abs(visual.left - native.left), Math.abs(visual.top - native.top));
+  })).toBeLessThan(2.5);
+}
+
+test('three compact surfaces replace the branding and footers, and folder cards omit redundant locations', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
+  const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
+  await expect(surfaces).toHaveCount(3);
+  const bounds = await surfaces.evaluateAll(elements => elements.map(element => ({
+    top: element.getBoundingClientRect().top,
+    radius: parseFloat(getComputedStyle(element).borderTopLeftRadius),
+  })));
+  expect(Math.max(...bounds.map(value => value.top)) - Math.min(...bounds.map(value => value.top))).toBeLessThan(2);
+  expect(bounds.every(value => value.radius >= 8)).toBe(true);
+
+  const cards = page.locator('.note-card');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.locator('.note-card-folder')).toHaveCount(4);
+  const allHeight = (await cards.first().boundingBox())!.height;
+  expect(allHeight).toBeLessThanOrEqual(86);
+
+  const folders = page.getByRole('complementary', { name: 'Thư mục' });
+  await folders.getByRole('button', { name: /^Cá nhân/ }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator('.note-card-folder')).toHaveCount(0);
+  expect((await cards.first().boundingBox())!.height).toBeLessThan(allHeight - 10);
+
+  await folders.getByRole('button', { name: /^Đã ghim/ }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
+  await folders.getByRole('button', { name: /^Thùng rác/ }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
+});
+
+test('column dividers support pointer and keyboard resizing, retain preferences and recover after a narrow window', async ({ page }) => {
+  await openApp(page);
+  const folder = page.locator('.folder-panel');
+  const notes = page.locator('.notes-panel');
+  const folderDivider = page.getByRole('separator', { name: 'Độ rộng cột thư mục', exact: true });
+  const notesDivider = page.getByRole('separator', { name: 'Độ rộng danh sách ghi chú', exact: true });
+  const originalEditor = await documentInput(page).elementHandle();
+  const originalText = await documentInput(page).innerText();
+  const beforeFolder = (await folder.boundingBox())!.width;
+  const beforeNotes = (await notes.boundingBox())!.width;
+
+  await dragBy(page, folderDivider, 65);
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 65, 0);
+  await dragBy(page, notesDivider, 85);
+  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes + 85, 0);
+  await folderDivider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 75, 0);
+  await notesDivider.dblclick();
+  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes, 0);
+  await dragBy(page, notesDivider, 40);
+  expect(await originalEditor!.evaluate(element => element.isConnected)).toBe(true);
+  await expect(documentInput(page)).toHaveText(originalText, { useInnerText: true });
+
+  const wanted = (await preferences(page)).columnWidths;
+  expect(wanted.folderWidth).toBeCloseTo(beforeFolder + 75, 0);
+  expect(wanted.notesWidth).toBeCloseTo(beforeNotes + 40, 0);
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expectFits(page, page.locator('.editor-panel'));
+  expect((await preferences(page)).columnWidths).toEqual(wanted);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(wanted.folderWidth, 0);
+  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(wanted.notesWidth, 0);
+
+  await page.reload();
+  await expect(titleInput(page)).toBeVisible();
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(wanted.folderWidth, 0);
+  await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(wanted.notesWidth, 0);
+});
+
+test('app zoom keeps the editor mounted, input immediate and the smooth caret aligned', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
+  await titleInput(page).fill('Thu phóng khi đang viết');
+  const text = 'Một câu tiếng Việt vẫn giữ nguyên';
+  await documentInput(page).fill(text);
+  await page.keyboard.press('End');
+  const originalEditor = await documentInput(page).elementHandle();
+  await expectCaretAligned(page);
+
+  for (const zoom of [1.1, 1.25, 1.5]) {
+    await page.keyboard.press('Control+=');
+    await expect.poll(async () => (await preferences(page)).zoom).toBe(zoom);
+    await expect(documentInput(page)).toBeFocused();
+    await expect(documentInput(page)).toHaveText(text);
+    expect(await originalEditor!.evaluate(element => element.isConnected)).toBe(true);
+    await expectCaretAligned(page);
+  }
+  await page.keyboard.insertText(' và vẫn viết tiếp');
+  await expect(documentInput(page)).toHaveText(`${text} và vẫn viết tiếp`);
+  await expectCaretAligned(page);
+
+  // Synthetic keys verify only the shortcut guard; they do not emulate Fcitx.
+  for (const init of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
+    const prevented = await documentInput(page).evaluate((element, extra) => {
+      const event = new KeyboardEvent('keydown', { key: '=', code: 'Equal', ctrlKey: true, bubbles: true, cancelable: true, ...extra });
+      element.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, init);
+    expect(prevented).toBe(false);
+    expect((await preferences(page)).zoom).toBe(1.5);
+  }
+
+  await page.keyboard.press('Control+-');
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(1.25);
+  await page.keyboard.press('Control+0');
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(1);
+  await page.keyboard.press('Control+-');
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(0.9);
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await page.reload();
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(0.9);
+  await expect(page.getByRole('button', { name: /^Thu phóng khi đang viết(?:\s|$)/ })).toBeVisible();
+});
+
+test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 window', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  await openApp(page, 1.5);
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(1.5);
+  await expectFits(page, page.locator('.window-frame'));
+  await expectFits(page, page.locator('.editor-panel'));
+  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Chọn thư mục', exact: true }).click();
+  const folders = page.getByRole('menu', { name: 'Chọn thư mục', exact: true });
+  await expectFits(page, folders);
+  await folders.getByRole('menuitem', { name: 'Cá nhân', exact: true }).click();
+  await expect(page.locator('.note-card')).toHaveCount(2);
+  await expect(page.locator('.note-card-folder')).toHaveCount(0);
+  for (const [button, label] of [['Kiểu văn bản', 'Kiểu văn bản'], ['Bảng', 'Thao tác bảng']]) {
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const menu = page.getByRole('menu', { name: label, exact: true });
+    await expectFits(page, menu);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
+  await expectFits(page, dialog);
+  await page.keyboard.press('Control+0');
+  await expect.poll(async () => (await preferences(page)).zoom).toBe(1);
+  await expectFits(page, dialog);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('complementary', { name: 'Thư mục' })).toBeVisible();
+});

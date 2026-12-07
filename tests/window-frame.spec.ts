@@ -17,6 +17,13 @@ interface NativeWindowMock {
   failWrites: boolean;
   waitingWrites: number;
   releaseWrites: () => void;
+  zoom: number;
+  holdZoom: boolean;
+  failZoom: boolean;
+  waitingZoom: number;
+  activeZoom: number;
+  maximumConcurrentZoom: number;
+  releaseZoom: () => void;
   setWindowState: (state: { maximized?: boolean; fullscreen?: boolean; tiled?: boolean }) => Promise<void>;
 }
 
@@ -29,14 +36,15 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
 
 /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
  * This is not a substitute for testing window movement/transparency in GNOME. */
-async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean } = {}) {
-  await page.addInitScript(({ tiled = false, holdFrameQuery = false }) => {
+async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
+  await page.addInitScript(({ tiled = false, holdFrameQuery = false, holdZoom = false }) => {
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
     let nextId = 1;
     let writeGates: (() => void)[] = [];
     let frameQueryGates: (() => void)[] = [];
+    let zoomGates: (() => void)[] = [];
 
     const emit = async (event: string, payload: unknown) => {
       for (const [id, listener] of [...listeners]) {
@@ -51,6 +59,7 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
       minimized: false, destroyed: false, maximized: false, fullscreen: false,
       tiled, holdFrameQuery, waitingFrameQueries: 0,
       holdWrites: false, failWrites: false, waitingWrites: 0,
+      zoom: 1, holdZoom, failZoom: false, waitingZoom: 0, activeZoom: 0, maximumConcurrentZoom: 0,
       releaseFrameQueries() {
         mock.holdFrameQuery = false;
         const gates = frameQueryGates;
@@ -61,6 +70,12 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
         mock.holdWrites = false;
         const gates = writeGates;
         writeGates = [];
+        gates.forEach(resolve => resolve());
+      },
+      releaseZoom() {
+        mock.holdZoom = false;
+        const gates = zoomGates;
+        zoomGates = [];
         gates.forEach(resolve => resolve());
       },
       async setWindowState(state) {
@@ -99,6 +114,20 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
               return;
             case 'plugin:window|is_maximized': return mock.maximized;
             case 'plugin:window|is_fullscreen': return mock.fullscreen;
+            case 'plugin:webview|set_webview_zoom': {
+              mock.activeZoom++;
+              mock.maximumConcurrentZoom = Math.max(mock.maximumConcurrentZoom, mock.activeZoom);
+              try {
+                if (mock.holdZoom) {
+                  mock.waitingZoom++;
+                  await new Promise<void>(resolve => zoomGates.push(resolve));
+                  mock.waitingZoom--;
+                }
+                if (mock.failZoom) throw new Error('Mock zoom permission denied');
+                mock.zoom = args.value as number;
+                return;
+              } finally { mock.activeZoom--; }
+            }
             case 'plugin:window|minimize':
               mock.minimized = true;
               return;
@@ -177,9 +206,9 @@ test('browser preview shows the rounded frame with unavailable native controls',
 test('mocked native controls route minimize, drag and resize; maximized/fullscreen edges are square', async ({ page }) => {
   await installNativeWindowMock(page);
   const frame = page.locator('.window-frame');
-  // The client toolbar is now the drag region. Its heading is non-interactive;
+  // The client toolbar is the drag region. Its spacer is non-interactive;
   // clicking coordinates across the entire toolbar could hit an actual button.
-  const header = page.locator('.list-topbar .list-heading');
+  const header = page.locator('.list-topbar .topbar-spacer');
   await expect(frame).toHaveAttribute('data-native', 'true');
   await expect(frame).toHaveCSS('border-radius', '8px');
 
@@ -283,7 +312,7 @@ test('one controls group follows the first visible panel across folder and focus
 test('dialog keyboard focus returns from native window controls after minimize', async ({ page }) => {
   await installNativeWindowMock(page);
   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Góc nhỏ của bạn', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
   const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
   const last = dialog.getByRole('button', { name: 'Nhập bản sao lưu', exact: true });
   const minimize = page.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true });
@@ -351,4 +380,75 @@ test('a failed close-time save keeps the window open and can be retried', async 
   await page.getByRole('button', { name: 'Đóng cửa sổ', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.destroyed)).toBe(true);
   expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace?.notes.some(note => note.plainText === 'Nội dung chưa được phép mất.'))).toBe(true);
+});
+
+test('native zoom shortcuts use the webview API, preserve input and restore the saved level', async ({ page }) => {
+  await installNativeWindowMock(page, { holdZoom: true });
+  await page.evaluate(() => { window.__mocWindowMock.holdZoom = false; });
+  await documentInput(page).fill('Xin chào, nội dung không đổi khi thu phóng.');
+  await page.keyboard.press('Control+Equal');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom')))
+    .toEqual([{ command: 'plugin:webview|set_webview_zoom', args: { label: 'main', value: 1.1 } }]);
+  await expect(documentInput(page)).toHaveText('Xin chào, nội dung không đổi khi thu phóng.');
+  // Native execution must not also apply browser CSS zoom. The IPC mock tests
+  // routing and state; the real WebKit rendering is exercised on the desktop.
+  expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-css-zoom').trim())).toBe('1');
+
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', code: 'Minus', ctrlKey: true, isComposing: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', code: 'Minus', ctrlKey: true, altKey: true }));
+  });
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom'))).toHaveLength(1);
+
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await page.reload();
+  await expect(titleInput(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingZoom)).toBe(1);
+  // A delayed startup application must not replace the existing preference
+  // with the initial WebKit default while the request is still pending.
+  expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  await page.evaluate(() => window.__mocWindowMock.releaseZoom());
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
+
+  await page.keyboard.press('Control+Minus');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
+  await page.keyboard.press('Control+Minus');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(0.9);
+  await page.keyboard.press('Control+Digit0');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+});
+
+test('native zoom requests are serialized and a failed change preserves the applied preference', async ({ page }) => {
+  await installNativeWindowMock(page);
+  await page.evaluate(() => { window.__mocWindowMock.holdZoom = true; });
+  await page.keyboard.press('Control+Equal');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingZoom)).toBe(1);
+  await page.keyboard.press('Control+Equal');
+  await page.keyboard.press('Control+Equal');
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+
+  await page.evaluate(() => window.__mocWindowMock.releaseZoom());
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1, 1.5]);
+  expect(await page.evaluate(() => window.__mocWindowMock.maximumConcurrentZoom)).toBe(1);
+
+  await page.evaluate(() => { window.__mocWindowMock.failZoom = true; });
+  await page.keyboard.press('Control+Minus');
+  await expect(page.getByRole('status')).toContainText('Không thể đổi mức thu phóng');
+  expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
+
+  await page.evaluate(() => { window.__mocWindowMock.failZoom = false; });
+  await page.keyboard.press('Control+Digit0');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
 });

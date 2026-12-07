@@ -1,29 +1,32 @@
 # Mộc Notes
 
-## Bản 0.1.5 — bóng cửa sổ và caret đuổi theo chữ
+## Bản 0.1.6 — ba cột Modern UI, thu phóng và kéo chỉnh bố cục
 
-Bản vá này áp dụng lên **0.1.4**.
+Bản vá này áp dụng lên **0.1.5**.
 
-- Thêm bóng cửa sổ do GTK vẽ bên ngoài webview trên Wayland: hai lớp bóng mềm khi đang hoạt động, nhẹ hơn khi cửa sổ mất focus. GTK quản lý khoảng bóng, vùng nhận chuột và hình học cửa sổ; giao diện web không chừa một khoảng trong suốt giả quanh app.
-- Giữ góc ngoài 8px khi cửa sổ nổi. Khi maximize, fullscreen hoặc xếp cửa sổ vào cạnh màn hình, bóng/khoảng ngoài được bỏ và khung trở về góc vuông. Trạng thái tiled được đồng bộ xuống frontend bằng sự kiện native và snapshot ban đầu.
-- Header gọn từ 72px xuống **52px**, nút đóng/thu nhỏ cách mép trái nội dung **8px**, nút 30px. Vị trí nhất quán khi mở thư mục, thu gọn danh sách hoặc bật chế độ tập trung.
-- Thêm nét Modern UI: nền khung trung tính, vùng viết bo nhẹ với viền mảnh, các nút hành động gọn hơn và header cùng màu xuyên các cột.
-- Caret di chuyển trong **150ms** với easing mềm và nối từ vị trí đang hiển thị khi tiếp tục gõ. Chữ vẫn nhập ngay; hiệu ứng chỉ làm con trỏ trượt theo sau. Fcitx composition, mất focus, chọn vùng và reduced motion tiếp tục dùng caret native.
-- Giữ cuộn mượt, độ đậm chữ 550, mã adapter IME và dữ liệu ghi chú từ bản trước. Không thêm dependency.
+- Cả ba cột dùng cùng kiểu panel bo 10px, viền mảnh và khoảng cách 8px trên nền khung trung tính. Bỏ phần tên ứng dụng trong sidebar và toàn bộ dải thông tin phía dưới. Cài đặt, đổi giao diện và sao lưu nằm ở nút điều chỉnh trên đầu cột đầu tiên; trạng thái lưu còn một biểu tượng nhỏ trên header của editor.
+- Thẻ ghi chú giảm từ tối thiểu 100px xuống khoảng **76px** ở mức 100%, còn khoảng **57px** khi xem một thư mục riêng. Ở thư mục riêng, bỏ dòng biểu tượng/tên thư mục; Tất cả, Đã ghim và Thùng rác vẫn giữ dòng đó. Ký hiệu ghim nằm cạnh tiêu đề.
+- **Ctrl + −**, **Ctrl + +** (hoặc **Ctrl + =**) và **Ctrl + 0** thu nhỏ, phóng to và đặt lại 100%. Các mức: 75%, 80%, 90%, 100%, 110%, 125%, 150%. Có nút điều chỉnh trong Cài đặt; mức đã áp dụng được nhớ khi mở lại app.
+- Trên desktop, zoom dùng API webview của Tauri, không dùng transform để phóng editor. Yêu cầu native được nối tiếp để thao tác nhanh không bị kết quả cũ ghi đè. Khi đổi zoom thất bại, app giữ mức đã áp dụng và hiện thông báo. Phím tắt bỏ qua composition/key229/AltGr.
+- Kéo đường chia giữa thư mục–danh sách hoặc danh sách–editor để chỉnh chiều rộng. Nhấp đúp đường chia để đặt lại cột đó; dùng Tab rồi phím trái/phải để chỉnh bằng bàn phím, Shift để bước lớn hơn, Home/End để tới giới hạn. Độ rộng được lưu riêng với dữ liệu ghi chú.
+- Khi không gian hẹp, cột tự co và tạm thu gọn thư mục; nút **Chọn thư mục** vẫn cho chuyển thư mục. Kéo cửa sổ rộng lại hoặc giảm zoom sẽ khôi phục độ rộng đã chọn. Việc co tạm thời không ghi đè sở thích.
+- Menu, hộp thoại và smooth caret tính lại tọa độ khi zoom hoặc kéo cột. Giữ hiệu ứng caret 150ms, font weight 550, cuộn mượt, bóng GTK và adapter Fcitx đang hoạt động. Không thêm dependency hay đổi cấu trúc cơ sở dữ liệu.
 
 ### Áp dụng patch
 
-Thoát hẳn Mộc đang chạy, mở terminal trong thư mục gốc dự án:
+Thoát hẳn app đang chạy, mở terminal trong thư mục gốc dự án:
 
 ```bash
-git apply --check /duong-dan/moc-notes-v0.1.5.patch
-git apply /duong-dan/moc-notes-v0.1.5.patch
+git apply --check /duong-dan/moc-notes-v0.1.6.patch
+git apply /duong-dan/moc-notes-v0.1.6.patch
 npm run tauri dev
 ```
 
-Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Không cần cài lại `node_modules` nếu 0.1.4 đã chạy được. **Bản này có phần Rust mới cho bóng GTK nên phải dừng và khởi động lại Tauri; chỉ reload Vite không cập nhật được phần native.** Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Không cần cài lại dependency nếu 0.1.5 đã chạy được. **Khởi động lại Tauri để nạp quyền zoom mới; chỉ reload Vite chưa cập nhật quyền native.** Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
 
-Bóng GTK được bật khi app thực sự dùng backend Wayland và có sẵn custom titlebar do Tao tạo. Helper tái sử dụng widget đó ở trạng thái ẩn, không lắp titlebar mới hoặc tái tạo WebKit/input context. Backend khác giữ hành vi khung hiện có. Bản xem trong trình duyệt không thể hiện bóng nằm bên ngoài webview.
+Khung ngoài vẫn bo 8px ở cửa sổ nổi; zoom nội dung bù lại bán kính HTML để khớp khung GTK. Bóng GTK, vùng kéo và resize cửa sổ được giữ từ 0.1.5. Bản xem trong trình duyệt dùng CSS zoom để kiểm tra giao diện, không thể hiện bóng bên ngoài webview.
+
+Nguồn API: [Tauri — Webview.setZoom](https://v2.tauri.app/reference/javascript/api/namespacewebview/#setzoom). Các mức zoom, bố cục và phím tắt bên trên là lựa chọn của ứng dụng.
 
 ### Dòng ký tự lạ khi quay lại Fish
 
@@ -42,7 +45,7 @@ Nguồn: [Fish — feature flags và query-term](https://fishshell.com/docs/curr
 
 ### Phần bộ gõ được giữ từ 0.1.3
 
-Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.4 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
+Người dùng đã xác nhận 0.1.3 biên dịch và chạy tốt trên máy Arch/GNOME/Fcitx5 của mình. Bản 0.1.6 giữ nguyên mã adapter native: inline preedit, underline trong suốt và thứ tự focus-out riêng cho module `fcitx`. Các module GTK khác giữ thứ tự mặc định. Không ép focus, không giả lập phím Space và không dò/xóa từ trùng trong tài liệu.
 
 ### Công tắc chẩn đoán, chỉ cho tiến trình này
 
@@ -87,10 +90,12 @@ Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/
 | `Ctrl+S` | Lưu ngay |
 | `Ctrl+Shift+E` | Xuất ghi chú đang mở thành Markdown |
 | `Ctrl+\` | Hiện/ẩn thanh thư mục |
+| `Ctrl+-` / `Ctrl++` hoặc `Ctrl+=` | Thu nhỏ / phóng to toàn bộ giao diện |
+| `Ctrl+0` | Đặt lại mức thu phóng 100% |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Đậm / nghiêng / gạch chân trong nội dung |
 | `Esc` | Đóng menu hoặc thoát chế độ tập trung |
 
-Thanh trạng thái cho biết ghi chú đang lưu hay đã lưu. Khi ghi lỗi, ứng dụng hiện nút **Thử lưu lại** và **Xuất bản sao** để giữ nội dung đang có trong bộ nhớ. Ghi chú đã đưa vào thùng rác được mở ở chế độ chỉ đọc; có thể khôi phục hoặc chọn xóa vĩnh viễn trong menu của ghi chú.
+Biểu tượng lưu trên header của editor cho biết ghi chú đang lưu hay đã lưu; rê chuột lên biểu tượng để xem trạng thái. Khi ghi lỗi, ứng dụng hiện nút **Thử lưu lại** và **Xuất bản sao** để giữ nội dung đang có trong bộ nhớ. Ghi chú đã đưa vào thùng rác được mở ở chế độ chỉ đọc; có thể khôi phục hoặc chọn xóa vĩnh viễn trong menu của ghi chú.
 
 ## Chạy trên Arch Linux
 
@@ -200,7 +205,7 @@ SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp 
 
 Cấu hình 0.1.2 tắt native decoration, bật nền native trong suốt và cắt mặt ứng dụng theo góc 8px. Kéo/resize/thu nhỏ dùng API Tauri và compositor. Hãy chạy trực tiếp trong phiên GNOME đang sử dụng; không cần đặt biến ép backend đồ họa trong lệnh chạy thông thường.
 
-**Người dùng đã chạy thành công bản native 0.1.3; bản mới 0.1.5 được kiểm tra frontend, CSS GTK và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
+**Người dùng đã chạy thành công bản native 0.1.3; bản mới 0.1.6 được kiểm tra frontend, CSS GTK và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
 
 Nếu gặp lỗi khởi động, chạy từ terminal để lấy thông báo cụ thể:
 
@@ -227,7 +232,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **25/25**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 8 trường hợp cửa sổ qua IPC Tauri giả lập, 5 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản 0.1.5 chưa được build Rust hoặc chạy trực tiếp trên Mutter trong môi trường chuẩn bị bản vá. CSS bóng đã được parser của GTK 3.24.49 thật chấp nhận; kết quả này xác nhận cú pháp, không xác nhận bóng đã được vẽ trên compositor.
+Build TypeScript/Vite đạt; **33/33 kiểm thử logic** và **31/31 kiểm thử Playwright** đạt. Phạm vi gồm logic dữ liệu/lưu, thu phóng, giới hạn độ rộng, các luồng ghi chú, bảo vệ khi đóng, caret, cuộn và menu trong cửa sổ nhỏ. Các ca mới kiểm tra kéo cột và nhớ bố cục, zoom khi đang nhập mà editor vẫn giữ nguyên, tọa độ caret ở nhiều mức zoom, menu/hộp thoại ở 720 × 480 với zoom 150%, và phản hồi IPC zoom chậm/lỗi. Đây là kiểm chứng frontend và IPC giả lập, không mô phỏng Fcitx hoặc compositor GNOME. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build Rust và chạy trực tiếp trên Mutter.
 
 Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
 

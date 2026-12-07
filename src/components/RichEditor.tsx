@@ -124,13 +124,27 @@ export function RichEditor({
 
   useEffect(() => {
     if (!menu) return;
-    const fitMenu = () => {
+    let frame: number | null = null;
+    const fitMenuNow = () => {
+      frame = null;
       const popover = menuRef.current;
       if (!popover) return;
       popover.style.setProperty('--editor-menu-shift', '0px');
-      const bounds = popover.getBoundingClientRect();
+      let bounds = popover.getBoundingClientRect();
+      // CSS zoom (the browser preview) scales DOM rects but not the local
+      // dimensions used by styles. Native page zoom has a scale close to one.
+      const scaleX = popover.offsetWidth ? bounds.width / popover.offsetWidth : 1;
+      if (scaleX <= 0) return;
+      popover.style.maxWidth = `${Math.max(0, (window.innerWidth - 24) / scaleX)}px`;
+      // Zoom is uniform. Reuse the width scale so rounding offsetHeight does
+      // not make the height cap oscillate between ResizeObserver callbacks.
+      popover.style.maxHeight = `${Math.max(0, (window.innerHeight - bounds.top - 12) / scaleX)}px`;
+      bounds = popover.getBoundingClientRect();
       const shift = Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right));
-      popover.style.setProperty('--editor-menu-shift', `${shift}px`);
+      popover.style.setProperty('--editor-menu-shift', `${shift / scaleX}px`);
+    };
+    const fitMenu = () => {
+      if (frame === null) frame = requestAnimationFrame(fitMenuNow);
     };
     const dismiss = (event: PointerEvent) => {
       if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
@@ -145,12 +159,19 @@ export function RichEditor({
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
     window.addEventListener('resize', fitMenu);
-    fitMenu();
+    window.addEventListener('moc:app-zoom', fitMenu);
+    const resize = new ResizeObserver(fitMenu);
+    if (toolbarRef.current) resize.observe(toolbarRef.current);
+    if (menuRef.current) resize.observe(menuRef.current);
+    fitMenuNow();
     menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     return () => {
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('keydown', escape);
       window.removeEventListener('resize', fitMenu);
+      window.removeEventListener('moc:app-zoom', fitMenu);
+      resize.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [menu]);
 
