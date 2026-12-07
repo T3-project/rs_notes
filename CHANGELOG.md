@@ -1,5 +1,16 @@
 # Thay đổi
 
+## 0.1.5
+
+- Wayland: bật phần decoration/shadow CSD của GTK trên custom titlebar ẩn do Tao đã tạo; giữ các nút trong frontend và không tái tạo WebKit/input context. GTK sở hữu shadow extents/input region/DPI; không thêm gutter HTML.
+- Bóng hai lớp, nhẹ hơn khi mất focus; bỏ bóng, margin và radius ở trạng thái maximize/fullscreen/tiled, kể cả các cạnh tiled riêng lẻ.
+- Thêm command chỉ đọc `window_frame_state` và sự kiện `moc:window-state` để frontend giữ đúng góc/vùng resize khi xếp cửa sổ. Đăng ký listener trước khi đọc trạng thái; kết quả query cũ không được ghi đè event mới.
+- Header 52px, nút đóng/thu nhỏ ở inset trái 8px. Vùng viết có khung bo nhẹ và nền chrome trung tính theo hướng Modern UI.
+- Caret từ 90ms thành 150ms; CSS và Web Animation dùng chung duration/easing. Chữ nhập ngay, con trỏ trượt đuổi theo sau và giữ các fallback IME/selection/blur.
+- Mã IME Rust/C/header và adapter lưu trữ giữ nguyên. Không thêm dependency.
+
+Xác minh: build frontend, 22/22 unit tests và 25/25 Playwright đạt; parser GTK3 thật chấp nhận CSS bóng. Chưa build native Rust hoặc quan sát bóng trực tiếp trên Mutter trong môi trường chuẩn bị patch.
+
 ## 0.1.4
 
 - Thay titlebar riêng bằng các thanh công cụ cùng hàng. Nút đóng/thu nhỏ hình tròn đi theo cột đầu tiên đang hiển thị; giữ vùng kéo, nhấp đúp maximize, resize tám hướng và radius 8px.

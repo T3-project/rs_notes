@@ -1,28 +1,29 @@
 # Mộc Notes
 
-## Bản 0.1.4 — thanh công cụ liền khung và cảm giác viết
+## Bản 0.1.5 — bóng cửa sổ và caret đuổi theo chữ
 
-Bản vá này áp dụng lên **0.1.3**.
+Bản vá này áp dụng lên **0.1.4**.
 
-- Bỏ dải tiêu đề riêng trong màn hình chính. Nút đóng/thu nhỏ hình tròn nằm trong thanh công cụ của cột đầu tiên đang mở: thư mục, danh sách hoặc vùng viết khi tập trung.
-- Thanh công cụ ba cột cùng một hàng; các nhóm định dạng nằm ngay trên tài liệu. Ở cửa sổ hẹp, menu **Aa** chứa các lệnh định dạng bổ sung.
-- Sidebar sáng dịu hoặc tối theo theme, ghi chú được chọn màu vàng rõ hơn, chữ/icon dễ đọc hơn và vùng viết bắt đầu cao hơn.
-- Caret chuyển động mượt trong phần nội dung. Khi bộ gõ đang ghép chữ, mất focus, chọn vùng hoặc bật giảm chuyển động, dùng caret native. Lớp caret chỉ hiển thị, không sửa nội dung hay selection.
-- Cuộn mượt các nấc bánh xe trong danh sách và nội dung. Cử chỉ trackpad nhỏ, touch, cuộn ngang và thao tác zoom giữ hành vi native. Gõ phím hoặc kéo thanh cuộn dừng chuyển động đang chạy.
-- Độ đậm mặc định của chữ nội dung là **550**, chữ đậm là **700**. Kết quả hiển thị phụ thuộc các độ đậm mà font hệ thống hỗ trợ.
-- Góc cửa sổ vẫn **8px**; kéo, resize, nhấp đúp phóng to và lưu trước khi đóng giữ luồng API Tauri. Mã native sửa Fcitx5 của 0.1.3, identifier và SQLite không đổi.
+- Thêm bóng cửa sổ do GTK vẽ bên ngoài webview trên Wayland: hai lớp bóng mềm khi đang hoạt động, nhẹ hơn khi cửa sổ mất focus. GTK quản lý khoảng bóng, vùng nhận chuột và hình học cửa sổ; giao diện web không chừa một khoảng trong suốt giả quanh app.
+- Giữ góc ngoài 8px khi cửa sổ nổi. Khi maximize, fullscreen hoặc xếp cửa sổ vào cạnh màn hình, bóng/khoảng ngoài được bỏ và khung trở về góc vuông. Trạng thái tiled được đồng bộ xuống frontend bằng sự kiện native và snapshot ban đầu.
+- Header gọn từ 72px xuống **52px**, nút đóng/thu nhỏ cách mép trái nội dung **8px**, nút 30px. Vị trí nhất quán khi mở thư mục, thu gọn danh sách hoặc bật chế độ tập trung.
+- Thêm nét Modern UI: nền khung trung tính, vùng viết bo nhẹ với viền mảnh, các nút hành động gọn hơn và header cùng màu xuyên các cột.
+- Caret di chuyển trong **150ms** với easing mềm và nối từ vị trí đang hiển thị khi tiếp tục gõ. Chữ vẫn nhập ngay; hiệu ứng chỉ làm con trỏ trượt theo sau. Fcitx composition, mất focus, chọn vùng và reduced motion tiếp tục dùng caret native.
+- Giữ cuộn mượt, độ đậm chữ 550, mã adapter IME và dữ liệu ghi chú từ bản trước. Không thêm dependency.
 
 ### Áp dụng patch
 
 Thoát hẳn Mộc đang chạy, mở terminal trong thư mục gốc dự án:
 
 ```bash
-git apply --check /duong-dan/moc-notes-v0.1.4.patch
-git apply /duong-dan/moc-notes-v0.1.4.patch
+git apply --check /duong-dan/moc-notes-v0.1.5.patch
+git apply /duong-dan/moc-notes-v0.1.5.patch
 npm run tauri dev
 ```
 
-Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Bản này không thêm dependency; không cần cài lại `node_modules` nếu 0.1.3 đã chạy được. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+Thay đường dẫn bằng nơi tải tệp. Nếu bước kiểm tra báo xung đột, không áp ép patch. Không cần cài lại `node_modules` nếu 0.1.4 đã chạy được. **Bản này có phần Rust mới cho bóng GTK nên phải dừng và khởi động lại Tauri; chỉ reload Vite không cập nhật được phần native.** Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
+
+Bóng GTK được bật khi app thực sự dùng backend Wayland và có sẵn custom titlebar do Tao tạo. Helper tái sử dụng widget đó ở trạng thái ẩn, không lắp titlebar mới hoặc tái tạo WebKit/input context. Backend khác giữ hành vi khung hiện có. Bản xem trong trình duyệt không thể hiện bóng nằm bên ngoài webview.
 
 ### Dòng ký tự lạ khi quay lại Fish
 
@@ -199,7 +200,7 @@ SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp 
 
 Cấu hình 0.1.2 tắt native decoration, bật nền native trong suốt và cắt mặt ứng dụng theo góc 8px. Kéo/resize/thu nhỏ dùng API Tauri và compositor. Hãy chạy trực tiếp trong phiên GNOME đang sử dụng; không cần đặt biến ép backend đồ họa trong lệnh chạy thông thường.
 
-**Người dùng đã chạy thành công bản native 0.1.3; bản bố cục mới 0.1.4 được kiểm tra frontend và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
+**Người dùng đã chạy thành công bản native 0.1.3; bản mới 0.1.5 được kiểm tra frontend, CSS GTK và IPC giả lập trong môi trường chuẩn bị bản cập nhật.** Kiểm thử trình duyệt không xác nhận được toàn bộ hành vi WebKitGTK, input method hay window manager. Sau khi chạy trên máy thật, kiểm tra góc trong suốt, kéo cửa sổ, resize, nhấp đúp để phóng to/khôi phục, thu nhỏ rồi mở lại từ GNOME, và đóng khi vừa sửa một ghi chú. Kiểm tra thêm nhập tiếng Việt bằng bộ gõ đang dùng.
 
 Nếu gặp lỗi khởi động, chạy từ terminal để lấy thông báo cụ thể:
 
@@ -226,7 +227,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **22/22**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 6 trường hợp cửa sổ qua IPC Tauri giả lập, 4 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản UI 0.1.4 chưa được chạy trực tiếp trên WebKitGTK/Mutter trong môi trường chuẩn bị bản vá.
+Build TypeScript/Vite đạt; bộ kiểm thử logic đạt **22/22** và Playwright đạt **25/25**. Playwright gồm 8 trường hợp dữ liệu/trình soạn thảo/IME keyboard guard, 8 trường hợp cửa sổ qua IPC Tauri giả lập, 5 trường hợp caret, 3 trường hợp cuộn và 1 trường hợp menu trong cửa sổ 720 × 480. Các test xác nhận lưu trước khi đóng, giữ cửa sổ khi lưu lỗi, vị trí caret khớp selection native, fallback khi composition/mất focus và thao tác cuộn. Đây là kiểm chứng frontend, không mô phỏng Fcitx hoặc compositor GNOME. Người dùng đã xác nhận native 0.1.3 chạy tốt; bản 0.1.5 chưa được build Rust hoặc chạy trực tiếp trên Mutter trong môi trường chuẩn bị bản vá. CSS bóng đã được parser của GTK 3.24.49 thật chấp nhận; kết quả này xác nhận cú pháp, không xác nhận bóng đã được vẽ trên compositor.
 
 Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
 

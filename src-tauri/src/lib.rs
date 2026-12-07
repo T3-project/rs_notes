@@ -1,4 +1,5 @@
 mod storage;
+mod window_chrome;
 #[cfg(target_os = "linux")]
 mod linux_ime;
 
@@ -148,13 +149,15 @@ pub fn run() {
             app.manage(Database::new(path));
             #[cfg(target_os = "linux")]
             linux_ime::configure(app)?;
+            window_chrome::configure(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             load_workspace,
             save_workspace,
             data_location,
-            export_document
+            export_document,
+            window_chrome::window_frame_state
         ])
         .run(tauri::generate_context!())
         .expect("Mộc Notes could not start");

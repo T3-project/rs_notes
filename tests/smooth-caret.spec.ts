@@ -29,7 +29,7 @@ test('caret follows collapsed text selections without changing text or the docum
   await page.keyboard.press('Control+ArrowLeft');
   await page.keyboard.press('Control+ArrowLeft');
   await expect.poll(async () => (await caret(page).boundingBox())?.x ?? Infinity).toBeLessThan(before!.x - 20);
-  await expect(caret(page)).toHaveCSS('transition-duration', '0.09s, 0.09s');
+  await expect(caret(page)).toHaveCSS('transition-duration', '0.15s, 0.15s');
 
   await page.keyboard.insertText('riêng ');
   await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
@@ -48,6 +48,41 @@ test('caret follows collapsed text selections without changing text or the docum
   await page.keyboard.press('ArrowLeft');
   await expect(caret(page)).toBeVisible();
   await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
+});
+
+test('continuous typing stays immediate while the caret follows and catches up', async ({ page }) => {
+  await expect(caret(page)).toBeVisible();
+  await body(page).evaluate(element => {
+    const samples: { target: number; visual: number }[] = [];
+    Object.assign(window, { __caretMotionSamples: samples });
+    element.addEventListener('input', () => {
+      requestAnimationFrame(() => {
+        const visual = document.querySelector<HTMLElement>('.editor-smooth-caret');
+        const selection = document.getSelection();
+        if (!visual || visual.hidden || !selection?.isCollapsed || !selection.rangeCount) return;
+        samples.push({
+          target: selection.getRangeAt(0).getBoundingClientRect().left,
+          visual: visual.getBoundingClientRect().left,
+        });
+      });
+    });
+  });
+
+  await page.keyboard.type('abcdefghijkl', { delay: 24 });
+  await expect(body(page)).toHaveText('Một trang ghi chú của tôiabcdefghijkl');
+  const samples = await page.evaluate(() => (
+    window as unknown as { __caretMotionSamples: { target: number; visual: number }[] }
+  ).__caretMotionSamples);
+  expect(samples.some(sample => sample.target - sample.visual > 2)).toBe(true);
+  expect(samples.every(sample => sample.visual <= sample.target + 2)).toBe(true);
+  await expect(caret(page)).toHaveAttribute('data-animate', 'true');
+  await expect.poll(async () => caret(page).evaluate(element => {
+    const selection = document.getSelection();
+    if ((element as HTMLElement).hidden || !selection?.isCollapsed || !selection.rangeCount) return Infinity;
+    const native = selection.getRangeAt(0).getBoundingClientRect();
+    const visual = element.getBoundingClientRect();
+    return Math.max(Math.abs(visual.left - native.left), Math.abs(visual.top - native.top));
+  })).toBeLessThan(2);
 });
 
 // Synthetic events test only our visual fallback. They do not reproduce Fcitx,

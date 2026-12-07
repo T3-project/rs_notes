@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Minus, X } from 'lucide-react';
 import './window-frame.css';
@@ -16,6 +16,10 @@ interface WindowChrome {
   close: () => void;
   minimize: () => void;
   drag: (event: MouseEvent<HTMLElement>) => void;
+}
+
+interface NativeFrameState {
+  tiled: boolean;
 }
 
 const WindowChromeContext = createContext<WindowChrome | null>(null);
@@ -70,9 +74,38 @@ const resizeDirections: ResizeDirection[] = [
 export function WindowFrame({ children, onError, fallbackTitlebar = false }: WindowFrameProps) {
   const [appWindow] = useState(() => isTauri() ? getCurrentWindow() : null);
   const [windowState, setWindowState] = useState({ maximized: false, fullscreen: false });
+  const [tiled, setTiled] = useState(false);
   const errorRef = useRef(onError);
   const refreshRef = useRef<() => void>(() => {});
   errorRef.current = onError;
+
+  useEffect(() => {
+    if (!appWindow) return;
+    let disposed = false;
+    let eventRevision = 0;
+    let unlisten: (() => void) | undefined;
+
+    // Subscribe before reading the initial GTK state. A newer tile/untile event
+    // must win over an earlier snapshot whose IPC response arrives later.
+    void appWindow.listen<NativeFrameState>('moc:window-state', ({ payload }) => {
+      if (disposed) return;
+      eventRevision++;
+      setTiled(payload.tiled);
+    }).then(async dispose => {
+      if (disposed) return Promise.resolve(dispose());
+      unlisten = dispose;
+      const queryRevision = eventRevision;
+      const state = await invoke<NativeFrameState>('window_frame_state');
+      if (!disposed && queryRevision === eventRevision) setTiled(state.tiled);
+    }).catch(error => {
+      if (!disposed) errorRef.current?.(`Không theo dõi được trạng thái khung cửa sổ: ${String(error)}`);
+    });
+
+    return () => {
+      disposed = true;
+      void Promise.resolve(unlisten?.()).catch(() => {});
+    };
+  }, [appWindow]);
 
   useEffect(() => {
     if (!appWindow) return;
@@ -152,13 +185,13 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
   const chrome = useMemo(() => ({ native: !!appWindow, close, minimize, drag }), [appWindow, close, minimize, drag]);
 
   const resize = (event: MouseEvent<HTMLDivElement>, direction: ResizeDirection) => {
-    if (!appWindow || event.button !== 0 || windowState.maximized || windowState.fullscreen) return;
+    if (!appWindow || event.button !== 0 || tiled || windowState.maximized || windowState.fullscreen) return;
     event.preventDefault();
     event.stopPropagation();
     perform(() => appWindow.startResizeDragging(direction), 'Không đổi được kích thước cửa sổ');
   };
 
-  const stateClass = `${windowState.maximized ? ' is-maximized' : ''}${windowState.fullscreen ? ' is-fullscreen' : ''}`;
+  const stateClass = `${windowState.maximized ? ' is-maximized' : ''}${windowState.fullscreen ? ' is-fullscreen' : ''}${tiled ? ' is-tiled' : ''}`;
 
   return <WindowChromeContext.Provider value={chrome}><div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
     {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label="Thanh công cụ cửa sổ">
@@ -166,7 +199,7 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
       <span className="window-startup-title">Mộc Notes</span>
     </WindowDragRegion>}
     <div className="window-content">{children}</div>
-    {appWindow && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>
+    {appWindow && !tiled && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>
       <div key={direction} className="window-resize-handle" data-direction={direction}
         aria-hidden="true" onMouseDown={event => resize(event, direction)} />,
     )}

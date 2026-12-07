@@ -9,11 +9,15 @@ interface NativeWindowMock {
   destroyed: boolean;
   maximized: boolean;
   fullscreen: boolean;
+  tiled: boolean;
+  holdFrameQuery: boolean;
+  waitingFrameQueries: number;
+  releaseFrameQueries: () => void;
   holdWrites: boolean;
   failWrites: boolean;
   waitingWrites: number;
   releaseWrites: () => void;
-  setWindowState: (state: { maximized?: boolean; fullscreen?: boolean }) => Promise<void>;
+  setWindowState: (state: { maximized?: boolean; fullscreen?: boolean; tiled?: boolean }) => Promise<void>;
 }
 
 declare global {
@@ -25,13 +29,14 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
 
 /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
  * This is not a substitute for testing window movement/transparency in GNOME. */
-async function installNativeWindowMock(page: Page) {
-  await page.addInitScript(() => {
+async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean } = {}) {
+  await page.addInitScript(({ tiled = false, holdFrameQuery = false }) => {
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
     let nextId = 1;
     let writeGates: (() => void)[] = [];
+    let frameQueryGates: (() => void)[] = [];
 
     const emit = async (event: string, payload: unknown) => {
       for (const [id, listener] of [...listeners]) {
@@ -44,7 +49,14 @@ async function installNativeWindowMock(page: Page) {
     const mock: NativeWindowMock = {
       calls: [], trace: [], savedWorkspace: null,
       minimized: false, destroyed: false, maximized: false, fullscreen: false,
+      tiled, holdFrameQuery, waitingFrameQueries: 0,
       holdWrites: false, failWrites: false, waitingWrites: 0,
+      releaseFrameQueries() {
+        mock.holdFrameQuery = false;
+        const gates = frameQueryGates;
+        frameQueryGates = [];
+        gates.forEach(resolve => resolve());
+      },
       releaseWrites() {
         mock.holdWrites = false;
         const gates = writeGates;
@@ -54,7 +66,13 @@ async function installNativeWindowMock(page: Page) {
       async setWindowState(state) {
         if (state.maximized !== undefined) mock.maximized = state.maximized;
         if (state.fullscreen !== undefined) mock.fullscreen = state.fullscreen;
-        await emit('tauri://resize', { width: innerWidth, height: innerHeight });
+        if (state.tiled !== undefined) {
+          mock.tiled = state.tiled;
+          await emit('moc:window-state', { tiled: mock.tiled });
+        }
+        if (state.maximized !== undefined || state.fullscreen !== undefined) {
+          await emit('tauri://resize', { width: innerWidth, height: innerHeight });
+        }
       },
     };
 
@@ -99,6 +117,15 @@ async function installNativeWindowMock(page: Page) {
               return;
             case 'load_workspace': return structuredClone(mock.savedWorkspace);
             case 'data_location': return '/test/moc-notes/notes.db';
+            case 'window_frame_state': {
+              const snapshot = { tiled: mock.tiled };
+              if (mock.holdFrameQuery) {
+                mock.waitingFrameQueries++;
+                await new Promise<void>(resolve => frameQueryGates.push(resolve));
+                mock.waitingFrameQueries--;
+              }
+              return snapshot;
+            }
             case 'save_workspace': {
               const workspace = structuredClone(args.workspace) as Workspace;
               mock.trace.push('save:start');
@@ -127,7 +154,7 @@ async function installNativeWindowMock(page: Page) {
         },
       },
     });
-  });
+  }, options);
   await page.goto('/');
   await expect(titleInput(page)).toBeVisible();
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
@@ -181,6 +208,45 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
   await expect(page.locator('.window-resize-handle')).toHaveCount(0);
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ fullscreen: false }));
   await expect(frame).toHaveCSS('border-radius', '8px');
+});
+
+test('restored tiled windows have square edges and update on native tile events', async ({ page }) => {
+  await installNativeWindowMock(page, { tiled: true });
+  const frame = page.locator('.window-frame');
+  await expect(frame).toHaveClass(/is-tiled/);
+  await expect(frame).toHaveCSS('border-radius', '0px');
+  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+
+  const calls = await page.evaluate(() => window.__mocWindowMock.calls);
+  const subscription = calls.findIndex(call => call.command === 'plugin:event|listen' && call.args.event === 'moc:window-state');
+  const query = calls.findIndex(call => call.command === 'window_frame_state');
+  expect(subscription).toBeGreaterThanOrEqual(0);
+  expect(query).toBeGreaterThan(subscription);
+
+  // Tiling can change without a resize; the GTK event alone updates the frame.
+  await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: false }));
+  await expect(frame).not.toHaveClass(/is-tiled/);
+  await expect(frame).toHaveCSS('border-radius', '8px');
+  await expect(page.locator('.window-resize-handle')).toHaveCount(8);
+  await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: true }));
+  await expect(frame).toHaveCSS('border-radius', '0px');
+  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+});
+
+test('a delayed initial native frame snapshot cannot overwrite a newer tile event', async ({ page }) => {
+  await installNativeWindowMock(page, { holdFrameQuery: true });
+  const frame = page.locator('.window-frame');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingFrameQueries)).toBeGreaterThan(0);
+
+  // The initial query captured tiled=false. Deliver a newer event first, then
+  // release that stale response to reproduce IPC delivery in the opposite order.
+  await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: true }));
+  await expect(frame).toHaveClass(/is-tiled/);
+  await page.evaluate(() => window.__mocWindowMock.releaseFrameQueries());
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingFrameQueries)).toBe(0);
+  await expect(frame).toHaveClass(/is-tiled/);
+  await expect(frame).toHaveCSS('border-radius', '0px');
+  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
 });
 
 test('one controls group follows the first visible panel across folder and focus modes', async ({ page }) => {

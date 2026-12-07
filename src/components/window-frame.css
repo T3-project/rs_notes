@@ -29,10 +29,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 0 60px;
-  height: 60px;
+  flex: 0 0 52px;
+  height: 52px;
   min-width: 0;
-  padding: 0 18px;
+  padding: 0 8px;
   background: var(--bg);
 }
 
@@ -42,7 +42,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 0;
 }
 
@@ -103,7 +103,8 @@
 }
 
 .window-frame.is-maximized,
-.window-frame.is-fullscreen {
+.window-frame.is-fullscreen,
+.window-frame.is-tiled {
   border: 0;
   border-radius: 0;
 }

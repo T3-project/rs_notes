@@ -150,7 +150,7 @@
 .editor-page-scroll.smooth-caret-active .moc-document { caret-color: transparent; }
 .editor-smooth-caret { position: absolute; top: 0; left: 0; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; user-select: none; z-index: 3; opacity: 1; }
 .editor-smooth-caret[hidden] { display: none; }
-.editor-smooth-caret[data-animate='true'] { transition: transform 90ms cubic-bezier(.2, .8, .2, 1), height 90ms ease; }
+.editor-smooth-caret[data-animate='true'] { transition: transform var(--caret-motion-duration) var(--caret-motion-easing), height var(--caret-motion-duration) var(--caret-motion-easing); }
 .editor-smooth-caret[data-blinking='true'] { animation: editor-caret-blink 1s step-end infinite; }
 @keyframes editor-caret-blink { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
 .moc-document > *:first-child { margin-top: 0; }

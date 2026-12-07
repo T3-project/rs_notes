@@ -1,6 +1,9 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
+
+const CARET_MOTION_DURATION = 150;
+const CARET_MOTION_EASING = 'cubic-bezier(.2, .75, .2, 1)';
 
 interface SmoothCaretProps {
   editor: Editor | null;
@@ -144,7 +147,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
         const animation = caret.animate([
           resumeFrom,
           { transform: caret.style.transform, height: caret.style.height },
-        ], { duration: 90, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        ], { duration: CARET_MOTION_DURATION, easing: CARET_MOTION_EASING });
         resumeAnimation = animation;
         animation.onfinish = () => {
           if (resumeAnimation === animation) resumeAnimation = null;
@@ -255,5 +258,8 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     };
   }, [editor, enabled, scrollRef]);
 
-  return <span ref={caretRef} className="editor-smooth-caret" aria-hidden="true" hidden />;
+  return <span ref={caretRef} className="editor-smooth-caret" aria-hidden="true" hidden style={{
+    '--caret-motion-duration': `${CARET_MOTION_DURATION}ms`,
+    '--caret-motion-easing': CARET_MOTION_EASING,
+  } as CSSProperties} />;
 }
