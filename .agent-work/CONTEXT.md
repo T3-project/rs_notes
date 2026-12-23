@@ -1,0 +1,1 @@
+Mộc Notes 0.1.7, React 19 và Tauri 2. Chỉ sửa presentation theo Modern Compact. Giữ DOM editor, IME, zoom, lưu dữ liệu và preferences. Làm đúng phạm vi file trong task. Không cài đặt, commit, push hay quét repo.
