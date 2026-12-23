@@ -35,3 +35,7 @@ So với Gallery, Notes giữ toolbar chỉnh sửa và bộ điều khiển c�
 - Gõ Telex/VNI thật bằng Fcitx hoặc IBus, đổi focus khi còn preedit, thử Escape, zoom và đóng rồi mở lại. Kiểm tra không lặp chữ, mất dấu hoặc lệch caret.
 - Kiểm tra kéo, snap, maximize, restore và bóng trên Wayland đa màn hình, Xorg thật và Windows. Thử lưu khi đóng và hộp thoại chọn file native ở profile thử nghiệm.
 - Chưa build Windows, chưa thử screen reader hoặc đóng gói release. Smoke Linux chỉ xác nhận khởi động và lưu seed.
+
+## Kiểm thử tiếp theo trên rs_notes
+
+Sau bfd08b0, đã chạy lại toàn bộ kiểm thử trên nhánh feat/rs-notes-workspace. Đạt 38 unit, 41 E2E, 10 Rust, build debug Linux và ba phiên thử desktop tách biệt. Xem [báo cáo kèm ảnh, giới hạn và kiểm tra thủ công](RS_NOTES.md).
