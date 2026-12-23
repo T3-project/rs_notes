@@ -63,3 +63,7 @@ Sau bfd08b0, đã chạy lại toàn bộ kiểm thử trên nhánh feat/rs-note
 - npm ci, npm ls, npm run check, TypeScript riêng cho tests, 39/39 Vitest, 49/49 Playwright Chromium, 12/12 Cargo test --locked và Clippy --all-targets với -D warnings đều đạt.
 - Build frontend và Tauri debug Linux thành công. Vite cảnh báo chunk chính khoảng 809 kB sau minify. Ba phiên desktop cô lập đọc được tệp tiếng Việt trên Wayland và tạo đúng bốn tệp mẫu mỗi ngôn ngữ trên XWayland.
 - Chưa xác minh Windows, Xorg thuần, thao tác đóng cửa sổ trong ba phiên trên hoặc nhập liệu với Fcitx/IBus thật.
+
+## PR #13 — Phân biệt xóa ngoài ứng dụng và Trash
+
+Trước khi sửa, ba kiểm thử Vitest và một kiểm thử Rust tái hiện hành vi sai. Sau khi sửa, 41/41 Vitest, 13/13 Rust, 49/49 Playwright Chromium, TypeScript và Clippy đều đạt. Kiểm thử Rust xóa tệp thật trong thư mục tạm rồi thử lưu trước và sau khi quét. Kiểm thử TypeScript xác nhận chỉ mục bỏ mục đã mất, giữ nguyên Trash và cho phép khôi phục, kể cả khi không còn tệp Markdown trên đĩa.

@@ -435,6 +435,12 @@ impl Session {
         {
             return Err(conflict(INDEX));
         }
+        // A stale autosave after a scan must not resurrect a tracked file.
+        for name in next.keys() {
+            if self.tracked.contains(name) && !self.files.contains_key(name) {
+                return Err(conflict(name));
+            }
+        }
         // An unrelated Markdown file must be indexed unchanged before the
         // application can move, replace or trash it.
         for (path, old) in &self.files {
@@ -683,6 +689,41 @@ mod tests {
         rejects(&index);
         index.documents.pop();
         rejects(&index);
+    }
+
+    #[test]
+    fn autosave_does_not_recreate_an_externally_deleted_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let save = |data, docs| {
+            vault
+                .session
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .save(data, docs)
+        };
+        let path = vault.suggested.join("Note.md");
+        save(sample(), vec![doc("Note.md", "original")]).unwrap();
+        fs::remove_file(&path).unwrap();
+
+        // Before reload, unrelated saves skip unchanged files and edits conflict.
+        save(sample(), vec![doc("Note.md", "original")]).unwrap();
+        assert!(!path.exists());
+        assert!(save(sample(), vec![doc("Note.md", "edited")]).is_err());
+
+        // A stale snapshot must not recreate the missing file after a scan either.
+        assert!(vault.load().unwrap().files.is_empty());
+        assert!(save(sample(), vec![doc("Note.md", "original")]).is_err());
+        let mut empty = sample();
+        empty.notes.clear();
+        save(empty.clone(), vec![]).unwrap();
+        save(empty, vec![]).unwrap();
+        assert!(!path.exists());
+        let index = vault.load().unwrap().index.unwrap();
+        assert!(index.workspace.notes.is_empty());
+        assert!(index.documents.is_empty());
     }
 
     #[test]

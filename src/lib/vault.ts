@@ -51,11 +51,13 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
   for (const note of old?.notes ?? []) {
     const doc = previous.get(note.id);
     if (!doc) throw new Error(t('The index is missing a note file.', 'Chỉ mục thiếu tệp ghi chú.'));
-    if (!doc.path || !Object.hasOwn(files, doc.path)) {
-      notes.push(note.deletedAt ? note : { ...note, deletedAt: now });
-      documents.push({ ...doc, path: null });
+    // Only in-app Trash survives without a file. Missing live files were deleted externally.
+    if (note.deletedAt) {
+      notes.push(note);
+      documents.push(doc);
       continue;
     }
+    if (doc.path === null || !Object.hasOwn(files, doc.path)) continue;
     used.add(doc.path);
     const markdown = files[doc.path];
     if (markdown === doc.markdown) {

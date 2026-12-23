@@ -23,7 +23,8 @@ test('recognizes nested and root files, retaining original bytes until a body ed
   expect(index.documents).toEqual(first.documents);
   const changed = readVault({ index, files: { 'Gốc.md': 'Từ bên ngoài' }, legacy: null })!;
   expect(changed.workspace.notes.find(n => n.title === 'Gốc')?.plainText).toBe('Từ bên ngoài');
-  expect(changed.workspace.notes.find(n => n.title === 'Test')?.deletedAt).toBeTruthy();
+  expect(changed.workspace.notes).toHaveLength(1);
+  expect(changed.documents.map(doc => doc.path)).toEqual(['Gốc.md']);
 });
 
 test('does not reuse a sibling path or expose user-controlled path components', () => {
@@ -64,4 +65,33 @@ test('Tiptap trailing paragraph does not turn an external file into a fenced cod
   const next = structuredClone(edit);
   next.notes[0].content.content![0].content![0].text += '!';
   expect(planVault(next, index).documents[0].markdown).toBe(source + '!');
+});
+
+test('reconciliation drops external deletions but keeps in-app Trash restorable across autosaves', () => {
+  const first = readVault({ ...empty, files: { 'A.md': 'external', 'B.md': 'in app' } })!;
+  const workspace = structuredClone(first.workspace);
+  const trashed = workspace.notes[1];
+  trashed.deletedAt = trashed.createdAt;
+  const index = planVault(workspace, first);
+  expect(index.documents.map(doc => doc.path)).toEqual(['A.md', null]);
+
+  // A.md was removed on disk. B.md was removed by the app.
+  const loaded = readVault({ ...empty, index })!;
+  expect(loaded.workspace.notes).toEqual([trashed]);
+  expect(loaded.documents).toEqual([index.documents[1]]);
+  const saved = planVault(loaded.workspace, loaded);
+  expect(saved.documents).toEqual(loaded.documents);
+  const reopened = readVault({ ...empty, index: saved })!;
+  const restored = structuredClone(reopened.workspace);
+  restored.notes[0].deletedAt = null;
+  expect(planVault(restored, reopened).documents).toEqual([{ ...index.documents[1], path: 'B.md' }]);
+});
+
+test('deleting the last Markdown file leaves an empty library on autosave and restart', () => {
+  const index = readVault({ ...empty, files: { 'Last.md': 'gone' } })!;
+  const loaded = readVault({ ...empty, index })!;
+  expect(loaded.workspace.notes).toEqual([]);
+  const saved = planVault(loaded.workspace, loaded);
+  expect(saved.documents).toEqual([]);
+  expect(readVault({ ...empty, index: saved })).toEqual(saved);
 });
