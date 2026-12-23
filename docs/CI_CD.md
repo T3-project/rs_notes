@@ -1,0 +1,74 @@
+# CI và đóng gói rs_notes
+
+## Luồng chạy
+
+| Sự kiện | Workflow | Kết quả |
+| --- | --- | --- |
+| PR vào `main` | `ci.yml` | Quality gate, quyền đọc, không ký |
+| Push hoặc merge vào `main` | `release.yml` gọi `ci.yml` rồi `build.yml` | Cập nhật prerelease `rolling`. Deploy Pages khi có chữ ký |
+| Push tag `v*` | Cùng luồng, kiểm tra tag | Stable riêng cho `vX.Y.Z` khớp mã nguồn, giữ nguyên Pages |
+| Actions → Release → Run workflow | Cùng gate và build | Artifact thử nghiệm và SHA256SUMS, không ký hoặc phát hành |
+
+Mỗi push build HEAD một lần. Workflow thủ công xuất hiện sau khi file có trên nhánh mặc định. Các job build chỉ ghi artifact trung gian vào Actions. Job publish chờ toàn bộ ma trận thành công. Chỉ job này có `contents: write`. Job Pages có `pages: write`, `id-token: write` và quyền đọc để đối chiếu HEAD cùng bản rolling trước khi deploy.
+
+Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) với `queue: max`, giữ khóa qua cả bước deploy. Một run đã bị thay thế có thể build xong nhưng sẽ từ chối publish nếu SHA khác HEAD hoặc phiên bản lùi. Khi rerun sau khi đã phát hành gói ký, dùng lại đúng byte của gói cũ để client còn cache database tải đúng hash. Stable đã có sẽ bị chặn.
+
+## Kiểm tra chất lượng
+
+Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Ba tarball Pleiades nằm trong `vendor/pleiades`. Không cần quyền truy cập repo SDK.
+
+Có thể chạy tại root sau khi cài [prerequisites Tauri](https://v2.tauri.app/start/prerequisites/), Node 24 và Rust stable với Clippy. Trên Ubuntu dùng danh sách apt trong composite action. Nếu Chromium đã có sẵn trên Arch có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` và bỏ lệnh tải trình duyệt.
+
+```bash
+npm ci
+node .github/scripts/version.mjs
+npm run check
+npm run test
+npm run build
+npx playwright install chromium
+npm run test:e2e -- --workers=2
+(cd src-tauri && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
+```
+
+SQLite được biên dịch kèm qua `rusqlite/bundled`. Adapter C cho IME dùng GTK3 và `webkit2gtk-4.1 >= 2.40` qua pkg-config. Không cần cài riêng SQLite hay daemon Fcitx cho build. Cấu hình Linux bổ sung thư viện runtime cho Tauri, bao gồm GStreamer của plugin đi kèm DEB/RPM. Tauri tự thêm GTK3 và WebKitGTK. Thông báo phân phối kèm gói Linux giới hạn quyền ở phạm vi được chủ dự án cho phép.
+
+## Build x86_64
+
+| Artifact Actions | Môi trường | Kiểm tra |
+| --- | --- | --- |
+| `packages-windows` | Windows Server 2025 x64, MSVC | Sinh ICO từ SVG, NSIS currentUser, một `*-setup.exe` khác rỗng |
+| `packages-linux` | Ubuntu 22.04 amd64 | Một lần biên dịch Tauri cho DEB và RPM. Kiểm tra metadata, dependency, binary, desktop entry và icon. Cài DEB bằng apt và cài RPM trong container chính thức Fedora latest, kiểm tra ldd |
+| `packages-arch` | Container chính thức `archlinux:base` trên Ubuntu 24.04 | makepkg dưới user builder, .SRCINFO, vercmp, pacman -Qip/-Qlp, namcap, cài trong container, kiểm tra file và ldd |
+
+Ubuntu 22.04 là nền glibc 2.35 cho build Linux chung. Đối chiếu [Tauri Debian](https://v2.tauri.app/distribute/debian/), [Tauri RPM](https://v2.tauri.app/distribute/rpm/) và [runner images](https://github.com/actions/runner-images). Không suy ra tương thích với mọi Debian, Ubuntu hay họ RPM. Kiểm tra cài đặt không bao gồm khởi động GUI hoặc IME thực tế.
+
+Xem [build Windows](WINDOWS_BUILD.md). Trên Ubuntu 22.04, cài thêm `rpm dpkg-dev` và chạy sau `npm ci` trong checkout sạch.
+
+```bash
+npm run tauri build -- --ci --bundles deb,rpm -- --locked
+bash .github/scripts/verify-linux.sh "$(node -p "require('./package.json').version")"
+```
+
+Trên Arch, cài base-devel, rust (hoặc rustup với stable), nodejs, npm, webkit2gtk-4.1, namcap và desktop-file-utils. Từ root repo, dùng tài khoản thường.
+
+```bash
+work=$(mktemp -d)
+packaging/arch/prepare.sh "$work"
+(
+  cd "$work" || exit
+  makepkg --printsrcinfo > .SRCINFO
+  makepkg --noconfirm
+  pacman -Qip ./*.pkg.tar.zst
+  pacman -Qlp ./*.pkg.tar.zst
+  namcap PKGBUILD ./*.pkg.tar.zst
+)
+bash .github/scripts/test-versions.sh
+```
+
+`prepare.sh` tạo tar từ các file đầu vào Git theo thứ tự cố định, chuẩn hóa mtime, quyền và owner. Chạy trên checkout sạch vì script đọc nội dung working tree, kể cả version vừa được đóng dấu. Tar không chứa .git, cache, target hoặc bản thân PKGBUILD. SHA256 kiểm tra tar, npm và Cargo dùng lockfile. Cần mạng cho các dependency chưa cache. Không cam kết binary giống từng byte giữa toolchain khác nhau. Mỗi lần build tạo lại PKGBUILD và .SRCINFO trong thư mục tạm. Xem [PKGBUILD](https://man.archlinux.org/man/PKGBUILD.5.en).
+
+## Phạm vi xác minh ban đầu
+
+- Trên Arch Linux x86_64 đã chạy npm ci, check, build, Vitest, Chromium, cargo test và Clippy. Đã build gói Arch bằng makepkg trong Bubblewrap, kiểm tra bằng namcap, pacman, repo-add, GPG thử nghiệm và nâng cấp trong root pacman tách biệt.
+- Đã dùng Tauri CLI 2.13.0 tạo DEB và RPM từ binary release trên Arch và kiểm tra bằng dpkg-deb/rpm. Các gói thử trên Arch có thể đòi glibc mới hơn gói CI.
+- Còn cần xác minh trên runner Ubuntu 22.04, container Arch/Fedora và Windows, thử GUI trên từng hệ, chạy với secrets thật và kiểm tra tải từ Pages sau deploy. Xem [vận hành release](RELEASE.md).

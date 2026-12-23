@@ -6,6 +6,14 @@
 
 ![Giao diện rs_notes](.agent-work/ocean/workspace.png)
 
+## Tải và cập nhật trên x86_64
+
+Sau lần phát hành đầu tiên, tải bộ cài Windows NSIS, DEB, RPM hoặc gói Arch từ [GitHub Releases](https://github.com/lehs-dev/rs_notes/releases). Chọn tag phiên bản cho stable hoặc prerelease `rolling` cho bản từ `main`. Đối chiếu `SHA256SUMS` trước khi cài.
+
+Trên Arch, sau khi Pages hoạt động và chủ dự án công bố fingerprint, làm theo [hướng dẫn kiểm tra khóa và thêm kho rs-notes](docs/ARCH_INSTALL.md) một lần. Sau đó `sudo pacman -Syu` cập nhật ứng dụng cùng hệ thống.
+
+Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát hành và ký gói](docs/RELEASE.md) và [build Windows](docs/WINDOWS_BUILD.md). Các bước build bên dưới dành cho người phát triển.
+
 ## Ngôn ngữ và giao diện
 
 Bản cài đặt mới mặc định dùng **English** và màu nhấn **Ocean**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào bằng nút ở góc dưới bên trái, trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.

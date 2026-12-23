@@ -1,0 +1,127 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Hold the same lock through both Release and Pages. Don't drop pending tags.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'rs-notes-publication' || github.run_id }}
+  queue: max
+
+jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: quality
+    uses: ./.github/workflows/build.yml
+
+  manual-checksums:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out
+      - run: sha256sum ./* > SHA256SUMS
+        working-directory: out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums
+          path: out/SHA256SUMS
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    outputs:
+      snapshot: ${{ steps.snapshot.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out
+      - name: Require the four deliverables
+        shell: bash
+        run: |
+          test -n "$VERSION"
+          test -s "out/rs-notes-${VERSION/+/.}-1-x86_64.pkg.tar.zst"
+          test -s out/*.deb
+          test -s out/*.rpm
+          test -s out/*-setup.exe
+          test "$(find out -type f | wc -l)" = 4
+      - name: Sign the Arch package if configured
+        id: sign
+        env:
+          ARCH_GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
+          ARCH_GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
+        run: bash .github/scripts/sign.sh
+      - name: Retrieve signed package history
+        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py history
+      - name: Verify signatures and generate Pacman databases
+        id: snapshot
+        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD/site:/site" -v "$PWD/.github/scripts:/scripts:ro" \
+            archlinux:base bash /scripts/snapshot.sh /site "${VERSION/+/.}"
+          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Stage complete Pages snapshot
+        id: pages
+        if: steps.snapshot.outputs.name
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.snapshot.outputs.name }}
+          path: site
+      - name: Checksum release files
+        working-directory: out
+        run: |
+          sha256sum ./* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py publish
+
+  pages:
+    needs: [publish, build]
+    if: needs.publish.outputs.snapshot && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Reject superseded deployments including partial reruns
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/rolling" --jq .name)" = "Rolling $VERSION"
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.publish.outputs.snapshot }}

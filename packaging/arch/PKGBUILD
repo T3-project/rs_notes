@@ -1,0 +1,35 @@
+# Maintainer: lehs-dev (https://github.com/lehs-dev/rs_notes)
+# Generate the local source with packaging/arch/prepare.sh from the repo root.
+pkgname=rs-notes
+pkgver=0.1.7
+pkgrel=1
+pkgdesc='Local-first Markdown notes with rich text editing and search'
+arch=('x86_64')
+url='https://github.com/lehs-dev/rs_notes'
+license=('LicenseRef-Proprietary')
+depends=('cairo' 'dbus' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libgcc' 'libsoup3' 'webkit2gtk-4.1>=2.40')
+makedepends=('cargo' 'nodejs>=22.12.0' 'npm')
+options=('!debug' '!lto')
+source=("$pkgname-$pkgver.tar")
+sha256sums=('04ea3493fa7fd9969456ebf5559fb98180ca09c96a468bad1519926a1bfc411f')
+
+build() {
+  cd "$srcdir/$pkgname" || return
+  npm ci --no-audit --no-fund
+  npm run tauri build -- --ci --no-bundle -- --locked
+}
+
+package() {
+  cd "$srcdir/$pkgname" || return
+  install -Dm755 "${CARGO_TARGET_DIR:-src-tauri/target}/release/rs_notes" "$pkgdir/usr/bin/rs_notes"
+  install -Dm644 packaging/arch/rs-notes.desktop "$pkgdir/usr/share/applications/rs-notes.desktop"
+  local size icon
+  for size in 32 128 256; do
+    icon="${size}x${size}"
+    if (( size == 256 )); then icon=128x128@2x; fi
+    install -Dm644 "src-tauri/icons/$icon.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/rs-notes.png"
+  done
+  install -Dm644 packaging/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+  install -Dm644 vendor/pleiades/LICENSE "$pkgdir/usr/share/licenses/$pkgname/PLEIADES"
+}

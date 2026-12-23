@@ -6,19 +6,9 @@ khi build cho Windows. Phần C xử lý Fcitx và CSS cửa sổ GTK chỉ ch�
 
 ## Build từ Arch qua GitHub Actions
 
-1. Đưa phiên bản hiện tại của dự án lên một repository GitHub. Có thể dùng
-   repository private. `package.json`, `package-lock.json`, `src-tauri/` và
-   `.github/` phải nằm ở gốc repository như cấu trúc của dự án này.
-   Giữ `src-tauri/Cargo.lock` đã tạo trên máy cùng với mã nguồn.
-2. Commit ba tệp trong patch này cùng các thay đổi ứng dụng cần build.
-   Đưa workflow lên nhánh mặc định của repository để nút chạy thủ công xuất hiện.
-3. Mở repository → **Actions** → **Build Windows installer** → **Run workflow**.
-4. Khi job thành công, mở lần chạy đó và tải artifact **rs_notes-windows-x64**.
-5. Giải nén ZIP rồi gửi tệp `*-setup.exe` bên trong cho người dùng thử.
+Khi workflow đã có trên nhánh mặc định, mở **Actions → Release → Run workflow**. Sau khi quality gate và build thành công, tải artifact **packages-windows** và giải nén tệp `*-setup.exe`. Artifact được giữ 14 ngày.
 
-Workflow chỉ chạy khi được kích hoạt thủ công. Nó dùng máy Windows của GitHub,
-Node.js 24, Rust stable và MSVC; không cần cài Windows trên máy Arch.
-Kết quả được đính kèm vào lần chạy trong 14 ngày. Workflow không tạo GitHub Release.
+Lần chạy thủ công không phát hành. Push vào `main` và tag stable dùng cùng job Windows Server 2025 x64, Node.js 24, Rust stable và MSVC. Xem [CI/CD](CI_CD.md).
 
 CLI tự build frontend thông qua `beforeBuildCommand`. Bước tạo icon dùng
 `public/icon.svg` và đặt các tệp sinh ra trong `src-tauri/target/windows-icons/`,
