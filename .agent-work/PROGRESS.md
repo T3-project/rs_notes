@@ -11,3 +11,9 @@
 - Tách nhánh từ bfd08b0. A2 và C2 chạy CLI một lượt mỗi bên, worktree riêng. Codex review, tiếp nhận file, nối vào App, hoàn thiện CSS và menu editor. Đã dọn hai worktree tạm.
 - V2 và N2 đổi adapter desktop sang thư viện Markdown, giữ đường đọc SQLite cũ. U2 tích hợp màn hình chọn thư mục, lưu, đổi thư viện, xử lý lỗi và xuất từng ghi chú.
 - Q2 kiểm tra Chromium, Rust, WebKitGTK thật và SQLite mẫu tách biệt. Xem [kết quả](RS_NOTES.md).
+
+## Ocean và hai ngôn ngữ
+
+- Tách A3 cho Antigravity và C3 cho GitHub Copilot ở hai worktree từ 6bdb431, một lần gọi mỗi CLI. Đã review, tích hợp và dọn hai worktree sau khi so diff.
+- Codex nối ngôn ngữ cho màn hình khởi động, cài đặt, editor, menu và Rust. Đổi titlebar, vị trí nút, màu mặc định và chuyển động. Rà ảnh hẹp, tách khoảng bấm Settings khỏi nội dung editor trong focus mode.
+- Bổ sung kiểm tra tự động cho thiết lập mặc định, lưu lựa chọn, đổi ngôn ngữ tại chỗ, chuyển động, reduced motion và vị trí. Đã chạy desktop tách biệt với cả English và Tiếng Việt.

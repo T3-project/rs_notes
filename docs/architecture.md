@@ -55,7 +55,7 @@ Có thể xuất ghi chú thành Markdown, văn bản thuần hoặc một works
 
 ## Tauri và Linux
 
-Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trong header của cột đầu tiên đang hiển thị, còn `WindowDragRegion` dùng phần không tương tác của các header để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
+Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trên titlebar chung. `WindowDragRegion` dùng vùng trống trên thanh này để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
 
 Từ 0.1.5, `window_chrome.rs` cho GTK vẽ bóng CSD trên Wayland. Tao 0.38.0 đã tạo một custom titlebar rỗng khi cấu hình `decorations: false`; helper dùng lại widget đó, đánh dấu `no_show_all`, ẩn nó rồi bật GTK decoration. GTK vì thế có thể vẽ bóng bên ngoài allocation của webview mà không thêm thanh tiêu đề hệ thống. Helper không thay titlebar khi cửa sổ đã realize, không chừa margin HTML và không tự ghi đè shadow extents/input region. Provider CSS chỉ áp vào cửa sổ có class `moc-notes-csd`; node decoration nội bộ kế thừa provider của window.
 
@@ -93,7 +93,13 @@ Bản web preview dùng CSS `zoom` trên phần tử gốc. Native page zoom dù
 
 `column-layout.ts` giữ hai độ rộng mong muốn (220px thư mục, 300px danh sách mặc định), tính độ rộng thực tế theo vùng app và chừa 280px cho editor khi đủ chỗ. Thư mục có giới hạn160–360px, danh sách200–520px. Dưới640 CSSpx thì thu gọn thư mục; dưới480px phần tối thiểu của editor giảm dần tới240px. Không ghi lại kích thước bị co tạm vào preferences. `ColumnResizer` dùng pointer capture, quy đổi zoom, hỗ trợ bàn phím và dọn drag khi blur/cancel/resize/unmount.
 
-Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `accent`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc thư mục ghi chú. Bố cục dùng cùng panel/surface cho ba cột; không còn footer hay branding sidebar. Các nút cài đặt/chọn thư mục đi cùng cột đầu tiên đang hiển thị, còn editor và toolbar giữ cùng instance khi đổi zoom/độ rộng.
+Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `accent`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc thư mục ghi chú. Màu nhấn mặc định là Ocean, thiết lập cũ hợp lệ được ưu tiên.
+
+Titlebar dùng CSS Grid với hai vùng bên bằng nhau để giữ ô tìm kiếm ở giữa. Nút thư mục nằm cạnh minimize. Nút cài đặt neo ở góc dưới bên trái. Khi thu gọn, panel vẫn giữ vị trí cuộn và được đánh dấu `inert`. Hiệu ứng trượt 190 ms thay đổi margin và tắt khi bật reduced motion.
+
+## Ngôn ngữ
+
+`src/lib/i18n.ts` đọc lựa chọn English hoặc Tiếng Việt từ `rs_notes.language`, mặc định English. Chọn ngôn ngữ khi mở thư viện mới hoặc trong Settings. React cập nhật nhãn, ngày tháng và placeholder của Tiptap mà vẫn giữ instance hiện tại. Command `set_language` đặt ngôn ngữ cho tiêu đề hộp thoại và thông báo của Rust trong phiên. Tên tệp có sẵn và nội dung thư viện không được dịch. Ghi chú mẫu dùng ngôn ngữ đang chọn tại thời điểm tạo.
 
 
 ## Focus và hình học bóng từ 0.1.7

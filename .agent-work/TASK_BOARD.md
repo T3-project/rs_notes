@@ -24,3 +24,13 @@ TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE. BLOCKED ghi kè
 | U2 | Codex | P0 | A2,C2,V2,N2 | App.tsx, styles.css, components sau bàn giao, index.html, seed.ts | Tìm kiếm, menu, đổi màu, chọn thư mục, xuất đa định dạng | DONE | Review, ảnh và E2E |
 | Q2 | Codex | P0 | U2 | tests, docs, README, .agent-work | Xác minh tích hợp, ghi giới hạn | DONE | 38 unit, 41 E2E, 10 Rust và 3 smoke Linux |
 | M2 | Kiểm thử thủ công | P1 | Q2 | Không sửa file | IME thật, Windows, Xorg thuần và hộp thoại native | BLOCKED | Cần phiên tương tác trên môi trường đích, xem RS_NOTES.md |
+
+## Ocean và hai ngôn ngữ
+
+| ID | Agent | Ưu tiên | Phụ thuộc | File sở hữu | Tiêu chí | Trạng thái | Xác minh |
+|---|---|---|---|---|---|---|---|
+| A3 | Antigravity | P1 | Q2 | src/seed.ts | Ba thư mục, bốn ghi chú mẫu theo ngôn ngữ | DONE | Codex review, native EN và VI |
+| C3 | GitHub Copilot | P1 | Q2 | src/components/RichEditor.tsx, editor-actions.ts | Nhãn song ngữ, giữ logic editor | DONE | Codex review, menu và editor E2E |
+| I3 | Codex | P0 | A3,C3 | src/lib, src/components sau bàn giao, src-tauri/src, index.html | Ngôn ngữ phiên và native, ngày, lỗi, nhãn, placeholder | DONE | Review, unit, Rust, E2E, hai phiên cài mới |
+| L3 | Codex | P0 | I3 | App.tsx, styles.css, editor.css | Ocean, titlebar, Settings, hiệu ứng trượt | DONE | Review, ảnh, test vị trí và reduced motion |
+| Q3 | Codex | P0 | L3 | tests, docs, .agent-work | Xác minh, đối chiếu ảnh desktop và cập nhật tài liệu | DONE | 38 unit, 45 E2E, 10 Rust, 3 phiên desktop |

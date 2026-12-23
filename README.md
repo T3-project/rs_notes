@@ -4,7 +4,13 @@
 
 **Lần đầu nâng cấp từ Mộc Notes**, hãy sao lưu JSON trong ứng dụng cũ rồi chọn thư mục trống để sao chép ghi chú từ SQLite. Xem [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu) và [cách chạy ứng dụng](#chạy-trên-arch-linux).
 
-![Giao diện rs_notes](.agent-work/rs_notes/workspace-light.png)
+![Giao diện rs_notes](.agent-work/ocean/workspace.png)
+
+## Ngôn ngữ và giao diện
+
+Bản cài đặt mới mặc định dùng **English** và màu nhấn **Ocean**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào bằng nút ở góc dưới bên trái, trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
+
+Ô tìm kiếm nằm giữa cửa sổ. Nút bên cạnh nút thu nhỏ dùng để mở hoặc đóng cột thư mục. Khi không đủ chiều ngang, nút này mở danh sách thư mục. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
 
 ## Lịch sử bản vá 0.1.7 — ổn định góc cửa sổ và caret khi gõ tiếng Việt
 
@@ -174,7 +180,7 @@ Dung lượng của bản web còn phụ thuộc quota `localStorage` của trì
 
 ### Chọn thư mục
 
-Lần đầu mở bản desktop, chọn **Dùng thư mục mặc định** (thường là `~/Documents/rs_notes/`) hoặc **Chọn thư mục khác…**. Ứng dụng ghi nhớ lựa chọn trong `vault.json` thuộc thư mục dữ liệu của `dev.moc.notes`. Trong **Cài đặt và sao lưu**, chọn **Mở thư mục khác…** để đổi thư viện. Các ghi chú ở thư mục cũ vẫn nằm nguyên tại đó.
+Lần đầu mở bản desktop, chọn **Use default folder** (Dùng thư mục mặc định) (thường là `~/Documents/rs_notes/`) hoặc **Choose another folder…** (Chọn thư mục khác…). Ứng dụng ghi nhớ lựa chọn trong `vault.json` thuộc thư mục dữ liệu của `dev.moc.notes`. Trong **Cài đặt và sao lưu**, chọn **Mở thư mục khác…** để đổi thư viện. Các ghi chú ở thư mục cũ vẫn nằm nguyên tại đó.
 
 Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu chưa có tệp Markdown hay chỉ mục**, ứng dụng đọc dữ liệu cũ ở chế độ chỉ đọc và sao chép sang thư mục mới. Tệp gốc trên Linux thường là `~/.local/share/dev.moc.notes/moc-notes.sqlite3`. Nếu chọn thư viện đã có ghi chú ngay từ đầu, ứng dụng mở thư viện đó. Có thể nhập thêm bản sao JSON của Mộc Notes sau này. Nhập JSON tạo các bản sao có ID mới.
 
@@ -222,7 +228,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Kết quả và phạm vi kiểm thử có trong [báo cáo rs_notes](.agent-work/RS_NOTES.md). Kiểm thử composition của Chromium qua CDP cần được bổ sung bằng kiểm tra bộ gõ thật trên WebKitGTK.
+Kết quả và phạm vi kiểm thử có trong [báo cáo kiểm thử](.agent-work/TEST_REPORT.md). Kiểm thử composition của Chromium qua CDP cần được bổ sung bằng kiểm tra bộ gõ thật trên WebKitGTK.
 
 Dependency được cố định trong `package-lock.json` và `src-tauri/Cargo.lock`.
 

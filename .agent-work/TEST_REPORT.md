@@ -39,3 +39,12 @@ So với Gallery, Notes giữ toolbar chỉnh sửa và bộ điều khiển c�
 ## Kiểm thử tiếp theo trên rs_notes
 
 Sau bfd08b0, đã chạy lại toàn bộ kiểm thử trên nhánh feat/rs-notes-workspace. Đạt 38 unit, 41 E2E, 10 Rust, build debug Linux và ba phiên thử desktop tách biệt. Xem [báo cáo kèm ảnh, giới hạn và kiểm tra thủ công](RS_NOTES.md).
+
+## Ocean và hai ngôn ngữ sau 6bdb431
+
+- Đạt `npm run check`, kiểm tra TypeScript strict riêng cho tests, `npm run test` 38/38, `npm run build`, `cargo test --manifest-path src-tauri/Cargo.toml --locked` 10/10 và `npm run tauri -- build --debug --no-bundle`. Vite vẫn báo chunk chính vượt 500 kB.
+- Playwright có 41 ca cũ, mở rộng ca khởi động và thêm 4 ca mới. Một lượt đạt 44/45 do kiểm thử đo caret khi còn đang trượt sau phím End. Đã chờ caret khớp tọa độ selection trước khi lấy mốc, giữ nguyên kiểm tra di chuyển và nội dung. Không sửa logic caret. Ca này đạt 8/8 lần chạy lặp.
+- Trong các phiên Mutter riêng, WebKitGTK trên Wayland đọc tệp tiếng Việt có sẵn. Hai lần khởi động qua Xwayland lần lượt chọn mặc định English và đổi sang Tiếng Việt bằng bàn phím, mỗi lần tạo đúng bốn tệp mẫu với tên tương ứng. Các phiên thử dùng thư mục tạm. Chưa kiểm tra Windows, Xorg thuần, bộ gõ Fcitx hoặc IBus thật và hộp thoại chọn đường dẫn tùy ý của hệ điều hành.
+- Ảnh desktop gồm [cài mới English](ocean/install-en.png), [cài mới Tiếng Việt](ocean/install-vi.png), [thư viện tiếng Anh](ocean/native-en.png) và [thư viện tiếng Việt](ocean/native-vi.png).
+- Ảnh Chromium gồm [ba cột](ocean/workspace.png), [Settings](ocean/settings.png) và [focus ở 720 × 480](ocean/focus.png). Ảnh focus minh họa nội dung tiếng Anh được giữ nguyên khi đổi giao diện sang tiếng Việt.
+- Lượt cuối `npm run test:e2e` đạt 45/45 trong 34,7 giây. `git diff --check` đạt.
