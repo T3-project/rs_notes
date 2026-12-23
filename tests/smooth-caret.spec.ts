@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './vietnamese';
 import type { Editor } from '@tiptap/core';
 
 const body = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
@@ -8,6 +8,16 @@ async function expectNativeCaret(page: Page) {
   await expect(caret(page)).toBeHidden();
   await expect(page.locator('.editor-page-scroll')).not.toHaveClass(/smooth-caret-active/);
   expect(await body(page).evaluate(element => getComputedStyle(element).caretColor)).not.toBe('rgba(0, 0, 0, 0)');
+}
+
+async function expectCaretAtSelection(page: Page) {
+  await expect.poll(async () => caret(page).evaluate(element => {
+    const selection = document.getSelection();
+    if (!selection?.isCollapsed || !selection.rangeCount) return null;
+    const native = selection.getRangeAt(0).getBoundingClientRect();
+    const visual = element.getBoundingClientRect();
+    return Math.abs(visual.left - native.left);
+  })).toBeLessThan(2);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -23,6 +33,8 @@ test('caret follows collapsed text selections without changing text or the docum
   await expect(caret(page)).toBeVisible();
   await expect(page.locator('.editor-page-scroll')).toHaveClass(/smooth-caret-active/);
   await expect(body(page)).toHaveCSS('font-weight', '550');
+  // End can leave the overlay gliding toward the native selection.
+  await expectCaretAtSelection(page);
   const before = await caret(page).boundingBox();
   // Avoid ProseMirror's independent <200ms focus-recovery heuristic for Home
   // at document start; ordinary word navigation still exercises real input.
@@ -34,13 +46,7 @@ test('caret follows collapsed text selections without changing text or the docum
   await page.keyboard.insertText('riêng ');
   await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
   await expect(caret(page)).toHaveAttribute('data-animate', 'true');
-  await expect.poll(async () => caret(page).evaluate(element => {
-    const selection = document.getSelection();
-    if (!selection?.isCollapsed || !selection.rangeCount) return null;
-    const native = selection.getRangeAt(0).getBoundingClientRect();
-    const visual = element.getBoundingClientRect();
-    return Math.abs(visual.left - native.left);
-  })).toBeLessThan(2);
+  await expectCaretAtSelection(page);
 
   await page.keyboard.press('Shift+ArrowRight');
   await expectNativeCaret(page);

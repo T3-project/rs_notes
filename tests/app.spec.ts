@@ -1,4 +1,4 @@
-import { test, expect, type Download, type Page } from '@playwright/test';
+import { test, expect, type Download, type Page } from './vietnamese';
 
 const WORKSPACE_KEY = 'moc-notes.workspace.v1';
 const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });

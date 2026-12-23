@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 interface ColumnResizerProps {
@@ -115,7 +116,7 @@ export function ColumnResizer({ label, controls, value, min, max, onChange, onRe
     role="separator" aria-orientation="vertical" aria-label={label}
     aria-controls={controls} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value)}
     aria-valuetext={`${Math.round(value)} pixel`} aria-disabled={max <= min}
-    title={`${label} · Kéo để thay đổi, nhấp đúp để đặt lại`}
+    title={`${label} · ${t('Drag to resize, double-click to reset', 'Kéo để thay đổi, nhấp đúp để đặt lại')}`}
     tabIndex={0} data-window-no-drag
     onPointerDown={begin} onPointerMove={move}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}

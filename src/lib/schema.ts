@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
@@ -27,6 +28,6 @@ export function validateRichDocument(value: JSONContent): void {
     if (!value || value.type !== 'doc') throw new Error('Expected a document root');
     richDocumentSchema.nodeFromJSON(value).check();
   } catch (cause) {
-    throw new Error('Cấu trúc nội dung ghi chú không hợp lệ. Không thể nhập bản sao lưu này.', { cause });
+    throw new Error(t('Invalid note structure. This backup cannot be imported.', 'Cấu trúc nội dung ghi chú không hợp lệ. Không thể nhập bản sao lưu này.'), { cause });
   }
 }

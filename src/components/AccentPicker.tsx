@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import './accent-picker.css';
 
 type AccentTheme = 'light' | 'dark';
@@ -5,19 +6,20 @@ type AccentTheme = 'light' | 'dark';
 type AccentOption = {
   id: string;
   name: string;
+  english: string;
   light: string;
   dark: string;
 };
 
 const accents: AccentOption[] = [
-  { id: 'amber', name: 'Hổ phách', light: '#795312', dark: '#e8be6b' },
-  { id: 'ocean', name: 'Đại dương', light: '#1d5e91', dark: '#79b9f1' },
-  { id: 'teal', name: 'Ngọc lam', light: '#176a61', dark: '#75d6c6' },
-  { id: 'leaf', name: 'Lá non', light: '#426b20', dark: '#a6d878' },
-  { id: 'rose', name: 'Hoa hồng', light: '#a23d5b', dark: '#f39ab1' },
-  { id: 'violet', name: 'Tím', light: '#6845a5', dark: '#c2a1ff' },
-  { id: 'orange', name: 'Cam', light: '#a5461d', dark: '#f2a17a' },
-  { id: 'slate', name: 'Xám xanh', light: '#536477', dark: '#a8bdd2' },
+  { id: 'amber', english: 'Amber', name: 'Hổ phách', light: '#795312', dark: '#e8be6b' },
+  { id: 'ocean', english: 'Ocean', name: 'Đại dương', light: '#1d5e91', dark: '#79b9f1' },
+  { id: 'teal', english: 'Teal', name: 'Ngọc lam', light: '#176a61', dark: '#75d6c6' },
+  { id: 'leaf', english: 'Leaf', name: 'Lá non', light: '#426b20', dark: '#a6d878' },
+  { id: 'rose', english: 'Rose', name: 'Hoa hồng', light: '#a23d5b', dark: '#f39ab1' },
+  { id: 'violet', english: 'Violet', name: 'Tím', light: '#6845a5', dark: '#c2a1ff' },
+  { id: 'orange', english: 'Orange', name: 'Cam', light: '#a5461d', dark: '#f2a17a' },
+  { id: 'slate', english: 'Slate', name: 'Xám xanh', light: '#536477', dark: '#a8bdd2' },
 ];
 
 export function accentColor(
@@ -41,7 +43,7 @@ export function AccentPicker({
 }: AccentPickerProps) {
   return (
     <fieldset className="accent-picker">
-      <legend className="accent-picker__legend">Màu nhấn</legend>
+      <legend className="accent-picker__legend">{t('Accent color', 'Màu nhấn')}</legend>
       <div className="accent-picker__options">
         {accents.map((accent) => (
           <label className="accent-picker__option" key={accent.id}>
@@ -57,7 +59,7 @@ export function AccentPicker({
               className="accent-picker__swatch"
               style={{ backgroundColor: accent[theme] }}
             />
-            <span className="accent-picker__name">{accent.name}</span>
+            <span className="accent-picker__name">{t(accent.english, accent.name)}</span>
           </label>
         ))}
       </div>

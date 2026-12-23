@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { MarkdownManager } from '@tiptap/markdown';
 import { docToPlainText, markdownBody } from './export';
 import { ROOT_FOLDER, emptyDocument, newNote, validateWorkspace } from './model';
@@ -49,7 +50,7 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
   const now = new Date().toISOString();
   for (const note of old?.notes ?? []) {
     const doc = previous.get(note.id);
-    if (!doc) throw new Error('Chỉ mục thiếu tệp ghi chú.');
+    if (!doc) throw new Error(t('The index is missing a note file.', 'Chỉ mục thiếu tệp ghi chú.'));
     if (!doc.path || !Object.hasOwn(files, doc.path)) {
       notes.push(note.deletedAt ? note : { ...note, deletedAt: now });
       documents.push({ ...doc, path: null });
@@ -72,7 +73,7 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
     const directory = path.slice(0, Math.max(0, slash));
     let folder = folders.find(f => directory ? f.name === directory && f.id !== ROOT_FOLDER : f.id === ROOT_FOLDER);
     if (!folder) {
-      folder = { id: directory ? crypto.randomUUID() : ROOT_FOLDER, name: directory || 'Thư mục gốc' };
+      folder = { id: directory ? crypto.randomUUID() : ROOT_FOLDER, name: directory || t('Root folder', 'Thư mục gốc') };
       folders.push(folder);
     }
     const note = newNote(folder.id, now);
@@ -87,7 +88,7 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
 
 function segment(name: string) {
   const clean = name.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim().replace(/^\.+|[. ]+$/g, '');
-  const stem = Array.from(clean).slice(0, 60).join('').trim().replace(/\.+$/, '') || 'Ghi chú mới';
+  const stem = Array.from(clean).slice(0, 60).join('').trim().replace(/\.+$/, '') || t('New note', 'Ghi chú mới');
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem) ? '_' + stem : stem;
 }
 

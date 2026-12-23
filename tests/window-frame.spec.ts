@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test as freshInstall } from '@playwright/test';
+import { test, expect, type Page } from './vietnamese';
 import type { Workspace } from '../src/types';
 
 interface NativeWindowMock {
@@ -145,6 +146,7 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
               mock.destroyed = true;
               return;
             case 'choose_vault': firstRun = !args.suggested; return !firstRun;
+            case 'set_language': return null;
             case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
             case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
             case 'window_frame_state': {
@@ -210,7 +212,7 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
   const frame = page.locator('.window-frame');
   // The client toolbar is the drag region. Its spacer is non-interactive;
   // clicking coordinates across the entire toolbar could hit an actual button.
-  const header = page.locator('.list-topbar .topbar-spacer');
+  const header = page.locator('.document-topbar .topbar-spacer');
   await expect(frame).toHaveAttribute('data-native', 'true');
   await expect(frame).toHaveCSS('border-radius', '8px');
 
@@ -280,31 +282,31 @@ test('a delayed initial native frame snapshot cannot overwrite a newer tile even
   await expect(page.locator('.window-resize-handle')).toHaveCount(0);
 });
 
-test('one controls group follows the first visible panel across folder and focus modes', async ({ page }) => {
+test('one fixed controls group remains available across folder and focus modes', async ({ page }) => {
   await installNativeWindowMock(page);
   const controls = page.getByRole('group', { name: 'Điều khiển cửa sổ' });
-  const expectControlsIn = async (toolbar: string) => {
+  const expectControls = async () => {
     await expect(controls).toHaveCount(1);
-    await expect(page.locator(toolbar).getByRole('group', { name: 'Điều khiển cửa sổ' })).toBeVisible();
+    await expect(page.locator('.document-topbar').getByRole('group', { name: 'Điều khiển cửa sổ' })).toBeVisible();
     await expect(controls.getByRole('button')).toHaveCount(2);
     await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
   };
 
-  await expectControlsIn('.list-topbar');
+  await expectControls();
   await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
-  await expectControlsIn('.folder-topbar');
+  await expectControls();
   await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
 
   await page.evaluate(() => { window.__mocWindowMock.minimized = false; });
   await page.getByRole('button', { name: 'Chế độ tập trung', exact: true }).click();
-  await expectControlsIn('.document-topbar');
+  await expectControls();
   await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
   await page.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).click();
-  await expectControlsIn('.folder-topbar');
+  await expectControls();
   await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
-  await expectControlsIn('.list-topbar');
+  await expectControls();
 
   // Every interaction above was a button; moving/recreating controls must not
   // turn any of those actions into a native drag operation.
@@ -455,8 +457,13 @@ test('native zoom requests are serialized and a failed change preserves the appl
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
 });
 
-test('first launch waits for a vault choice, and cancelling the picker writes nothing', async ({ page }) => {
+freshInstall('first launch waits for a vault choice, and cancelling the picker writes nothing', async ({ page }) => {
   await installNativeWindowMock(page, { firstRun: true });
+  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Choose your notes folder' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tiếng Việt' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.calls.filter(c => c.command === 'set_language').at(-1)?.args.language)).toBe('vi');
   await page.getByText('Chọn thư mục khác…').click();
   await expect(page.getByText('Dùng thư mục mặc định')).toBeEnabled();
   expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toBeNull();
@@ -465,4 +472,5 @@ test('first launch waits for a vault choice, and cancelling the picker writes no
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
   const files = await page.evaluate(() => window.__mocWindowMock.calls.find(c => c.command === 'save_workspace')?.args.documents);
   expect(files).toHaveLength(4);
+  expect(files).toContainEqual(expect.objectContaining({ path: 'Ghi chú/Một khoảng yên cho ý tưởng.md' }));
 });

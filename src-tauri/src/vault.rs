@@ -1,3 +1,4 @@
+use crate::i18n::t;
 // Only roots selected by the native dialog or the Documents shortcut are accepted.
 use crate::{
     storage::{self, Workspace, MAX_SNAPSHOT_BYTES},
@@ -68,14 +69,24 @@ struct Session {
 }
 
 fn io(error: std::io::Error) -> String {
-    format!("Lỗi thư mục ghi chú: {error}")
+    format!(
+        "{}: {error}",
+        t("Notes folder error", "Lỗi thư mục ghi chú")
+    )
 }
 
 fn read(path: &Path, limit: usize) -> Result<String> {
     use std::io::Read;
     let info = fs::symlink_metadata(path).map_err(io)?;
     if !info.is_file() || info.len() > limit as u64 {
-        return Err(format!("Tệp không hợp lệ hoặc quá lớn: {}", path.display()));
+        return Err(format!(
+            "{}: {}",
+            t(
+                "File is invalid or too large",
+                "Tệp không hợp lệ hoặc quá lớn"
+            ),
+            path.display()
+        ));
     }
     let mut text = String::new();
     fs::File::open(path)
@@ -84,14 +95,18 @@ fn read(path: &Path, limit: usize) -> Result<String> {
         .read_to_string(&mut text)
         .map_err(io)?;
     if text.len() > limit {
-        return Err("Vượt dung lượng cho phép.".into());
+        return Err(t("Size limit exceeded.", "Vượt dung lượng cho phép.").into());
     }
     Ok(text)
 }
 
 fn check_dir(path: &Path) -> Result<()> {
     if !fs::symlink_metadata(path).map_err(io)?.is_dir() {
-        return Err(format!("Không phải thư mục thật: {}", path.display()));
+        return Err(format!(
+            "{}: {}",
+            t("Expected a directory", "Không phải thư mục thật"),
+            path.display()
+        ));
     }
     Ok(())
 }
@@ -111,7 +126,11 @@ fn scan(
     depth: usize,
 ) -> Result<()> {
     if depth > 32 {
-        return Err("Cấu trúc thư mục sâu quá 32 cấp.".into());
+        return Err(t(
+            "Folders are nested more than 32 levels deep.",
+            "Cấu trúc thư mục sâu quá 32 cấp.",
+        )
+        .into());
     }
     for entry in fs::read_dir(dir).map_err(io)? {
         let entry = entry.map_err(io)?;
@@ -133,7 +152,11 @@ fn scan(
             )?;
         } else if kind.is_file() && name.to_lowercase().ends_with(".md") {
             if files.len() >= 20_000 {
-                return Err("Vượt giới hạn 20.000 ghi chú.".into());
+                return Err(t(
+                    "More than 20,000 notes found.",
+                    "Vượt giới hạn 20.000 ghi chú.",
+                )
+                .into());
             }
             let text = read(&entry.path(), *remaining)?;
             *remaining -= text.len();
@@ -145,7 +168,7 @@ fn scan(
 
 fn note_path(root: &Path, relative: &str, create: bool) -> Result<PathBuf> {
     if relative.matches('/').count() > 32 || !relative.to_lowercase().ends_with(".md") {
-        return Err("Cần tệp Markdown.".into());
+        return Err(t("Expected a Markdown file.", "Cần tệp Markdown.").into());
     }
     let mut path = root.to_owned();
     let mut parts = relative.split('/').peekable();
@@ -155,7 +178,10 @@ fn note_path(root: &Path, relative: &str, create: bool) -> Result<PathBuf> {
             || part.contains(['\\', ':'])
             || part.ends_with(['.', ' '])
         {
-            return Err(format!("Tên tệp không hợp lệ: {part}"));
+            return Err(format!(
+                "{}: {part}",
+                t("Invalid file name", "Tên tệp không hợp lệ")
+            ));
         }
         path.push(part);
         if parts.peek().is_some() {
@@ -218,7 +244,9 @@ impl Vault {
 
     fn load(&self) -> Result<Loaded> {
         let mut session = self.session.lock().map_err(|e| e.to_string())?;
-        let location = self.location()?.ok_or("Chưa chọn thư mục.")?;
+        let location = self
+            .location()?
+            .ok_or(t("No folder selected.", "Chưa chọn thư mục."))?;
         let root = location.root;
         check_dir(&root)?;
         let meta = root.join(".rs_notes");
@@ -233,7 +261,15 @@ impl Vault {
             .as_ref()
             .map(|s| serde_json::from_str(s))
             .transpose()
-            .map_err(|e| format!("Không đọc được chỉ mục, các tệp vẫn được giữ nguyên: {e}"))?;
+            .map_err(|e| {
+                format!(
+                    "{}: {e}",
+                    t(
+                        "Could not read the index. Your files are intact",
+                        "Không đọc được chỉ mục, các tệp vẫn được giữ nguyên"
+                    )
+                )
+            })?;
         if let Some(index) = &index {
             index.workspace.validate()?;
         }
@@ -283,7 +319,7 @@ impl Session {
             .len()
             > MAX_SNAPSHOT_BYTES
         {
-            return Err("Dữ liệu vượt 64 MiB.".into());
+            return Err(t("Data exceeds 64 MiB.", "Dữ liệu vượt 64 MiB.").into());
         }
         let meta = self.root.join(".rs_notes");
         check_dir(&self.root)?;
@@ -293,20 +329,26 @@ impl Session {
         let mut seen = HashSet::new();
         let notes: BTreeMap<_, _> = workspace.notes.iter().map(|n| (&n.id, n)).collect();
         for doc in &documents {
-            let note = notes.get(&doc.id).ok_or("Thiếu ghi chú.")?;
+            let note = notes
+                .get(&doc.id)
+                .ok_or(t("Missing note.", "Thiếu ghi chú."))?;
             if !seen.insert(&doc.id) || doc.path.is_none() != note.deleted_at.is_some() {
-                return Err("Chỉ mục tệp không hợp lệ.".into());
+                return Err(t("Invalid file index.", "Chỉ mục tệp không hợp lệ.").into());
             }
             if let Some(path) = &doc.path {
                 if next.insert(path.clone(), doc.markdown.clone()).is_some() {
-                    return Err("Trùng đường dẫn.".into());
+                    return Err(t("Duplicate file path.", "Trùng đường dẫn.").into());
                 }
             }
         }
         if seen.len() != notes.len()
             || next.values().map(String::len).sum::<usize>() > MAX_SNAPSHOT_BYTES
         {
-            return Err("Thiếu tệp hoặc thư viện vượt 64 MiB.".into());
+            return Err(t(
+                "Files are missing or the library exceeds 64 MiB.",
+                "Thiếu tệp hoặc thư viện vượt 64 MiB.",
+            )
+            .into());
         }
         let next_external = documents
             .iter()
@@ -319,10 +361,16 @@ impl Session {
         })
         .map_err(|e| e.to_string())?;
         if encoded.len() > MAX_SNAPSHOT_BYTES * 3 {
-            return Err("Chỉ mục quá lớn.".into());
+            return Err(t("The index is too large.", "Chỉ mục quá lớn.").into());
         }
         let conflict = |name: &str| {
-            format!("{name} đã thay đổi bên ngoài. Xuất bản sao trước khi mở lại thư mục.")
+            format!(
+                "{name} {}",
+                t(
+                    "changed outside the app. Export a copy before reopening the folder.",
+                    "đã thay đổi bên ngoài. Xuất bản sao trước khi mở lại thư mục.",
+                )
+            )
         };
         if index_path.try_exists().map_err(io)? != self.index.is_some()
             || self
@@ -448,7 +496,10 @@ pub(crate) async fn choose_vault(app: tauri::AppHandle, suggested: bool) -> Resu
             fs::create_dir_all(&vault.suggested).map_err(io)?;
             vault.suggested.clone()
         } else {
-            let mut dialog = app.dialog().file().set_title("Chọn thư mục ghi chú");
+            let mut dialog = app
+                .dialog()
+                .file()
+                .set_title(t("Choose your notes folder", "Chọn thư mục ghi chú"));
             if let Some(window) = app.get_webview_window("main") {
                 dialog = dialog.set_parent(&window);
             }
@@ -482,7 +533,7 @@ pub(crate) async fn save_workspace(
         let mut session = vault.session.lock().map_err(|e| e.to_string())?;
         session
             .as_mut()
-            .ok_or("Hãy mở lại thư mục.")?
+            .ok_or(t("Reopen the notes folder.", "Hãy mở lại thư mục."))?
             .save(workspace, documents)
     })
     .await

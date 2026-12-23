@@ -1,3 +1,5 @@
+use crate::i18n::t;
+mod i18n;
 mod storage;
 mod vault;
 mod window_chrome;
@@ -30,8 +32,8 @@ impl ExportKind {
     fn label(self) -> &'static str {
         match self {
             Self::Markdown => "Markdown",
-            Self::Text => "Văn bản thuần",
-            Self::Json => "Bản sao lưu JSON",
+            Self::Text => t("Plain text", "Văn bản thuần"),
+            Self::Json => t("JSON backup", "Bản sao lưu JSON"),
         }
     }
 }
@@ -53,19 +55,19 @@ fn suggested_filename(name: &str, kind: ExportKind) -> String {
 fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     let directory = path
         .parent()
-        .ok_or_else(|| "Không xác định được thư mục xuất tệp.".to_string())?;
+        .ok_or_else(|| t("Could not locate the destination folder.", "Không xác định được thư mục xuất tệp.").to_string())?;
     let mut temporary = tempfile::NamedTempFile::new_in(directory)
-        .map_err(|error| format!("Không thể tạo tệp xuất: {error}"))?;
+        .map_err(|error| format!("{}: {error}", t("Could not create file", "Không thể tạo tệp xuất")))?;
     temporary
         .write_all(content.as_bytes())
-        .map_err(|error| format!("Không thể ghi tệp xuất: {error}"))?;
+        .map_err(|error| format!("{}: {error}", t("Could not write file", "Không thể ghi tệp xuất")))?;
     temporary
         .as_file()
         .sync_all()
-        .map_err(|error| format!("Không thể hoàn tất tệp xuất: {error}"))?;
+        .map_err(|error| format!("{}: {error}", t("Could not finish writing file", "Không thể hoàn tất tệp xuất")))?;
     temporary
         .persist(path)
-        .map_err(|error| format!("Không thể lưu tệp xuất: {}", error.error))?;
+        .map_err(|error| format!("{}: {}", t("Could not save file", "Không thể lưu tệp xuất"), error.error))?;
     Ok(())
 }
 
@@ -77,11 +79,11 @@ async fn export_document(
     kind: ExportKind,
 ) -> Result<Option<String>, String> {
     if content.len() > storage::MAX_SNAPSHOT_BYTES {
-        return Err("Tệp xuất vượt giới hạn 64 MiB của bản này.".into());
+        return Err(t("Export exceeds the 64 MiB limit.", "Tệp xuất vượt giới hạn 64 MiB của bản này.").into());
     }
     if matches!(kind, ExportKind::Json) {
         serde_json::from_str::<serde_json::Value>(&content)
-            .map_err(|_| "Bản sao lưu không có định dạng JSON hợp lệ.".to_string())?;
+            .map_err(|_| t("The backup is not valid JSON.", "Bản sao lưu không có định dạng JSON hợp lệ.").to_string())?;
     }
 
     // Blocking native dialogs and disk writes stay off the UI/event-loop thread.
@@ -89,7 +91,7 @@ async fn export_document(
         let mut dialog = app
             .dialog()
             .file()
-            .set_title("Xuất từ rs_notes")
+            .set_title(t("Export from rs_notes", "Xuất từ rs_notes"))
             .set_file_name(suggested_filename(&suggested_name, kind))
             .add_filter(kind.label(), &[kind.extension()]);
         if let Some(window) = app.get_webview_window("main") {
@@ -100,12 +102,12 @@ async fn export_document(
         };
         let path = file
             .into_path()
-            .map_err(|error| format!("Đường dẫn xuất không hợp lệ: {error}"))?;
+            .map_err(|error| format!("{}: {error}", t("Invalid export path", "Đường dẫn xuất không hợp lệ")))?;
         write_atomic(&path, &content)?;
         Ok(Some(path.to_string_lossy().into_owned()))
     })
     .await
-    .map_err(|error| format!("Không thể xuất tệp: {error}"))?
+    .map_err(|error| format!("{}: {error}", t("Could not export file", "Không thể xuất tệp")))?
 }
 
 pub fn run() {
@@ -127,6 +129,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            i18n::set_language,
             vault::vault_status,
             vault::choose_vault,
             vault::load_workspace,

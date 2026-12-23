@@ -8,7 +8,7 @@ test('migrates the old workspace once, preserving rich text and pins across rest
   const workspace = initialWorkspace();
   const migrated = readVault({ ...empty, legacy: workspace })!;
   const index = planVault(migrated.workspace, migrated);
-  expect(index.documents[0].path).toBe('Ghi chú/Một khoảng yên cho ý tưởng.md');
+  expect(index.documents[0].path).toBe('Notes/A quiet space for ideas.md');
   expect(index.documents[0].markdown).toContain('- [x]');
   const files = Object.fromEntries(index.documents.map(doc => [doc.path!, doc.markdown]));
   expect(readVault({ index, files, legacy: null })?.workspace).toEqual(workspace);

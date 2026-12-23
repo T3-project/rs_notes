@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
+import { currentLanguage, t } from '../lib/i18n';
 import { richContentExtensions } from '../lib/schema';
 import { installSmoothScroll } from '../lib/smooth-scroll';
 import { SmoothCaret } from './SmoothCaret';
@@ -69,24 +70,31 @@ export function RichEditor({
   const editor = useEditor({
     extensions: [
       ...richContentExtensions(),
-      Placeholder.configure({ placeholder: 'Một ý tưởng mới bắt đầu từ đây…' }),
+      Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
     ],
     content,
     editable,
     shouldRerenderOnTransaction: false,
     editorProps: {
-      attributes: {
+      attributes: () => ({
         class: 'moc-document',
-        'aria-label': 'Nội dung ghi chú',
+        'aria-label': t('Note content', 'Nội dung ghi chú'),
         role: 'textbox',
         'aria-multiline': 'true',
         spellcheck: 'true',
-      },
+      }),
     },
     onUpdate: ({ editor: instance }) => {
       changeRef.current(instance.getJSON(), instance.getText({ blockSeparator: '\n' }));
     },
   }, [noteId]);
+
+  // Refresh translated view attributes and placeholder decorations without
+  // recreating Tiptap, dispatching a transaction or clearing undo history.
+  const language = currentLanguage();
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.updateState(editor.state);
+  }, [editor, language]);
 
   const selection = useEditorState({
     editor,
@@ -181,20 +189,20 @@ export function RichEditor({
   };
   const disabled = !editor || !editable;
   const formatOptions = [
-    { label: 'Văn bản', icon: <Type size={17} />, active: !selection?.heading && !selection?.code, command: (instance: Editor) => instance.chain().focus().setParagraph().run(), shortcut: 'Ctrl Alt 0' },
-    { label: 'Tiêu đề lớn', icon: <Heading1 size={17} />, active: selection?.heading === 1, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 1 }).run(), shortcut: 'Ctrl Alt 1' },
-    { label: 'Tiêu đề nhỏ', icon: <Heading2 size={17} />, active: selection?.heading === 2, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 2 }).run(), shortcut: 'Ctrl Alt 2' },
-    { label: 'Đường phân cách', icon: <Minus size={17} />, active: false, command: (instance: Editor) => instance.chain().focus().setHorizontalRule().run(), shortcut: '' },
+    { label: t('Text', 'Văn bản'), icon: <Type size={17} />, active: !selection?.heading && !selection?.code, command: (instance: Editor) => instance.chain().focus().setParagraph().run(), shortcut: 'Ctrl Alt 0' },
+    { label: t('Heading 1', 'Tiêu đề lớn'), icon: <Heading1 size={17} />, active: selection?.heading === 1, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 1 }).run(), shortcut: 'Ctrl Alt 1' },
+    { label: t('Heading 2', 'Tiêu đề nhỏ'), icon: <Heading2 size={17} />, active: selection?.heading === 2, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 2 }).run(), shortcut: 'Ctrl Alt 2' },
+    { label: t('Horizontal divider', 'Đường phân cách'), icon: <Minus size={17} />, active: false, command: (instance: Editor) => instance.chain().focus().setHorizontalRule().run(), shortcut: '' },
   ];
 
   const toolbar = (
-      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
+      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label={t('Note formatting', 'Định dạng ghi chú')}>
         <div className="editor-tools-group editor-typography-tools">
           <div className="editor-menu-anchor">
             <button
               ref={formatTrigger}
               className={`editor-tool editor-format-trigger${menu === 'format' ? ' is-active' : ''}`}
-              type="button" aria-label="Kiểu văn bản" title="Kiểu văn bản"
+              type="button" aria-label={t('Text style', 'Kiểu văn bản')} title={t('Text style', 'Kiểu văn bản')}
               aria-haspopup="menu" aria-expanded={menu === 'format'} disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setMenu(menu === 'format' ? null : 'format')}
@@ -202,8 +210,8 @@ export function RichEditor({
               <span>Aa</span><ChevronDown size={12} />
             </button>
             {menu === 'format' && (
-              <div className="editor-popover" ref={menuRef} role="menu" aria-label="Kiểu văn bản" onKeyDown={navigateMenu}>
-                <div className="editor-popover-heading">KIỂU VĂN BẢN</div>
+              <div className="editor-popover" ref={menuRef} role="menu" aria-label={t('Text style', 'Kiểu văn bản')} onKeyDown={navigateMenu}>
+                <div className="editor-popover-heading">{t('TEXT STYLE', 'KIỂU VĂN BẢN')}</div>
                 {formatOptions.map((option) => (
                   <button type="button" key={option.label} role="menuitemradio" aria-checked={option.active}
                     onMouseDown={(event) => event.preventDefault()} onClick={() => run(option.command)}>
@@ -213,81 +221,81 @@ export function RichEditor({
                 ))}
                 <div className="editor-compact-options">
                   <div className="editor-popover-divider" />
-                  <div className="editor-popover-heading">ĐỊNH DẠNG</div>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bold ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleBold().run())}><Bold size={17} /><span>In đậm</span>{selection?.bold && <Check size={14} className="menu-check" />}</button>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.italic ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleItalic().run())}><Italic size={17} /><span>In nghiêng</span>{selection?.italic && <Check size={14} className="menu-check" />}</button>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.underline ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleUnderline().run())}><Underline size={17} /><span>Gạch chân</span>{selection?.underline && <Check size={14} className="menu-check" />}</button>
+                  <div className="editor-popover-heading">{t('FORMATTING', 'ĐỊNH DẠNG')}</div>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bold ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleBold().run())}><Bold size={17} /><span>{t('Bold', 'In đậm')}</span>{selection?.bold && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.italic ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleItalic().run())}><Italic size={17} /><span>{t('Italic', 'In nghiêng')}</span>{selection?.italic && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.underline ?? false} onMouseDown={event => event.preventDefault()} onClick={() => run(e => e.chain().focus().toggleUnderline().run())}><Underline size={17} /><span>{t('Underline', 'Gạch chân')}</span>{selection?.underline && <Check size={14} className="menu-check" />}</button>
                   <div className="editor-popover-divider" />
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bullet ?? false} onClick={() => run(e => e.chain().focus().toggleBulletList().run())}><List size={17} /><span>Danh sách gạch đầu dòng</span>{selection?.bullet && <Check size={14} className="menu-check" />}</button>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.ordered ?? false} onClick={() => run(e => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={17} /><span>Danh sách đánh số</span>{selection?.ordered && <Check size={14} className="menu-check" />}</button>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.quote ?? false} onClick={() => run(e => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /><span>Trích dẫn</span>{selection?.quote && <Check size={14} className="menu-check" />}</button>
-                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.code ?? false} onClick={() => run(e => e.chain().focus().toggleCodeBlock().run())}><Code2 size={17} /><span>Khối mã</span>{selection?.code && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.bullet ?? false} onClick={() => run(e => e.chain().focus().toggleBulletList().run())}><List size={17} /><span>{t('Bulleted list', 'Danh sách gạch đầu dòng')}</span>{selection?.bullet && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.ordered ?? false} onClick={() => run(e => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={17} /><span>{t('Numbered list', 'Danh sách đánh số')}</span>{selection?.ordered && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.quote ?? false} onClick={() => run(e => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /><span>{t('Quote', 'Trích dẫn')}</span>{selection?.quote && <Check size={14} className="menu-check" />}</button>
+                  <button type="button" role="menuitemcheckbox" aria-checked={selection?.code ?? false} onClick={() => run(e => e.chain().focus().toggleCodeBlock().run())}><Code2 size={17} /><span>{t('Code block', 'Khối mã')}</span>{selection?.code && <Check size={14} className="menu-check" />}</button>
                   <div className="editor-popover-divider" />
-                  <button type="button" role="menuitem" disabled={!selection?.canUndo} onClick={() => run(e => e.chain().focus().undo().run())}><Undo2 size={17} /><span>Hoàn tác</span><kbd>Ctrl Z</kbd></button>
-                  <button type="button" role="menuitem" disabled={!selection?.canRedo} onClick={() => run(e => e.chain().focus().redo().run())}><Redo2 size={17} /><span>Làm lại</span><kbd>Ctrl Shift Z</kbd></button>
+                  <button type="button" role="menuitem" disabled={!selection?.canUndo} onClick={() => run(e => e.chain().focus().undo().run())}><Undo2 size={17} /><span>{t('Undo', 'Hoàn tác')}</span><kbd>Ctrl Z</kbd></button>
+                  <button type="button" role="menuitem" disabled={!selection?.canRedo} onClick={() => run(e => e.chain().focus().redo().run())}><Redo2 size={17} /><span>{t('Redo', 'Làm lại')}</span><kbd>Ctrl Shift Z</kbd></button>
                 </div>
               </div>
             )}
           </div>
           <span className="editor-type-inline"><span className="editor-group-divider" />
-          <ToolButton label="In đậm (Ctrl+B)" active={selection?.bold} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBold().run())}><Bold size={17} /></ToolButton>
-          <ToolButton label="In nghiêng (Ctrl+I)" active={selection?.italic} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleItalic().run())}><Italic size={17} /></ToolButton>
-          <ToolButton label="Gạch chân (Ctrl+U)" active={selection?.underline} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}><Underline size={17} /></ToolButton>
+          <ToolButton label={t('Bold (Ctrl+B)', 'In đậm (Ctrl+B)')} active={selection?.bold} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBold().run())}><Bold size={17} /></ToolButton>
+          <ToolButton label={t('Italic (Ctrl+I)', 'In nghiêng (Ctrl+I)')} active={selection?.italic} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleItalic().run())}><Italic size={17} /></ToolButton>
+          <ToolButton label={t('Underline (Ctrl+U)', 'Gạch chân (Ctrl+U)')} active={selection?.underline} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}><Underline size={17} /></ToolButton>
           </span>
         </div>
         <div className="editor-tools-group">
-          <ToolButton label="Danh sách đánh dấu" active={selection?.task} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleTaskList().run())}><ListTodo size={19} /></ToolButton>
+          <ToolButton label={t('Task list', 'Danh sách đánh dấu')} active={selection?.task} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleTaskList().run())}><ListTodo size={19} /></ToolButton>
           <span className="editor-list-secondary">
-          <ToolButton label="Danh sách gạch đầu dòng" active={selection?.bullet} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBulletList().run())}><List size={18} /></ToolButton>
-          <ToolButton label="Danh sách đánh số" active={selection?.ordered} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={18} /></ToolButton>
+          <ToolButton label={t('Bulleted list', 'Danh sách gạch đầu dòng')} active={selection?.bullet} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBulletList().run())}><List size={18} /></ToolButton>
+          <ToolButton label={t('Numbered list', 'Danh sách đánh số')} active={selection?.ordered} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={18} /></ToolButton>
           </span>
         </div>
         <div className="editor-tools-group">
           <div className="editor-menu-anchor">
             <button
-              type="button" ref={tableTrigger} aria-label="Bảng" title="Bảng"
+              type="button" ref={tableTrigger} aria-label={t('Table', 'Bảng')} title={t('Table', 'Bảng')}
               className={`editor-tool${selection?.table || menu === 'table' ? ' is-active' : ''}`}
               aria-haspopup="menu" aria-expanded={menu === 'table'} disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setMenu(menu === 'table' ? null : 'table')}
             ><Table2 size={18} /></button>
             {menu === 'table' && (
-              <div className="editor-popover editor-table-popover" ref={menuRef} role="menu" aria-label="Thao tác bảng" onKeyDown={navigateMenu}>
-                <div className="editor-popover-heading">BẢNG</div>
+              <div className="editor-popover editor-table-popover" ref={menuRef} role="menu" aria-label={t('Table actions', 'Thao tác bảng')} onKeyDown={navigateMenu}>
+                <div className="editor-popover-heading">{t('TABLE', 'BẢNG')}</div>
                 {!selection?.table ? (
                   <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}>
-                    <Table2 size={16} /><span>Chèn bảng 3 × 3</span>
+                  <Table2 size={16} /><span>{t('Insert 3 × 3 table', 'Chèn bảng 3 × 3')}</span>
                   </button>
                 ) : (
                   <>
-                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().addRowAfter().run())}>Thêm hàng bên dưới</button>
-                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().addColumnAfter().run())}>Thêm cột bên phải</button>
-                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().toggleHeaderRow().run())}>Bật / tắt hàng tiêu đề</button>
+                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().addRowAfter().run())}>{t('Add row below', 'Thêm hàng bên dưới')}</button>
+                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().addColumnAfter().run())}>{t('Add column to the right', 'Thêm cột bên phải')}</button>
+                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().toggleHeaderRow().run())}>{t('Toggle header row', 'Bật / tắt hàng tiêu đề')}</button>
                     <div className="editor-popover-divider" />
-                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteRow().run())}>Xóa hàng</button>
-                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteColumn().run())}>Xóa cột</button>
-                    <button type="button" role="menuitem" className="editor-danger-action" onClick={() => run((e) => e.chain().focus().deleteTable().run())}>Xóa bảng</button>
+                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteRow().run())}>{t('Delete row', 'Xóa hàng')}</button>
+                    <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteColumn().run())}>{t('Delete column', 'Xóa cột')}</button>
+                    <button type="button" role="menuitem" className="editor-danger-action" onClick={() => run((e) => e.chain().focus().deleteTable().run())}>{t('Delete table', 'Xóa bảng')}</button>
                   </>
                 )}
               </div>
             )}
           </div>
-          <span className="editor-insert-secondary"><ToolButton label="Trích dẫn" active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
-          <ToolButton label="Khối mã" active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
+          <span className="editor-insert-secondary"><ToolButton label={t('Quote', 'Trích dẫn')} active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
+          <ToolButton label={t('Code block', 'Khối mã')} active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
           </span>
         </div>
         <div className="editor-tools-group editor-history-tools">
-          <ToolButton label="Hoàn tác (Ctrl+Z)" disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
-          <ToolButton label="Làm lại (Ctrl+Shift+Z)" disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
+          <ToolButton label={t('Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)')} disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
+          <ToolButton label={t('Redo (Ctrl+Shift+Z)', 'Làm lại (Ctrl+Shift+Z)')} disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
         </div>
         {onEditorMenu && editor && <button className="editor-tool editor-more" type="button" aria-haspopup="menu"
-          aria-label="Menu chỉnh sửa" onMouseDown={event => event.preventDefault()}
+          aria-label={t('Editing menu', 'Menu chỉnh sửa')} onMouseDown={event => event.preventDefault()}
           onClick={event => { setMenu(null); onEditorMenu(event, editor); }}><MoreHorizontal size={17} /></button>}
       </div>
   );
 
   return (
-    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
+    <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label={t('Note editor', 'Trình soạn thảo ghi chú')}>
       {toolbar}
       <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">
@@ -295,7 +303,7 @@ export function RichEditor({
           {title !== undefined && (
             <input
               className="editor-title" value={title} onChange={(event) => onTitleChange?.(event.target.value)}
-              placeholder="Ghi chú mới" aria-label="Tiêu đề ghi chú" readOnly={!editable}
+              placeholder={t('New note', 'Ghi chú mới')} aria-label={t('Note title', 'Tiêu đề ghi chú')} readOnly={!editable}
               maxLength={300} spellCheck
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {

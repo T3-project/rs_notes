@@ -1,3 +1,4 @@
+import { changeLanguage, currentLanguage, t } from './lib/i18n';
 import { editorActions } from './components/editor-actions';
 import { ActionMenu, type Action, type Popup } from './components/ActionMenu';
 import { AccentPicker, accentColor } from './components/AccentPicker';
@@ -31,8 +32,8 @@ type Toast = { message: string; actionLabel?: string; action?: () => void };
 function getPreferences(): { accent: string; theme: 'dark' | 'light'; folders: boolean; zoom: number; columnWidths: ColumnWidths } {
   try {
     const p = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}');
-    return { accent: accentColor(p.accent, 'light') ? p.accent : 'amber', theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders === true, zoom: normalizeZoom(p.zoom), columnWidths: normalizeColumnWidths(p.columnWidths) };
-  } catch { return { accent: 'amber', theme: 'dark', folders: false, zoom: 1, columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
+    return { accent: p.accent === 'amber' || accentColor(p.accent, 'light') ? p.accent : 'ocean', theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders === true, zoom: normalizeZoom(p.zoom), columnWidths: normalizeColumnWidths(p.columnWidths) };
+  } catch { return { accent: 'ocean', theme: 'dark', folders: false, zoom: 1, columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
 }
 
 function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
@@ -60,7 +61,7 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
   }, []);
   return <div className="dialog-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" ref={ref}>
-      <IconButton className="dialog-close" label="Đóng hộp thoại" onClick={onClose}><X size={19} /></IconButton>
+      <IconButton className="dialog-close" label={t('Close dialog', 'Đóng hộp thoại')} onClick={onClose}><X size={19} /></IconButton>
       <h2 id="dialog-title">{title}</h2>{children}
     </div>
   </div>;
@@ -89,6 +90,10 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   theme: Preferences['theme'];
   setTheme: (theme: Preferences['theme']) => void;
 }) {
+  const [language, setLanguage] = useState(currentLanguage);
+  useEffect(() => {
+    if (native) void invoke('set_language', { language }).catch(error => console.error(error));
+  }, [language]);
   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
   const [columnWidths, setColumnWidths] = useState(preferences.columnWidths);
   const [shell, setShell] = useState<HTMLDivElement | null>(null);
@@ -138,9 +143,12 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [shell]);
   const layout = fitColumnWidths(viewport.width, columnWidths, { foldersOpen, focus });
+  // Off-screen panels retain their fitted widths so closing a clamped column
+  // starts at the same position it had while visible.
+  const expanded = fitColumnWidths(viewport.width, columnWidths, { foldersOpen: true, focus: false });
+  const listLayout = focus ? fitColumnWidths(viewport.width, columnWidths, { foldersOpen, focus: false }) : layout;
   const showFolders = layout.foldersVisible;
   const showNotes = layout.notesVisible;
-  const editorWidth = viewport.width - layout.folderWidth - layout.notesWidth;
 
   useEffect(() => {
     let cancelled = false;
@@ -193,9 +201,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         closing = false;
         event.preventDefault();
         try { await queueRef.current!.flush(); closing = true; await getCurrentWindow().close(); }
-        catch { closing = false; setToast({ message: 'Chưa lưu được ghi chú. Hãy thử lưu lại trước khi đóng.' }); }
+        catch { closing = false; setToast({ message: t('Your changes could not be saved. Try saving again before closing.', 'Chưa lưu được ghi chú. Hãy thử lưu lại trước khi đóng.') }); }
       }).then(unlisten => { if (disposed) unlisten(); else cleanUp = unlisten; }).catch(() => {
-        setToast({ message: 'Không thể bật bảo vệ khi đóng cửa sổ. Hãy chờ trạng thái Đã lưu trước khi thoát.' });
+        setToast({ message: t('Close protection is unavailable. Wait for the Saved status before quitting.', 'Không thể bật bảo vệ khi đóng cửa sổ. Hãy chờ trạng thái Đã lưu trước khi thoát.') });
       });
     }
     return () => { disposed = true; cleanUp?.(); window.removeEventListener('beforeunload', beforeUnload); };
@@ -212,7 +220,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   }, [commit]);
 
   const changeView = (next: View) => { setView(next); setQuery(''); setSelectedId(''); setMenu(null); };
-  const notes = useMemo(() => workspace ? visibleNotes(workspace, view, query, sort) : [], [workspace, view, query, sort]);
+  const notes = useMemo(() => workspace ? visibleNotes(workspace, view, query, sort) : [], [workspace, view, query, sort, language]);
   // Keep the document mounted while editing a search result, even if an edit
   // removes the search term. Explicit query/view changes reset the selection.
   const selected = workspace?.notes.find(n => n.id === selectedId &&
@@ -224,11 +232,11 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const createInFolder = useCallback((target?: string, copy?: Note) => {
     const current = workspaceRef.current;
     if (!current) return;
-    if (current.notes.length >= MAX_NOTES) { setToast({ message: 'Đã đạt giới hạn 20.000 ghi chú. Hãy xuất bản sao lưu và dọn bớt thùng rác.' }); return; }
+    if (current.notes.length >= MAX_NOTES) { setToast({ message: t('You have reached 20,000 notes. Export a backup and clear some items from Trash.', 'Đã đạt giới hạn 20.000 ghi chú. Hãy xuất bản sao lưu và dọn bớt thùng rác.') }); return; }
     const folderId = target ?? (view.startsWith('folder:') ? view.slice(7) : current.folders[0].id);
     const note = newNote(folderId);
     if (copy) {
-      note.title = (copy.title || 'Ghi chú mới').slice(0, 983) + ' (bản sao)';
+      note.title = (copy.title || t('New note', 'Ghi chú mới')).slice(0, 983) + t(' (copy)', ' (bản sao)');
       note.content = copy.content;
       note.plainText = copy.plainText;
     }
@@ -245,8 +253,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     if (!current) return;
     try {
       const name = `rs_notes-${new Date().toISOString().slice(0, 10)}`;
-      if (await exportFile(name, JSON.stringify(current), 'json')) setToast({ message: 'Đã xuất bản sao lưu, bao gồm cả ghi chú trong thùng rác.' });
-    } catch (error) { setToast({ message: `Không xuất được bản sao lưu: ${String(error)}` }); }
+      if (await exportFile(name, JSON.stringify(current), 'json')) setToast({ message: t('Backup exported, including notes in Trash.', 'Đã xuất bản sao lưu, bao gồm cả ghi chú trong thùng rác.') });
+    } catch (error) { setToast({ message: `${t('Could not export backup', 'Không xuất được bản sao lưu')}: ${String(error)}` }); }
   }, []);
 
   const exportNote = useCallback(async (note: Note, kind: 'json' | 'text' | 'markdown') => {
@@ -256,8 +264,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       ? JSON.stringify({ version: 1, folders: workspace.folders.filter(f => f.id === note.folderId), notes: [note] })
       : kind === 'text' ? [note.title, docToPlainText(note.content)].join('\n\n') : docToMarkdown(note.title, note.content);
     try {
-      if (await exportFile(note.title || 'Ghi chú mới', content, kind)) setToast({ message: 'Đã xuất ghi chú.' });
-    } catch (error) { setToast({ message: `Không xuất được ghi chú: ${String(error)}` }); }
+      if (await exportFile(note.title || t('New note', 'Ghi chú mới'), content, kind)) setToast({ message: t('Note exported.', 'Đã xuất ghi chú.') });
+    } catch (error) { setToast({ message: `${t('Could not export note', 'Không xuất được ghi chú')}: ${String(error)}` }); }
   }, [workspace]);
 
   useEffect(() => {
@@ -298,29 +306,29 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
 
   const trashNote = (note: Note) => {
     updateNote(note.id, { deletedAt: new Date().toISOString() }); setMenu(null);
-    setToast({ message: 'Đã chuyển ghi chú vào thùng rác.', actionLabel: 'Hoàn tác', action: () => { updateNote(note.id, { deletedAt: null }); setSelectedId(note.id); setToast(null); } });
+    setToast({ message: t('Note moved to Trash.', 'Đã chuyển ghi chú vào thùng rác.'), actionLabel: t('Undo', 'Hoàn tác'), action: () => { updateNote(note.id, { deletedAt: null }); setSelectedId(note.id); setToast(null); } });
   };
 
   const restoreNote = (note: Note) => {
     updateNote(note.id, { deletedAt: null }); setView('all'); setSelectedId(note.id); setQuery('');
-    setToast({ message: 'Đã khôi phục ghi chú.' });
+    setToast({ message: t('Note restored.', 'Đã khôi phục ghi chú.') });
   };
 
   const importBackup = async (file: File) => {
     setImportBusy(true);
     try {
-      if (file.size > MAX_SNAPSHOT_BYTES) throw new Error('Bản sao lưu lớn hơn giới hạn nhập 64 MiB.');
+      if (file.size > MAX_SNAPSHOT_BYTES) throw new Error(t('Backup exceeds the 64 MiB import limit.', 'Bản sao lưu lớn hơn giới hạn nhập 64 MiB.'));
       const imported = validateWorkspace(JSON.parse(await file.text()));
       imported.notes = imported.notes.map(note => ({ ...note, plainText: docToPlainText(note.content) }));
       commit(current => {
         const next = validateWorkspace(mergeBackup(current, imported));
-        if (new TextEncoder().encode(JSON.stringify(next)).length > MAX_SNAPSHOT_BYTES) throw new Error('Tổng dữ liệu sau khi nhập vượt giới hạn 64 MiB.');
+        if (new TextEncoder().encode(JSON.stringify(next)).length > MAX_SNAPSHOT_BYTES) throw new Error(t('Importing this backup would exceed 64 MiB.', 'Tổng dữ liệu sau khi nhập vượt giới hạn 64 MiB.'));
         return next;
       });
       await queueRef.current!.flush();
       setView('all'); setQuery(''); setModal(null);
-      setToast({ message: `Đã nhập ${imported.notes.length} ghi chú thành các bản sao mới.` });
-    } catch (error) { setToast({ message: `Không nhập được: ${error instanceof Error ? error.message : String(error)}` }); }
+      setToast({ message: t(`Imported ${imported.notes.length} ${imported.notes.length === 1 ? 'note' : 'notes'} as copies.`, `Đã nhập ${imported.notes.length} ghi chú thành các bản sao mới.`) });
+    } catch (error) { setToast({ message: `${t('Could not import backup', 'Không nhập được')}: ${error instanceof Error ? error.message : String(error)}` }); }
     finally { setImportBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
@@ -329,8 +337,13 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     setModal({ type: 'settings' });
   };
 
-  const notification = toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label="Đóng thông báo" onClick={() => setToast(null)}><X size={15} /></button></div>;
+  const notification = toast && <div className="toast" role="status"><Check size={17} /><span>{toast.message}</span>{toast.action && <button className="toast-action" onClick={toast.action}>{toast.actionLabel}</button>}<button className="toast-close" aria-label={t('Dismiss notification', 'Đóng thông báo')} onClick={() => setToast(null)}><X size={15} /></button></div>;
   const onWindowError = (message: string) => setToast({ message });
+
+  const languagePicker = <div className="theme-switch" role="group" aria-label={t('Language', 'Ngôn ngữ')}>
+    {(['en', 'vi'] as const).map(code => <ToggleButton key={code} variant="ghost" lang={code} pressed={language === code}
+      onClick={() => { changeLanguage(code); setLanguage(code); }}>{code === 'en' ? 'English' : 'Tiếng Việt'}</ToggleButton>)}
+  </div>;
 
   const chooseVault = async (suggested: boolean, reload = false) => {
     if (choosing || importBusy) return;
@@ -353,20 +366,21 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   if (!workspace) return <WindowFrame onError={onWindowError} fallbackTitlebar>
     <div className="startup-screen">
       <Leaf className="startup-mark" size={36} /><h1>rs_notes</h1>
+      {(loadingError || (vault && !vault.active)) && languagePicker}
       {loadingError ? <>
-        <p>Không mở được dữ liệu ghi chú.</p><pre>{loadingError}</pre>
-        <Button onClick={() => setLoadAttempt(n => n + 1)}>Thử lại</Button>
-        {native && <Button disabled={choosing} onClick={() => void chooseVault(false)}>Chọn thư mục khác…</Button>}
+        <p>{t('Could not open your notes.', 'Không mở được dữ liệu ghi chú.')}</p><pre>{loadingError}</pre>
+        <Button onClick={() => setLoadAttempt(n => n + 1)}>{t('Retry', 'Thử lại')}</Button>
+        {native && <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>}
       </> : vault && !vault.active ? <>
-        <h2>Chọn thư mục ghi chú</h2>
-        <p>Mỗi ghi chú được lưu thành một tệp Markdown trên máy. Bạn có thể mở thư mục đã có tệp .md hoặc bắt đầu ở thư mục mới.</p>
-        {vault.legacy && <p>Đã tìm thấy dữ liệu SQLite cũ. Chọn thư mục trống để sao chép ghi chú sang đó. Bản gốc được giữ nguyên.</p>}
+        <h2>{t('Choose your notes folder', 'Chọn thư mục ghi chú')}</h2>
+        <p>{t('Each note is saved as a Markdown file on this device. Open a folder with existing .md files or start with a new one.', 'Mỗi ghi chú được lưu thành một tệp Markdown trên máy. Bạn có thể mở thư mục đã có tệp .md hoặc bắt đầu ở thư mục mới.')}</p>
+        {vault.legacy && <p>{t('We found your previous SQLite library. Choose an empty folder to copy your notes and keep the original library intact.', 'Đã tìm thấy dữ liệu SQLite cũ. Chọn thư mục trống để sao chép ghi chú sang đó. Bản gốc được giữ nguyên.')}</p>}
         <code className="data-path">{vault.suggested}</code>
         <div className="dialog-actions">
-          <Button disabled={choosing} onClick={() => void chooseVault(false)}>Chọn thư mục khác…</Button>
-          <Button variant="primary" disabled={choosing} onClick={() => void chooseVault(true)}>Dùng thư mục mặc định</Button>
+          <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>
+          <Button variant="primary" disabled={choosing} onClick={() => void chooseVault(true)}>{t('Use default folder', 'Dùng thư mục mặc định')}</Button>
         </div>
-      </> : <p className="muted">Đang mở ghi chú…</p>}
+      </> : <p className="muted">{t('Opening notes…', 'Đang mở ghi chú…')}</p>}
     </div>{notification}
   </WindowFrame>;
 
@@ -383,44 +397,44 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   };
   const addFolder = () => { setFolderName(''); setModal({ type: 'folder' }); };
   const commonActions: Action[] = [
-    { label: 'Ghi chú mới', run: createNote },
-    { label: 'Thêm thư mục', run: addFolder },
-    { label: 'Tìm ghi chú', run: () => { setFocus(false); searchRef.current?.focus(); } },
-    { label: focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung', run: () => setFocus(!focus) },
-    { label: 'Cài đặt và sao lưu', run: openSettings },
+    { label: t('New note', 'Ghi chú mới'), run: createNote },
+    { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
+    { label: t('Search notes', 'Tìm ghi chú'), run: () => { setFocus(false); searchRef.current?.focus(); } },
+    { label: focus ? t('Exit focus mode', 'Thoát chế độ tập trung') : t('Focus mode', 'Chế độ tập trung'), run: () => setFocus(!focus) },
+    { label: t('Settings and backups', 'Cài đặt và sao lưu'), run: openSettings },
   ];
   const listActions: Action[] = [
-    { label: 'Sắp xếp theo ngày chỉnh sửa', run: () => setSort('updated') },
-    { label: 'Sắp xếp theo tên', run: () => setSort('title') },
+    { label: t('Sort by date modified', 'Sắp xếp theo ngày chỉnh sửa'), run: () => setSort('updated') },
+    { label: t('Sort by title', 'Sắp xếp theo tên'), run: () => setSort('title') },
     ...commonActions,
   ];
   const folderActions = (folder: Workspace['folders'][number]): Action[] => [
-    { label: 'Mở thư mục', run: () => changeView(`folder:${folder.id}`) },
-    { label: 'Ghi chú mới ở đây', run: () => createInFolder(folder.id) },
+    { label: t('Open folder', 'Mở thư mục'), run: () => changeView(`folder:${folder.id}`) },
+    { label: t('New note here', 'Ghi chú mới ở đây'), run: () => createInFolder(folder.id) },
     ...(folder.id === ROOT_FOLDER ? [] : [{
-      label: 'Đổi tên thư mục', run: () => { setFolderName(folder.name); setModal({ type: 'folder', id: folder.id }); },
+      label: t('Rename folder', 'Đổi tên thư mục'), run: () => { setFolderName(folder.name); setModal({ type: 'folder', id: folder.id }); },
     }]),
-    { label: 'Thêm thư mục', run: addFolder },
+    { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
     ...(folder.id !== ROOT_FOLDER && workspace.folders.length > 1 && !workspace.notes.some(n => n.folderId === folder.id) ? [{
-      label: 'Bỏ thư mục trống khỏi danh sách', danger: true, run: () => {
+      label: t('Remove empty folder from list', 'Bỏ thư mục trống khỏi danh sách'), danger: true, run: () => {
         commit(data => ({ ...data, folders: data.folders.filter(f => f.id !== folder.id) }));
         if (view === `folder:${folder.id}`) changeView('all');
       },
     }] : []),
   ];
   const noteActions = (note: Note): Action[] => {
-    const saveCopy = { label: 'Xuất ghi chú…', run: () => setModal({ type: 'export', noteId: note.id }) };
+    const saveCopy = { label: t('Export note…', 'Xuất ghi chú…'), run: () => setModal({ type: 'export', noteId: note.id }) };
     if (note.deletedAt) return [
-      { label: 'Khôi phục ghi chú', run: () => restoreNote(note) }, saveCopy,
-      { label: 'Xoá vĩnh viễn…', danger: true, run: () => setModal({ type: 'delete', noteId: note.id }) },
+      { label: t('Restore note', 'Khôi phục ghi chú'), run: () => restoreNote(note) }, saveCopy,
+      { label: t('Delete permanently…', 'Xoá vĩnh viễn…'), danger: true, run: () => setModal({ type: 'delete', noteId: note.id }) },
     ];
     return [
-      { label: 'Mở ghi chú', run: () => setSelectedId(note.id) },
-      { label: note.pinned ? 'Bỏ ghim' : 'Ghim ghi chú', run: () => updateNote(note.id, { pinned: !note.pinned }) },
-      { label: 'Chuyển thư mục…', run: () => setModal({ type: 'move', noteId: note.id }) },
-      { label: 'Nhân bản', run: () => createInFolder(note.folderId, note) },
+      { label: t('Open note', 'Mở ghi chú'), run: () => setSelectedId(note.id) },
+      { label: note.pinned ? t('Unpin', 'Bỏ ghim') : t('Pin note', 'Ghim ghi chú'), run: () => updateNote(note.id, { pinned: !note.pinned }) },
+      { label: t('Move to folder…', 'Chuyển thư mục…'), run: () => setModal({ type: 'move', noteId: note.id }) },
+      { label: t('Duplicate', 'Nhân bản'), run: () => createInFolder(note.folderId, note) },
       saveCopy,
-      { label: 'Chuyển vào thùng rác', danger: true, run: () => trashNote(note) },
+      { label: t('Move to Trash', 'Chuyển vào thùng rác'), danger: true, run: () => trashNote(note) },
     ];
   };
   const exporting = modal?.type === 'export' && workspace.notes.find(note => note.id === modal.noteId);
@@ -428,133 +442,132 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const pinnedCount = workspace.notes.filter(n => !n.deletedAt && n.pinned).length;
   const trashCount = workspace.notes.filter(n => n.deletedAt).length;
   const folder = view.startsWith('folder:') ? workspace.folders.find(f => f.id === view.slice(7)) : null;
-  const viewName = view === 'all' ? 'Tất cả ghi chú' : view === 'pinned' ? 'Đã ghim' : view === 'trash' ? 'Thùng rác' : folder?.name || 'Ghi chú';
+  const viewName = view === 'all' ? t('All notes', 'Tất cả ghi chú') : view === 'pinned' ? t('Pinned', 'Đã ghim') : view === 'trash' ? t('Trash', 'Thùng rác') : folder?.name || t('Notes', 'Ghi chú');
   const groups = new Map<string, Note[]>();
   for (const note of notes) {
-    const group = sort === 'title' ? note.pinned && view !== 'trash' ? 'Đã ghim' : 'Theo tên' : noteGroup(note, view);
+    const group = sort === 'title' ? note.pinned && view !== 'trash' ? t('Pinned', 'Đã ghim') : t('By title', 'Theo tên') : noteGroup(note, view);
     groups.set(group, [...(groups.get(group) || []), note]);
   }
   const folderOfSelected = workspace.folders.find(f => f.id === selected?.folderId);
-  const settingsButton = <IconButton label="Cài đặt và sao lưu" onClick={openSettings}><Settings2 size={18} /></IconButton>;
+  const settingsButton = <IconButton className="settings-button" label={t('Settings and backups', 'Cài đặt và sao lưu')} onClick={openSettings}><Settings2 size={18} /></IconButton>;
   const listHeading = <div className="list-heading">
     <h1 title={viewName}>{viewName}</h1>
-    <p>{notes.length}<span> ghi chú{query ? ' phù hợp' : ''}</span></p>
+    <p>{notes.length}<span>{t(query ? (notes.length === 1 ? ' match' : ' matches') : (notes.length === 1 ? ' note' : ' notes'), query ? ' ghi chú phù hợp' : ' ghi chú')}</span></p>
   </div>;
-  const newNoteButton = <IconButton label="Ghi chú mới (Ctrl+N)" className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>;
-  const saveLabel = saveStatus === 'saved' ? 'Đã lưu' : saveStatus === 'saving' ? 'Đang lưu…' : 'Chưa lưu';
+  const newNoteButton = <IconButton label={t('New note (Ctrl+N)', 'Ghi chú mới (Ctrl+N)')} className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>;
+  const saveLabel = saveStatus === 'saved' ? t('Saved', 'Đã lưu') : saveStatus === 'saving' ? t('Saving…', 'Đang lưu…') : t('Unsaved', 'Chưa lưu');
 
   return <WindowFrame onError={onWindowError}><div ref={setShell}
     onContextMenu={event => {
       if (modal || (event.target as Element).closest('input, textarea, [contenteditable], [role="menu"], .window-controls')) return;
       const target = event.target as Element;
-      if (target.closest('.notes-panel')) return openActions(event, 'Danh sách ghi chú', listActions);
+      if (target.closest('.notes-panel')) return openActions(event, t('Note list', 'Danh sách ghi chú'), listActions);
       const editor = target.closest('.editor-panel');
-      openActions(event, editor && selected ? 'Ghi chú' : 'rs_notes', editor && selected ? noteActions(selected) : commonActions);
+      openActions(event, editor && selected ? t('Notes', 'Ghi chú') : 'rs_notes', editor && selected ? noteActions(selected) : commonActions);
     }} className={`app-shell${showFolders ? ' with-folders' : ''}${!showNotes ? ' focus-mode' : ''}`}
     style={{ '--viewport-height': `${viewport.height}px`, '--viewport-width': `${viewport.width}px` } as CSSProperties}>
-    {showFolders && <aside id="folder-panel" className="folder-panel" aria-label="Thư mục" style={{ width: layout.folderWidth, flexBasis: layout.folderWidth }}>
-      <WindowDragRegion as="header" className="folder-topbar" aria-label="Thanh công cụ thư mục">
-        <WindowControls /><div className="topbar-spacer" />
-        {settingsButton}
-        <IconButton label="Ẩn thư mục" onClick={() => setFoldersOpen(false)}><PanelLeft size={20} /></IconButton>
+      <WindowDragRegion as="header" className="document-topbar" aria-label={t('Workspace toolbar', 'Thanh công cụ soạn thảo')}>
+        <div className="document-navigation">
+          <WindowControls />
+          {showNotes && <div className="menu-anchor" data-menu-anchor>
+            <IconButton
+              label={viewport.width < 640 ? t('Browse folders', 'Chọn thư mục') : showFolders ? t('Hide folders', 'Ẩn thư mục') : t('Show folders', 'Hiện thư mục')}
+              aria-expanded={viewport.width < 640 ? menu === 'browse' : showFolders}
+              aria-controls={viewport.width >= 640 ? 'folder-panel' : undefined}
+              onClick={() => viewport.width >= 640 ? setFoldersOpen(!showFolders) : setMenu(menu === 'browse' ? null : 'browse')}
+            ><PanelLeft size={20} /></IconButton>
+            {menu === 'browse' && <div className="dropdown browse-dropdown" ref={menuRef} role="menu" aria-label={t('Browse folders', 'Chọn thư mục')} onKeyDown={menuKeys}>
+              <button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />{t('All notes', 'Tất cả ghi chú')}</button>
+              <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />{t('Pinned', 'Đã ghim')}</button>
+              <hr />{workspace.folders.map(f => <button role="menuitem" key={f.id} onClick={() => changeView(`folder:${f.id}`)}><Folder size={16} /><span>{f.name}</span></button>)}
+              <hr /><button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />{t('Trash', 'Thùng rác')}</button>
+            </div>}
+          </div>}
+          {newNoteButton}
+          <IconButton label={focus ? t('Exit focus mode', 'Thoát chế độ tập trung') : t('Focus mode', 'Chế độ tập trung')} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
+          <div className="topbar-spacer" />
+        </div>
+        <div className="search-field" data-window-no-drag><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder={t('Search', 'Tìm kiếm')} aria-label={t('Search notes', 'Tìm ghi chú')} />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label={t('Clear search', 'Xoá tìm kiếm')}><X size={14} /></button> : <kbd>Ctrl Shift F</kbd>}</div>
+        <div className="document-actions">
+          <span className={`save-state ${saveStatus}`} aria-live="polite" title={saveLabel}>{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span className="sr-only">{saveLabel}</span></span>
+          {selected && !selected.deletedAt && <IconButton label={selected.pinned ? t('Unpin note', 'Bỏ ghim ghi chú') : t('Pin note', 'Ghim ghi chú')} aria-pressed={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
+          <IconButton label={t('Note actions', 'Thao tác ghi chú')} aria-haspopup="menu" disabled={!selected}
+            onClick={event => selected && openActions(event, t('Notes', 'Ghi chú'), noteActions(selected))}><MoreHorizontal size={21} /></IconButton>
+        </div>
       </WindowDragRegion>
+
+    <aside inert={!showFolders} id="folder-panel" className="folder-panel" aria-label={t('Folders', 'Thư mục')} style={{ '--column-width': `${expanded.folderWidth || columnWidths.folderWidth}px` } as CSSProperties}>
       <div className="panel-surface folder-surface">
       <nav className="folder-navigation">
-        <button className="nav-item" onContextMenu={event => openActions(event, 'Tất cả ghi chú', [{ label: 'Mở danh sách', run: () => changeView('all') }, ...commonActions])} aria-current={view === 'all' ? 'page' : undefined} onClick={() => changeView('all')}><FileText size={18} /><span>Tất cả ghi chú</span><small>{liveCount}</small></button>
-        <button className="nav-item" onContextMenu={event => openActions(event, 'Đã ghim', [{ label: 'Mở danh sách', run: () => changeView('pinned') }, ...commonActions])} aria-current={view === 'pinned' ? 'page' : undefined} onClick={() => changeView('pinned')}><Pin size={17} /><span>Đã ghim</span><small>{pinnedCount}</small></button>
+        <button className="nav-item" onContextMenu={event => openActions(event, t('All notes', 'Tất cả ghi chú'), [{ label: t('Open list', 'Mở danh sách'), run: () => changeView('all') }, ...commonActions])} aria-current={view === 'all' ? 'page' : undefined} onClick={() => changeView('all')}><FileText size={18} /><span>{t('All notes', 'Tất cả ghi chú')}</span><small>{liveCount}</small></button>
+        <button className="nav-item" onContextMenu={event => openActions(event, t('Pinned', 'Đã ghim'), [{ label: t('Open list', 'Mở danh sách'), run: () => changeView('pinned') }, ...commonActions])} aria-current={view === 'pinned' ? 'page' : undefined} onClick={() => changeView('pinned')}><Pin size={17} /><span>{t('Pinned', 'Đã ghim')}</span><small>{pinnedCount}</small></button>
       </nav>
-      <div className="folder-section-label label-with-action"><span>Thư mục</span><IconButton label="Thêm thư mục" onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
+      <div className="folder-section-label label-with-action"><span>{t('Folders', 'Thư mục')}</span><IconButton label={t('Add folder', 'Thêm thư mục')} onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
       <nav className="folder-navigation folder-items">
         {workspace.folders.map(f => <div className="folder-row" key={f.id} onContextMenu={event => openActions(event, f.name, folderActions(f))}>
           <button className="nav-item" aria-current={view === `folder:${f.id}` ? 'page' : undefined} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span>{f.name}</span><small>{workspace.notes.filter(n => !n.deletedAt && n.folderId === f.id).length}</small></button>
-          <button className="folder-rename" aria-haspopup="menu" aria-label={`Thao tác thư mục ${f.name}`} onClick={event => openActions(event, f.name, folderActions(f))}><MoreHorizontal size={15} /></button>
+          <button className="folder-rename" aria-haspopup="menu" aria-label={`${t('Folder actions for', 'Thao tác thư mục')} ${f.name}`} onClick={event => openActions(event, f.name, folderActions(f))}><MoreHorizontal size={15} /></button>
         </div>)}
       </nav>
-      <button className="nav-item trash-nav" onContextMenu={event => openActions(event, 'Thùng rác', [{ label: 'Mở danh sách', run: () => changeView('trash') }, ...commonActions])} aria-current={view === 'trash' ? 'page' : undefined} onClick={() => changeView('trash')}><Trash2 size={17} /><span>Thùng rác</span><small>{trashCount}</small></button>
+      <button className="nav-item trash-nav" onContextMenu={event => openActions(event, t('Trash', 'Thùng rác'), [{ label: t('Open list', 'Mở danh sách'), run: () => changeView('trash') }, ...commonActions])} aria-current={view === 'trash' ? 'page' : undefined} onClick={() => changeView('trash')}><Trash2 size={17} /><span>{t('Trash', 'Thùng rác')}</span><small>{trashCount}</small></button>
       </div>
-      <ColumnResizer label="Độ rộng cột thư mục" controls="folder-panel" value={layout.folderWidth} min={layout.folderMin} max={layout.folderMax}
+      <ColumnResizer label={t('Folder column width', 'Độ rộng cột thư mục')} controls="folder-panel" value={layout.folderWidth} min={layout.folderMin} max={layout.folderMax}
         onChange={folderWidth => setColumnWidths(widths => ({ ...widths, folderWidth }))} onReset={() => setColumnWidths(widths => ({ ...widths, folderWidth: DEFAULT_COLUMN_WIDTHS.folderWidth }))} />
-    </aside>}
+    </aside>
 
-    {showNotes && <section id="notes-panel" className="notes-panel" aria-label="Danh sách ghi chú" style={{ width: layout.notesWidth, flexBasis: layout.notesWidth }}>
-      <WindowDragRegion as="header" className={`list-topbar${!showFolders ? ' has-window-controls' : ''}`} aria-label="Thanh công cụ ghi chú">
-        {showFolders ? <><div className="topbar-spacer" />{newNoteButton}</> : <><WindowControls /><div className="topbar-spacer" />{settingsButton}
-          <div className="menu-anchor" data-menu-anchor>
-            <IconButton label={viewport.width >= 640 ? 'Hiện thư mục' : 'Chọn thư mục'} onClick={() => viewport.width >= 640 ? setFoldersOpen(true) : setMenu(menu === 'browse' ? null : 'browse')}><PanelLeft size={20} /></IconButton>
-            {menu === 'browse' && <div className="dropdown browse-dropdown" ref={menuRef} role="menu" aria-label="Chọn thư mục" onKeyDown={menuKeys}>
-              <button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />Tất cả ghi chú</button>
-              <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />Đã ghim</button>
-              <hr />{workspace.folders.map(f => <button role="menuitem" key={f.id} onClick={() => changeView(`folder:${f.id}`)}><Folder size={16} /><span>{f.name}</span></button>)}
-              <hr /><button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />Thùng rác</button>
-            </div>}
-          </div></>}
-      </WindowDragRegion>
+    <section inert={!showNotes} id="notes-panel" className="notes-panel" aria-label={t('Note list', 'Danh sách ghi chú')} style={{ '--column-width': `${listLayout.notesWidth || columnWidths.notesWidth}px` } as CSSProperties}>
       <div className="panel-surface notes-surface">
-      <div className="list-body-heading">{listHeading}{!showFolders && newNoteButton}
-        <div className="menu-anchor" data-menu-anchor><IconButton label="Sắp xếp và chọn danh sách" onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
+      <div className="list-body-heading">{listHeading}
+        <div className="menu-anchor" data-menu-anchor><IconButton label={t('Sort and choose list', 'Sắp xếp và chọn danh sách')} onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
           {menu === 'sort' && <div className="dropdown list-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
-            <div className="menu-heading">SẮP XẾP THEO</div>
-            <button role="menuitemradio" aria-checked={sort === 'updated'} onClick={() => { setSort('updated'); setMenu(null); }}><span>Ngày chỉnh sửa</span>{sort === 'updated' && <Check size={16} />}</button>
-            <button role="menuitemradio" aria-checked={sort === 'title'} onClick={() => { setSort('title'); setMenu(null); }}><span>Tên ghi chú</span>{sort === 'title' && <Check size={16} />}</button>
-            <hr /><button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />Tất cả ghi chú</button>
-            <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />Đã ghim</button>
-            <button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />Thùng rác</button>
-            <hr /><button role="menuitem" onClick={() => { setMenu(null); setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={16} />Thêm thư mục</button>
+            <div className="menu-heading">{t('SORT BY', 'SẮP XẾP THEO')}</div>
+            <button role="menuitemradio" aria-checked={sort === 'updated'} onClick={() => { setSort('updated'); setMenu(null); }}><span>{t('Date modified', 'Ngày chỉnh sửa')}</span>{sort === 'updated' && <Check size={16} />}</button>
+            <button role="menuitemradio" aria-checked={sort === 'title'} onClick={() => { setSort('title'); setMenu(null); }}><span>{t('Title', 'Tên ghi chú')}</span>{sort === 'title' && <Check size={16} />}</button>
+            <hr /><button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />{t('All notes', 'Tất cả ghi chú')}</button>
+            <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />{t('Pinned', 'Đã ghim')}</button>
+            <button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />{t('Trash', 'Thùng rác')}</button>
+            <hr /><button role="menuitem" onClick={() => { setMenu(null); setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={16} />{t('Add folder', 'Thêm thư mục')}</button>
           </div>}
         </div>
       </div>
       <div className="notes-scroll" ref={setNotesScroller}>
-        {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === 'Đã ghim' && <Pin size={12} />}{group}</h2>
-          {items.map(note => <div key={note.id} className="note-row" onContextMenu={event => openActions(event, note.title || 'Ghi chú mới', noteActions(note))}>
+        {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === t('Pinned', 'Đã ghim') && <Pin size={12} />}{group}</h2>
+          {items.map(note => <div key={note.id} className="note-row" onContextMenu={event => openActions(event, note.title || t('New note', 'Ghi chú mới'), noteActions(note))}>
           <button className={`note-card ${selected?.id === note.id ? 'selected' : ''}`} aria-pressed={selected?.id === note.id} onClick={() => { setSelectedId(note.id); setMenu(null); }}>
-            <div className="note-card-title"><span>{note.title.trim() || 'Ghi chú mới'}</span>{note.pinned && <Pin size={11} className="card-pin" aria-hidden="true" />}</div>
-            <div className="note-card-preview"><span className="note-card-time">{new Date(note.updatedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}</span><span>{note.plainText.replace(/\s+/g, ' ').trim() || 'Chưa có nội dung'}</span></div>
+            <div className="note-card-title"><span>{note.title.trim() || t('New note', 'Ghi chú mới')}</span>{note.pinned && <Pin size={11} className="card-pin" aria-hidden="true" />}</div>
+            <div className="note-card-preview"><span className="note-card-time">{new Date(note.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), { day: '2-digit', month: '2-digit' })}</span><span>{note.plainText.replace(/\s+/g, ' ').trim() || t('No content yet', 'Chưa có nội dung')}</span></div>
             {!view.startsWith('folder:') && <div className="note-card-folder"><Folder size={11} /><span>{workspace.folders.find(f => f.id === note.folderId)?.name}</span></div>}
           </button>
-          <button className="note-more" aria-haspopup="menu" aria-label={`Tuỳ chọn ${note.title || 'Ghi chú mới'}`}
-            onClick={event => openActions(event, note.title || 'Ghi chú mới', noteActions(note))}><MoreHorizontal size={15} /></button>
+          <button className="note-more" aria-haspopup="menu" aria-label={`${t('Options for', 'Tuỳ chọn')} ${note.title || t('New note', 'Ghi chú mới')}`}
+            onClick={event => openActions(event, note.title || t('New note', 'Ghi chú mới'), noteActions(note))}><MoreHorizontal size={15} /></button>
           </div>)}
-        </section>) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? 'Chưa tìm thấy ghi chú' : view === 'trash' ? 'Thùng rác đang trống' : 'Một trang mới đang chờ'}</h3><p>{query ? 'Thử một từ khác hoặc xoá tìm kiếm.' : view === 'trash' ? 'Những ghi chú đã xoá sẽ ở đây.' : 'Viết ra ý tưởng đầu tiên của bạn.'}</p>{view !== 'trash' && !query && <button className="text-button" onClick={createNote}>Tạo ghi chú <Plus size={14} /></button>}</div>}
+        </section>) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? t('No notes found', 'Chưa tìm thấy ghi chú') : view === 'trash' ? t('Trash is empty', 'Thùng rác đang trống') : t('Start a new page', 'Một trang mới đang chờ')}</h3><p>{query ? t('Try another word or clear your search.', 'Thử một từ khác hoặc xoá tìm kiếm.') : view === 'trash' ? t('Deleted notes will appear here.', 'Những ghi chú đã xoá sẽ ở đây.') : t('Write down your first idea.', 'Viết ra ý tưởng đầu tiên của bạn.')}</p>{view !== 'trash' && !query && <button className="text-button" onClick={createNote}>{t('Create note', 'Tạo ghi chú')} <Plus size={14} /></button>}</div>}
       </div>
       </div>
-      <ColumnResizer label="Độ rộng danh sách ghi chú" controls="notes-panel" value={layout.notesWidth} min={layout.notesMin} max={layout.notesMax}
+      <ColumnResizer label={t('Note list width', 'Độ rộng danh sách ghi chú')} controls="notes-panel" value={layout.notesWidth} min={layout.notesMin} max={layout.notesMax}
         onChange={notesWidth => setColumnWidths(widths => ({ ...widths, notesWidth }))} onReset={() => setColumnWidths(widths => ({ ...widths, notesWidth: DEFAULT_COLUMN_WIDTHS.notesWidth }))} />
-    </section>}
+    </section>
 
-    <main className={`editor-panel${editorWidth < 420 ? ' is-narrow' : ''}`}>
-      <WindowDragRegion as="header" className="document-topbar" aria-label="Thanh công cụ soạn thảo">
-        <div className="document-navigation">
-          {!showNotes && <WindowControls />}
-          <IconButton label={focus ? 'Thoát chế độ tập trung' : 'Chế độ tập trung'} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
-          {!showNotes && <>{newNoteButton}{settingsButton}</>}
-        </div>
-        <div className="search-field" data-window-no-drag><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder="Tìm kiếm" aria-label="Tìm ghi chú" />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label="Xoá tìm kiếm"><X size={14} /></button> : <kbd>Ctrl Shift F</kbd>}</div>
-        <div className="document-actions">
-          <span className={`save-state ${saveStatus}`} aria-live="polite" title={saveLabel}>{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span className="sr-only">{saveLabel}</span></span>
-          {selected && !selected.deletedAt && <IconButton label={selected.pinned ? 'Bỏ ghim ghi chú' : 'Ghim ghi chú'} aria-pressed={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
-          <IconButton label="Thao tác ghi chú" aria-haspopup="menu" disabled={!selected}
-            onClick={event => selected && openActions(event, 'Ghi chú', noteActions(selected))}><MoreHorizontal size={21} /></IconButton>
-        </div>
-      </WindowDragRegion>
-
-      {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>Chưa lưu được: {saveError}. Hãy giữ cửa sổ này mở.</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>Thử lưu lại</button><button onClick={() => void backup()}>Xuất bản sao</button>{native && <button onClick={() => setModal({ type: 'recover' })}>Giải quyết lỗi lưu…</button>}</div>}
+    <main className="editor-panel">
+      {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>{t('Could not save. Keep this window open.', 'Chưa lưu được. Hãy giữ cửa sổ này mở.')} {saveError}</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>{t('Retry save', 'Thử lưu lại')}</button><button onClick={() => void backup()}>{t('Export a copy', 'Xuất bản sao')}</button>{native && <button onClick={() => setModal({ type: 'recover' })}>{t('Resolve save error…', 'Giải quyết lỗi lưu…')}</button>}</div>}
       {selected ? <>
-        {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>Ghi chú này đang ở trong thùng rác.</span><button onClick={() => restoreNote(selected)}>Khôi phục</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>Xoá vĩnh viễn</button></div>}
+        {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>{t('This note is in Trash.', 'Ghi chú này đang ở trong thùng rác.')}</span><button onClick={() => restoreNote(selected)}>{t('Restore', 'Khôi phục')}</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>{t('Delete permanently', 'Xoá vĩnh viễn')}</button></div>}
         <RichEditor key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
-          onEditorMenu={(event, editor) => openActions(event, 'Chỉnh sửa', editorActions(editor, onWindowError))}
+          onEditorMenu={(event, editor) => openActions(event, t('Edit', 'Chỉnh sửa'), editorActions(editor, onWindowError))}
           onTitleChange={title => updateNote(selected.id, { title })}
           onChange={(content, plainText) => updateNote(selected.id, { content, plainText })}
-          meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</>} />
+          meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), { hour: '2-digit', minute: '2-digit' })}</>} />
 
-      </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>Cho ý tưởng một chỗ ở.</h2><p>Chọn một ghi chú để đọc lại,<br />hoặc bắt đầu với một trang mới.</p><Button variant="primary" onClick={createNote}><Plus size={17} />Ghi chú mới<kbd>Ctrl N</kbd></Button></div>}
+      </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>{t('A space for your ideas.', 'Cho ý tưởng một chỗ ở.')}</h2><p>{t('Select a note to read', 'Chọn một ghi chú để đọc lại,')}<br />{t('or start a new page.', 'hoặc bắt đầu với một trang mới.')}</p><Button variant="primary" onClick={createNote}><Plus size={17} />{t('New note', 'Ghi chú mới')}<kbd>Ctrl N</kbd></Button></div>}
     </main>
 
+    {settingsButton}
     <input type="file" ref={fileRef} accept=".json,application/json" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void importBackup(file); }} />
 
     {popup && <ActionMenu popup={popup} close={closePopup} />}
-    {modal?.type === 'recover' && <Dialog title="Sao lưu và mở lại" onClose={() => setModal(null)}>
-      <p>Xuất bản sao JSON của toàn bộ thay đổi đang chờ, sau đó mở lại dữ liệu trên đĩa. Bạn có thể nhập bản sao trong Cài đặt. Nếu huỷ xuất, ứng dụng vẫn giữ các thay đổi.</p>
-      <div className="dialog-actions"><Button onClick={() => setModal(null)}>Huỷ</Button>
+    {modal?.type === 'recover' && <Dialog title={t('Back up and reopen', 'Sao lưu và mở lại')} onClose={() => setModal(null)}>
+      <p>{t('Export pending changes as JSON, then reopen the files on disk. You can import the backup in Settings. Cancel the export to keep editing.', 'Xuất bản sao JSON của toàn bộ thay đổi đang chờ, sau đó mở lại dữ liệu trên đĩa. Bạn có thể nhập bản sao trong Cài đặt. Nếu huỷ xuất, ứng dụng vẫn giữ các thay đổi.')}</p>
+      <div className="dialog-actions"><Button onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button>
         <Button variant="primary" onClick={async () => {
           try {
             if (await exportFile('rs_notes-recovery', JSON.stringify(workspace), 'json')) {
@@ -562,53 +575,54 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
               window.location.reload();
             }
           } catch (error) { setToast({ message: String(error) }); }
-        }}>Sao lưu và mở lại</Button>
+        }}>{t('Back up and reopen', 'Sao lưu và mở lại')}</Button>
       </div>
     </Dialog>}
-    {exporting && <Dialog title="Xuất ghi chú" onClose={() => setModal(null)}>
+    {exporting && <Dialog title={t('Export note', 'Xuất ghi chú')} onClose={() => setModal(null)}>
       <div className="move-options">
         <button onClick={() => void exportNote(exporting, 'markdown')}>Markdown (.md)</button>
-        <button onClick={() => void exportNote(exporting, 'text')}>Văn bản thuần (.txt)</button>
-        <button onClick={() => void exportNote(exporting, 'json')}>Ghi chú đầy đủ (.json)</button>
+        <button onClick={() => void exportNote(exporting, 'text')}>{t('Plain text (.txt)', 'Văn bản thuần (.txt)')}</button>
+        <button onClick={() => void exportNote(exporting, 'json')}>{t('Full note (.json)', 'Ghi chú đầy đủ (.json)')}</button>
       </div>
     </Dialog>}
-    {modal?.type === 'folder' && <Dialog title={modal.id ? 'Đổi tên thư mục' : 'Một thư mục mới'} onClose={() => setModal(null)}><form onSubmit={event => {
+    {modal?.type === 'folder' && <Dialog title={modal.id ? t('Rename folder', 'Đổi tên thư mục') : t('New folder', 'Một thư mục mới')} onClose={() => setModal(null)}><form onSubmit={event => {
       event.preventDefault(); const name = folderName.trim(); if (!name) return;
-      if (!modal.id && workspace.folders.length >= MAX_FOLDERS) { setToast({ message: 'Đã đạt giới hạn 1.000 thư mục của bản này.' }); return; }
-      if (workspace.folders.some(f => f.id !== modal.id && f.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) { setToast({ message: 'Đã có thư mục mang tên này.' }); return; }
+      if (!modal.id && workspace.folders.length >= MAX_FOLDERS) { setToast({ message: t('You have reached the limit of 1,000 folders.', 'Đã đạt giới hạn 1.000 thư mục của bản này.') }); return; }
+      if (workspace.folders.some(f => f.id !== modal.id && f.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) { setToast({ message: t('A folder with this name already exists.', 'Đã có thư mục mang tên này.') }); return; }
       const id = modal.id ?? crypto.randomUUID();
       commit(current => ({ ...current, folders: modal.id ? current.folders.map(f => f.id === id ? { ...f, name } : f) : [...current.folders, { id, name }] }));
       setModal(null); setFoldersOpen(true); changeView(`folder:${id}`);
-    }}><label className="input-label" htmlFor="folder-name">Tên thư mục</label><Input className="dialog-input" id="folder-name" placeholder="Ví dụ: Những điều muốn làm" value={folderName} onChange={e => setFolderName(e.target.value)} maxLength={120} required /><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>Huỷ</Button><Button variant="primary" type="submit" disabled={!folderName.trim()}>{modal.id ? 'Lưu tên' : 'Tạo thư mục'}</Button></div></form></Dialog>}
+    }}><label className="input-label" htmlFor="folder-name">{t('Folder name', 'Tên thư mục')}</label><Input className="dialog-input" id="folder-name" placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')} value={folderName} onChange={e => setFolderName(e.target.value)} maxLength={120} required /><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button><Button variant="primary" type="submit" disabled={!folderName.trim()}>{modal.id ? t('Save name', 'Lưu tên') : t('Create folder', 'Tạo thư mục')}</Button></div></form></Dialog>}
 
-    {modal?.type === 'move' && <Dialog title="Chuyển đến thư mục" onClose={() => setModal(null)}><p className="dialog-description">Chọn một chỗ mới cho ghi chú này.</p><div className="move-options">{workspace.folders.map(f => <button key={f.id} onClick={() => { updateNote(modal.noteId, { folderId: f.id }); setModal(null); changeView(`folder:${f.id}`); setSelectedId(modal.noteId); setToast({ message: `Đã chuyển vào ${f.name}.` }); }}><Folder size={18} /><span>{f.name}</span>{workspace.notes.find(n => n.id === modal.noteId)?.folderId === f.id && <Check size={17} />}</button>)}</div></Dialog>}
+    {modal?.type === 'move' && <Dialog title={t('Move to folder', 'Chuyển đến thư mục')} onClose={() => setModal(null)}><p className="dialog-description">{t('Choose a new folder for this note.', 'Chọn một chỗ mới cho ghi chú này.')}</p><div className="move-options">{workspace.folders.map(f => <button key={f.id} onClick={() => { updateNote(modal.noteId, { folderId: f.id }); setModal(null); changeView(`folder:${f.id}`); setSelectedId(modal.noteId); setToast({ message: `${t('Moved to', 'Đã chuyển vào')} ${f.name}.` }); }}><Folder size={18} /><span>{f.name}</span>{workspace.notes.find(n => n.id === modal.noteId)?.folderId === f.id && <Check size={17} />}</button>)}</div></Dialog>}
 
-    {modal?.type === 'delete' && <Dialog title="Xoá vĩnh viễn ghi chú?" onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || 'Ghi chú mới'}” sẽ bị xoá khỏi ứng dụng. Ông chỉ có thể lấy lại từ bản sao lưu đã xuất trước đó.</p><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>Giữ lại</Button><Button variant="danger" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: 'Đã xoá vĩnh viễn ghi chú.' }); }}>Xoá vĩnh viễn</Button></div></Dialog>}
+    {modal?.type === 'delete' && <Dialog title={t('Delete this note permanently?', 'Xoá vĩnh viễn ghi chú?')} onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || t('New note', 'Ghi chú mới')}” {t('will be deleted. You can only recover it from a previous backup.', 'sẽ bị xoá khỏi ứng dụng. Bạn chỉ có thể khôi phục từ bản sao lưu trước đó.')}</p><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>{t('Keep note', 'Giữ lại')}</Button><Button variant="danger" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: t('Note permanently deleted.', 'Đã xoá vĩnh viễn ghi chú.') }); }}>{t('Delete permanently', 'Xoá vĩnh viễn')}</Button></div></Dialog>}
 
-    {modal?.type === 'settings' && <Dialog title="Cài đặt" onClose={() => { if (!choosing && !importBusy) setModal(null); }}>
-      <p className="dialog-description">Không gian ghi chú của bạn <span className="version-badge">0.1.7</span></p>
-      <div className="setting-row"><div><strong>Giao diện</strong><p>Chọn ánh sáng cho góc viết.</p></div><div className="theme-switch" role="group" aria-label="Giao diện">
-        <ToggleButton variant="ghost" pressed={theme === 'light'} aria-label="Giao diện sáng" onClick={() => setTheme('light')}><Sun size={16} />Sáng</ToggleButton>
-        <ToggleButton variant="ghost" pressed={theme === 'dark'} aria-label="Giao diện tối" onClick={() => setTheme('dark')}><Moon size={16} />Tối</ToggleButton>
+    {modal?.type === 'settings' && <Dialog title={t('Settings', 'Cài đặt')} onClose={() => { if (!choosing && !importBusy) setModal(null); }}>
+      <p className="dialog-description">{t('Your workspace ', 'Không gian ghi chú của bạn ')}<span className="version-badge">0.1.7</span></p>
+      <div className="setting-row"><strong>{t('Language', 'Ngôn ngữ')}</strong>{languagePicker}</div>
+      <div className="setting-row"><div><strong>{t('Appearance', 'Giao diện')}</strong><p>{t('Choose a light or dark theme.', 'Chọn ánh sáng cho góc viết.')}</p></div><div className="theme-switch" role="group" aria-label={t('Appearance', 'Giao diện')}>
+        <ToggleButton variant="ghost" pressed={theme === 'light'} aria-label={t('Light theme', 'Giao diện sáng')} onClick={() => setTheme('light')}><Sun size={16} />{t('Light', 'Sáng')}</ToggleButton>
+        <ToggleButton variant="ghost" pressed={theme === 'dark'} aria-label={t('Dark theme', 'Giao diện tối')} onClick={() => setTheme('dark')}><Moon size={16} />{t('Dark', 'Tối')}</ToggleButton>
       </div></div>
       <AccentPicker value={accent} onChange={setAccent} theme={theme} />
-      <div className="setting-row zoom-setting"><div><strong>Thu phóng ứng dụng</strong><p>Áp dụng cho cả ba cột.</p></div><div className="zoom-controls" role="group" aria-label="Thu phóng ứng dụng">
-        <IconButton label="Thu nhỏ giao diện (Ctrl+-)" disabled={!canZoomOut} onClick={zoomOut}><Minus size={16} /></IconButton>
-        <button className="zoom-value" aria-label="Đặt lại thu phóng (Ctrl+0)" title="Đặt lại 100% (Ctrl+0)" onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
-        <IconButton label="Phóng to giao diện (Ctrl++)" disabled={!canZoomIn} onClick={zoomIn}><Plus size={16} /></IconButton>
+      <div className="setting-row zoom-setting"><div><strong>{t('App zoom', 'Thu phóng ứng dụng')}</strong><p>{t('Applies to all three columns.', 'Áp dụng cho cả ba cột.')}</p></div><div className="zoom-controls" role="group" aria-label={t('App zoom', 'Thu phóng ứng dụng')}>
+        <IconButton label={t('Zoom out (Ctrl+-)', 'Thu nhỏ giao diện (Ctrl+-)')} disabled={!canZoomOut} onClick={zoomOut}><Minus size={16} /></IconButton>
+        <button className="zoom-value" aria-label={t('Reset zoom (Ctrl+0)', 'Đặt lại thu phóng (Ctrl+0)')} title={t('Reset to 100% (Ctrl+0)', 'Đặt lại 100% (Ctrl+0)')} onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
+        <IconButton label={t('Zoom in (Ctrl++)', 'Phóng to giao diện (Ctrl++)')} disabled={!canZoomIn} onClick={zoomIn}><Plus size={16} /></IconButton>
       </div></div>
-      <div className="setting-row column-setting"><div><strong>Độ rộng các cột</strong><p>Kéo đường chia cột. Nhấp đúp để đặt lại.</p></div><Button variant="secondary" onClick={() => setColumnWidths({ ...DEFAULT_COLUMN_WIDTHS })}>Đặt lại</Button></div>
-      <div className="settings-section"><h3><HardDrive size={16} />Ghi chú của bạn</h3><p>{native ? 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.' : 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.'}</p>{vault?.active && <>
+      <div className="setting-row column-setting"><div><strong>{t('Column widths', 'Độ rộng các cột')}</strong><p>{t('Drag a divider to resize. Double-click to reset.', 'Kéo đường chia cột. Nhấp đúp để đặt lại.')}</p></div><Button variant="secondary" onClick={() => setColumnWidths({ ...DEFAULT_COLUMN_WIDTHS })}>{t('Reset', 'Đặt lại')}</Button></div>
+      <div className="settings-section"><h3><HardDrive size={16} />{t('Your notes', 'Ghi chú của bạn')}</h3><p>{native ? t('Notes stay on this device. No account or internet connection is required.', 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.') : t('This preview stores notes in your browser. Export a JSON backup to move them to the desktop app.', 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.')}</p>{vault?.active && <>
           <code className="data-path">{vault.active}</code>
           <div className="backup-actions">
-            <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false, true)}>Đọc lại tệp Markdown</Button>
-            <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false)}>Mở thư mục khác…</Button>
+            <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false, true)}>{t('Reload Markdown files', 'Đọc lại tệp Markdown')}</Button>
+            <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false)}>{t('Open another folder…', 'Mở thư mục khác…')}</Button>
           </div>
-          <p>Đổi thư mục sẽ mở thư viện khác. Ghi chú hiện tại vẫn ở thư mục cũ.</p>
+          <p>{t('Switching folders opens another library. Your notes stay in the previous folder.', 'Đổi thư mục sẽ mở thư viện khác. Ghi chú hiện tại vẫn ở thư mục cũ.')}</p>
         </>}
-        <div className="backup-actions"><Button variant="secondary" onClick={() => void backup()}><ArrowDownToLine size={16} />Xuất bản sao lưu</Button><Button variant="secondary" disabled={importBusy || choosing} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? 'Đang nhập…' : 'Nhập bản sao lưu'}</Button></div><p className="fine-print">Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.</p>
+        <div className="backup-actions"><Button variant="secondary" onClick={() => void backup()}><ArrowDownToLine size={16} />{t('Export backup', 'Xuất bản sao lưu')}</Button><Button variant="secondary" disabled={importBusy || choosing} onClick={() => fileRef.current?.click()}><ArrowUpFromLine size={16} />{importBusy ? t('Importing…', 'Đang nhập…') : t('Import backup', 'Nhập bản sao lưu')}</Button></div><p className="fine-print">{t('Importing JSON adds copies and keeps existing notes intact. Files are stored without encryption.', 'Nhập JSON sẽ thêm các bản sao mới và giữ nguyên ghi chú hiện có. Nội dung được lưu dưới dạng không mã hoá.')}</p>
       </div>
-      <div className="settings-section"><h3><Keyboard size={16} />Một vài lối tắt</h3><dl className="shortcuts"><div><dt>Ghi chú mới</dt><dd><kbd>Ctrl</kbd><kbd>N</kbd></dd></div><div><dt>Tìm ghi chú</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></dd></div><div><dt>Xuất ghi chú</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></dd></div><div><dt>Lưu ngay</dt><dd><kbd>Ctrl</kbd><kbd>S</kbd></dd></div></dl></div>
+      <div className="settings-section"><h3><Keyboard size={16} />{t('Keyboard shortcuts', 'Một vài lối tắt')}</h3><dl className="shortcuts"><div><dt>{t('New note', 'Ghi chú mới')}</dt><dd><kbd>Ctrl</kbd><kbd>N</kbd></dd></div><div><dt>{t('Search notes', 'Tìm ghi chú')}</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></dd></div><div><dt>{t('Export note', 'Xuất ghi chú')}</dt><dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>E</kbd></dd></div><div><dt>{t('Save now', 'Lưu ngay')}</dt><dd><kbd>Ctrl</kbd><kbd>S</kbd></dd></div></dl></div>
     </Dialog>}
 
     {notification}

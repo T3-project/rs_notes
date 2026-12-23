@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { APP_ZOOM_LEVELS, AppZoomController, normalizeZoom, stepZoom } from './app-zoom';
@@ -36,7 +37,7 @@ export function useAppZoom(initialZoom: number, onError: (message: string) => vo
       if (native) await getCurrentWebview().setZoom(level);
       else root.style.zoom = String(level);
     }, publish, () => {
-      errorHandler.current('Không thể đổi mức thu phóng. Mức đã áp dụng được giữ lại. Hãy thử lại.');
+      errorHandler.current(t('Could not change zoom. The previous level is still active. Try again.', 'Không thể đổi mức thu phóng. Mức đã áp dụng được giữ lại. Hãy thử lại.'));
     }, () => setReady(true));
     controller.current = next;
     root.style.setProperty('--app-zoom', '1');

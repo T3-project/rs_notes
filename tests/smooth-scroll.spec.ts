@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './vietnamese';
 
 async function wheel(page: Page, init: Omit<WheelEventInit, 'view' | 'relatedTarget'>, selector = '#scroll') {
   return page.locator(selector).evaluate((element, options) => {

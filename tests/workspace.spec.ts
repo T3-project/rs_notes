@@ -1,0 +1,101 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const settings = (page: Page) => page.locator('.settings-button');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test('English and Ocean are defaults, language changes preserve notes and the live editor', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByLabel('Note title')).toHaveValue('A quiet space for ideas');
+  const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
+  await expect.poll(accent).toBe('#79b9f1');
+  await button(page, 'New note (Ctrl+N)').click();
+  const editor = page.getByRole('textbox', { name: 'Note content' });
+  const original = await editor.elementHandle();
+  await expect(editor.locator('p')).toHaveAttribute('data-placeholder', 'A new idea starts here…');
+  await page.getByLabel('Note title').fill('Giữ nguyên tên');
+  await settings(page).click();
+  await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
+  await button(page, 'Light theme').click();
+  await expect.poll(accent).toBe('#1d5e91');
+  await button(page, 'Tiếng Việt').click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Cài đặt');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Nội dung ghi chú' }).locator('p')).toHaveAttribute('data-placeholder', 'Một ý tưởng mới bắt đầu từ đây…');
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await page.reload();
+  await expect(page.getByLabel('Tiêu đề ghi chú')).toBeVisible();
+  await page.locator('.note-card').filter({ hasText: 'Giữ nguyên tên' }).click();
+  await expect(page.getByLabel('Tiêu đề ghi chú')).toHaveValue('Giữ nguyên tên');
+  await settings(page).click();
+  await button(page, 'English').click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Settings');
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Note title')).toHaveValue('Giữ nguyên tên');
+});
+
+test('an existing Amber preference remains selected', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('moc-notes.preferences.v1', JSON.stringify({ accent: 'amber' })));
+  await page.goto('/');
+  await settings(page).click();
+  await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
+});
+
+test('search stays centered and controls stay in their corners across layout and zoom changes', async ({ page }) => {
+  await page.goto('/');
+  const check = async () => {
+    const frame = (await page.locator('.window-frame').boundingBox())!;
+    const search = (await page.locator('.search-field').boundingBox())!;
+    expect(Math.abs(search.x + search.width / 2 - frame.width / 2)).toBeLessThan(1);
+    const gear = (await settings(page).boundingBox())!;
+    expect(gear.x).toBeLessThan(30);
+    expect(frame.height - gear.y - gear.height).toBeLessThan(30);
+    const navigation = (await page.locator('.document-navigation').boundingBox())!;
+    expect(search.x).toBeGreaterThanOrEqual(navigation.x + navigation.width - 1);
+  };
+  await expect(settings(page)).toBeVisible();
+  await check();
+  const minimize = (await button(page, 'Minimize window').boundingBox())!;
+  const toggle = (await button(page, 'Show folders').boundingBox())!;
+  expect(toggle.x - minimize.x - minimize.width).toBeLessThan(10);
+  await button(page, 'Show folders').click();
+  await check();
+  await button(page, 'Focus mode').click();
+  await check();
+  await button(page, 'Exit focus mode').click();
+  await page.setViewportSize({ width: 720, height: 480 });
+  await check();
+  for (let n = 0; n < 3; n++) await page.keyboard.press('Control+=');
+  await expect(button(page, 'Browse folders')).toBeVisible();
+  await check();
+});
+
+test('both columns slide, become inert when closed, and honor reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const folder = page.locator('#folder-panel');
+  const list = page.locator('#notes-panel');
+  await expect(folder).toBeHidden();
+  await page.evaluate(() => {
+    document.addEventListener('transitionrun', event => {
+      const target = event.target as HTMLElement;
+      if (event.propertyName === 'margin-left') target.dataset.slides = String(Number(target.dataset.slides ?? 0) + 1);
+    });
+  });
+  await button(page, 'Show folders').click();
+  await expect(folder).toHaveAttribute('data-slides', '1');
+  await expect(folder).toHaveCSS('margin-left', '0px');
+  await button(page, 'Focus mode').click();
+  await expect(folder).toHaveAttribute('data-slides', '2');
+  await expect(list).toHaveAttribute('data-slides', '1');
+  await expect(list).toBeHidden();
+  await expect(list).toHaveAttribute('inert', '');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await button(page, 'Exit focus mode').click();
+  await expect(list).toHaveCSS('transition-duration', '0s');
+  await expect(folder).toHaveCSS('transition-duration', '0s');
+  await expect(folder).toHaveCSS('margin-left', '0px');
+  await expect(list).toHaveCSS('margin-left', '0px');
+});
