@@ -20,6 +20,10 @@ export function docToPlainText(content: JSONContent): string {
  * inline HTML tag because CommonMark has no underline syntax. Merged tables,
  * column widths and other presentation details are intentionally not preserved.
  */
+export function markdownBody(content: JSONContent): string {
+  return renderBlock(content).trim() + '\n';
+}
+
 export function docToMarkdown(title: string, content: JSONContent): string {
   const body = renderBlock(content).trim();
   return `# ${escapeText(title.trim() || 'Ghi chú mới')}\n\n${body}\n`;

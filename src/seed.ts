@@ -16,7 +16,7 @@ export function initialWorkspace(): Workspace {
     notes: [
       note('welcome', 'Một khoảng yên cho ý tưởng', 'notes', 0, [
         p('Có những ý tưởng chỉ cần một chỗ để bắt đầu. Một câu viết dở, một việc cần nhớ, hay một điều nho nhỏ trong ngày.'),
-        p('Đây là Mộc. Góc ghi chú riêng trên chiếc máy của bạn.'),
+        p('Đây là rs_notes. Góc ghi chú riêng trên chiếc máy của bạn.'),
         heading('Cứ viết thôi.'),
         p('Ghi chú tự lưu khi bạn viết. Dùng thanh công cụ để thêm tiêu đề, danh sách, checklist hay một chiếc bảng. Mọi thứ ở ngay đây, kể cả khi không có mạng.'),
         { type: 'taskList', content: [task('Tạo một ghi chú đầu tiên', true), task('Gom những ý tưởng vào một thư mục'), task('Dành vài phút để viết điều đang nghĩ')] },
@@ -28,7 +28,7 @@ export function initialWorkspace(): Workspace {
           { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + B / I / U', true), text(' — đậm, nghiêng, gạch chân')] }] },
         ] },
         p('Bạn có thể sửa hoặc xoá những ghi chú mẫu này bất cứ lúc nào.'),
-      ], 'Có những ý tưởng chỉ cần một chỗ để bắt đầu. Đây là Mộc. Góc ghi chú riêng trên chiếc máy của bạn. Cứ viết thôi. Ghi chú tự lưu khi bạn viết. Tạo một ghi chú đầu tiên. Gom những ý tưởng vào một thư mục. Không cần viết thật hay. Chỉ cần bắt đầu. Ctrl N Ctrl Shift F.', true),
+      ], 'Có những ý tưởng chỉ cần một chỗ để bắt đầu. Đây là rs_notes. Góc ghi chú riêng trên chiếc máy của bạn. Cứ viết thôi. Ghi chú tự lưu khi bạn viết. Tạo một ghi chú đầu tiên. Gom những ý tưởng vào một thư mục. Không cần viết thật hay. Chỉ cần bắt đầu. Ctrl N Ctrl Shift F.', true),
       note('small-things', 'Những điều nho nhỏ', 'personal', 0, [
         p('Một buổi sáng không vội. Cà phê còn ấm. Mở cửa sổ và để nắng vào.'),
         heading('Hôm nay mình muốn'),

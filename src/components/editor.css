@@ -1,4 +1,6 @@
 .rich-editor {
+  container-type: inline-size;
+  overflow: visible;
   min-height: 0;
   min-width: 0;
   flex: 1;
@@ -7,25 +9,18 @@
   color: var(--text);
 }
 
-/* The same editor instance can place its toolbar in the app's shared header. */
-.document-formatting-slot { container-type: inline-size; overflow: visible; }
 .editor-toolbar {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 24px;
-  min-height: 60px;
+  padding: 4px var(--p-space-4);
+  min-height: 42px;
   flex: 0 0 auto;
   position: relative;
   z-index: 10;
-}
-.editor-toolbar.is-docked {
-  width: max-content;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 0;
-  margin: 0 auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
 }
 .editor-tools-group {
   display: flex;
@@ -111,14 +106,14 @@
 .editor-compact-options { display: none; }
 
 /* Keep primary actions available in narrow panes; the Aa menu holds the rest. */
-@container (max-width: 420px) {
-  .editor-toolbar.is-docked .editor-type-inline,
-  .editor-toolbar.is-docked .editor-list-secondary,
-  .editor-toolbar.is-docked .editor-insert-secondary,
-  .editor-toolbar.is-docked .editor-history-tools { display: none; }
-  .editor-toolbar.is-docked .editor-compact-options { display: block; }
-  .editor-toolbar.is-docked .editor-tool:not(.editor-format-trigger) { width: 34px; }
-  .editor-toolbar.is-docked { gap: 7px; }
+@container (max-width: 468px) {
+  .editor-toolbar .editor-type-inline,
+  .editor-toolbar .editor-list-secondary,
+  .editor-toolbar .editor-insert-secondary,
+  .editor-toolbar .editor-history-tools { display: none; }
+  .editor-toolbar .editor-compact-options { display: block; }
+  .editor-toolbar .editor-tool:not(.editor-format-trigger) { width: 28px; }
+  .editor-toolbar { gap: 7px; padding: 4px 8px; }
 }
 
 .editor-page-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -198,12 +193,10 @@
 .is-readonly .editor-smooth-caret { display: none; }
 
 @media (max-width: 1120px) {
-  .editor-toolbar:not(.is-docked) { gap: 6px; padding: 10px 18px; flex-wrap: wrap; }
   .editor-page { padding: 24px 32px 64px; }
 }
 .editor-panel.is-narrow .editor-page { padding: 16px 16px 48px; }
 @media (max-width: 700px) {
-  .editor-toolbar:not(.is-docked) { padding: 10px 13px; gap: 7px; }
   .editor-page { padding: 23px 24px 58px; }
   .editor-title { font-size: 22px; }
 }

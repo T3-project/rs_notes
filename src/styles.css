@@ -88,11 +88,10 @@ svg { vertical-align: middle; }
   .list-heading p span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 .list-body-heading { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; min-height: var(--p-panel-toolbar-height); border-bottom: 1px solid var(--border); }
-.list-search-row { display: flex; align-items: center; gap: 4px; margin: 8px 8px 12px; }
-.search-field { display: flex; flex: 1; min-width: 0; height: var(--control-height); align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--control-radius); background: var(--panel); color: var(--muted); border: 1px solid var(--p-control-border); }
+.search-field { display: flex; flex: 1; max-width: 640px; margin-inline: auto; min-width: 0; height: var(--control-height); align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--control-radius); background: var(--panel); color: var(--muted); border: 1px solid var(--p-control-border); }
 .search-field:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .search-field input { border: 0; width: 100%; min-width: 0; background: transparent; color: var(--text); font-size: var(--p-font-size); }
-.search-field kbd { font-size: 16px; opacity: .6; }
+.search-field kbd { font: inherit; font-size: 11px; white-space: nowrap; }
 .search-field button { padding: 0; color: var(--muted); }
 .notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; scroll-padding: 10px; border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
 .note-group h2 { display: flex; align-items: center; gap: 6px; margin: 17px 9px 7px; font-size: var(--p-font-secondary); font-weight: 600; color: var(--muted); }
@@ -118,12 +117,10 @@ svg { vertical-align: middle; }
 
 .editor-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--shell); }
 .editor-panel > :is(.rich-editor, .empty-editor) { margin: 0 var(--p-workspace-inset) var(--p-workspace-inset) var(--half-gap); border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--raised); overflow: hidden; }
-.editor-panel > .rich-editor { overflow: hidden; }
 .editor-panel > .empty-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; }
 .focus-mode .editor-panel > :is(.rich-editor, .empty-editor) { margin-left: var(--p-workspace-inset); }
 .document-topbar { padding: 0 var(--p-titlebar-padding); position: relative; z-index: 25; }
 .document-navigation { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
-.document-formatting-slot { display: flex; align-items: center; justify-content: center; flex: 1; min-width: 0; overflow: visible; }
 .document-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 .save-state { color: var(--muted); display: flex; align-items: center; justify-content: center; width: 22px; height: 28px; flex-shrink: 0; }
 .save-state.saved > svg { color: var(--green); }
@@ -133,7 +130,7 @@ svg { vertical-align: middle; }
 .editor-location { display: inline-flex; align-items: center; gap: 5px; }
 .editor-panel.is-narrow .document-topbar { padding: 0 6px; gap: 4px; }
 .editor-panel.is-narrow .document-actions { gap: 0; }
-.editor-panel.is-narrow .document-actions > :is(.p-icon-button, .save-state) { display: none; }
+.editor-panel.is-narrow .document-actions > :is(.p-icon-button:not([aria-haspopup]), .save-state) { display: none; }
 
 .menu-anchor { position: relative; }
 .dropdown { position: absolute; top: calc(100% + 8px); right: 0; width: 232px; max-width: calc(var(--viewport-width, 100vw) - 24px); max-height: calc(var(--viewport-height, 100dvh) - 120px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); padding: 4px; background: var(--raised); border-radius: var(--panel-radius); box-shadow: 0 14px 40px var(--shadow), 0 1px 3px #0001; z-index: 50; transform: translateX(var(--menu-shift, 0px)); }
@@ -219,9 +216,33 @@ svg { vertical-align: middle; }
 
 /* Keep the client header available while modal content is open. */
 .app-shell:has(.dialog-backdrop) .window-drag-region .p-icon-button,
-.app-shell:has(.dialog-backdrop) .document-formatting-slot,
-.app-shell:has(.dialog-backdrop) .list-heading { pointer-events: none; opacity: .45; }
+.app-shell:has(.dialog-backdrop) .search-field { pointer-events: none; opacity: .45; }
 .focus-mode .document-topbar { padding-left: 8px; padding-right: 8px; }
-.focus-mode .document-formatting-slot { justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+.document-topbar { container-type: inline-size; }
+.search-field > svg { flex-shrink: 0; }
+.search-field button { display: grid; place-items: center; }
+@container (max-width: 520px) {
+  .search-field kbd { display: none; }
+}
+@container (max-width: 320px) {
+  .search-field { padding-inline: 4px; gap: 2px; }
+  .search-field > svg { display: none; }
+}
+.editor-toolbar { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+.editor-page-scroll { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
+.note-row { position: relative; }
+.note-more { display: none; position: absolute; right: 4px; top: 3px; width: 24px; height: 24px; padding: 0; border-radius: var(--control-radius); background: var(--raised); }
+.note-row:is(:hover, :focus-within) .note-more { display: grid; place-items: center; }
+.note-row:is(:hover, :focus-within) .note-card-title { padding-right: 22px; }
+.action-menu { right: auto; z-index: 70; max-height: calc(100% - 12px); }
+.action-menu .menu-heading { text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-body-heading { flex-shrink: 0; }
+.notes-scroll { padding-top: 10px; }
+.startup-screen { overflow: auto; justify-content: safe center; gap: 8px; }
+.startup-screen :is(h1, h2, p) { margin: 0; }
+.startup-screen h2 { font-size: var(--p-font-heading); }
+.startup-screen .data-path { max-width: 100%; margin-top: 8px; }
+.startup-screen .dialog-actions { margin-top: 8px; flex-wrap: wrap; justify-content: center; }

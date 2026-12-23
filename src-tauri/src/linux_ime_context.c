@@ -1,4 +1,4 @@
-/* Public WebKitGTK/GTK3 input-method adapter for Mộc Notes.
+/* Public WebKitGTK/GTK3 input-method adapter for rs_notes.
  * Own the GTK context so its client window can be attached even when Tauri has
  * already realized the webview. Only the preedit underline's color is changed;
  * text, key processing, commits and resets remain owned by GTK/the input method.

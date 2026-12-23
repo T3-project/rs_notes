@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -8,7 +7,7 @@ import { installSmoothScroll } from '../lib/smooth-scroll';
 import { SmoothCaret } from './SmoothCaret';
 import {
   Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
-  List, ListOrdered, ListTodo, Minus, Quote, Redo2, Table2, Type, Underline, Undo2,
+  List, ListOrdered, ListTodo, Minus, MoreHorizontal, Quote, Redo2, Table2, Type, Underline, Undo2,
 } from 'lucide-react';
 import './editor.css';
 
@@ -20,8 +19,8 @@ export interface RichEditorProps {
   meta?: ReactNode;
   editable?: boolean;
   onChange: (content: JSONContent, plainText: string) => void;
+  onEditorMenu?: (event: React.MouseEvent<HTMLElement>, editor: Editor) => void;
   onReady?: (editor: Editor | null) => void;
-  toolbarPortal?: HTMLElement | null;
 }
 
 interface ToolButtonProps {
@@ -54,7 +53,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
  * history; normal content updates never call setContent or disturb an IME session.
  */
 export function RichEditor({
-  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady, toolbarPortal,
+  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady, onEditorMenu,
 }: RichEditorProps) {
   const changeRef = useRef(onChange);
   const readyRef = useRef(onReady);
@@ -189,7 +188,7 @@ export function RichEditor({
   ];
 
   const toolbar = (
-      <div className={`editor-toolbar${toolbarPortal ? ' is-docked' : ''}`} ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
+      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label="Định dạng ghi chú">
         <div className="editor-tools-group editor-typography-tools">
           <div className="editor-menu-anchor">
             <button
@@ -281,12 +280,15 @@ export function RichEditor({
           <ToolButton label="Hoàn tác (Ctrl+Z)" disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label="Làm lại (Ctrl+Shift+Z)" disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
         </div>
+        {onEditorMenu && editor && <button className="editor-tool editor-more" type="button" aria-haspopup="menu"
+          aria-label="Menu chỉnh sửa" onMouseDown={event => event.preventDefault()}
+          onClick={event => { setMenu(null); onEditorMenu(event, editor); }}><MoreHorizontal size={17} /></button>}
       </div>
   );
 
   return (
     <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label="Trình soạn thảo ghi chú">
-      {toolbarPortal ? createPortal(toolbar, toolbarPortal) : toolbar}
+      {toolbar}
       <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">
           {meta && <div className="editor-meta">{meta}</div>}
@@ -303,7 +305,15 @@ export function RichEditor({
               }}
             />
           )}
-          <EditorContent editor={editor} className="editor-document-host" />
+          <EditorContent editor={editor} className="editor-document-host"
+            onContextMenu={event => {
+              if (!editor || editor.view.composing || event.shiftKey || !onEditorMenu) {
+                event.stopPropagation();
+                return;
+              }
+              setMenu(null);
+              onEditorMenu(event, editor);
+            }} />
         </div>
         <SmoothCaret editor={editor} scrollRef={pageScrollRef} enabled={editable} />
       </div>

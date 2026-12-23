@@ -1,0 +1,54 @@
+import { expect, test } from 'vitest';
+import { initialWorkspace } from '../seed';
+import { readVault, planVault, type VaultData } from './vault';
+
+const empty: VaultData = { files: {}, legacy: null, index: null };
+
+test('migrates the old workspace once, preserving rich text and pins across restart', () => {
+  const workspace = initialWorkspace();
+  const migrated = readVault({ ...empty, legacy: workspace })!;
+  const index = planVault(migrated.workspace, migrated);
+  expect(index.documents[0].path).toBe('Ghi chú/Một khoảng yên cho ý tưởng.md');
+  expect(index.documents[0].markdown).toContain('- [x]');
+  const files = Object.fromEntries(index.documents.map(doc => [doc.path!, doc.markdown]));
+  expect(readVault({ index, files, legacy: null })?.workspace).toEqual(workspace);
+});
+
+test('recognizes nested and root files, retaining original bytes until a body edit', () => {
+  const files = { 'Gốc.md': '## Xin chào\r\n\r\n**Đậm**\r\n', 'A/B/Test.md': '- [x] thử' };
+  const first = readVault({ ...empty, files })!;
+  const note = first.workspace.notes.find(n => n.title === 'Gốc')!;
+  expect(note.content.content?.[0].type).toBe('heading');
+  const index = planVault(first.workspace, first);
+  expect(index.documents).toEqual(first.documents);
+  const changed = readVault({ index, files: { 'Gốc.md': 'Từ bên ngoài' }, legacy: null })!;
+  expect(changed.workspace.notes.find(n => n.title === 'Gốc')?.plainText).toBe('Từ bên ngoài');
+  expect(changed.workspace.notes.find(n => n.title === 'Test')?.deletedAt).toBeTruthy();
+});
+
+test('does not reuse a sibling path or expose user-controlled path components', () => {
+  const data = initialWorkspace();
+  data.folders[0].name = '../..';
+  data.notes = data.notes.slice(0, 2).map(n => ({ ...n, title: 'CON', folderId: data.folders[0].id }));
+  const first = planVault(data, null);
+  expect(first.documents[0].path).toMatch(/_CON\.md$/);
+  expect(first.documents[1].path).toMatch(/_CON \(2\)\.md$/);
+  expect(first.documents[0].path).not.toContain('..');
+  const trashed = planVault({ ...data, notes: data.notes.map(n => ({ ...n, deletedAt: n.createdAt })) }, first);
+  expect(trashed.documents.every(d => d.path === null)).toBe(true);
+  expect(planVault(data, trashed).documents).toEqual(first.documents);
+});
+
+test('keeps code fences and literal Markdown distinct through consecutive saves', () => {
+  for (const source of ['```js\ncode\n```\n', '---\ntitle: abc\n---\n\n\nbody\n']) {
+    let index = readVault({ ...empty, files: { 'A.md': source } })!;
+    for (const suffix of ['1', '2']) {
+      const next = structuredClone(index.workspace);
+      const block = next.notes[0].content.content![0];
+      block.content![0].text += suffix;
+      index = planVault(next, index);
+      const body = block.content![0].text;
+      expect(index.documents[0].markdown).toBe(source.startsWith('`') ? '```js\n' + body + '\n```\n' : body);
+    }
+  }
+});

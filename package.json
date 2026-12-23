@@ -1,5 +1,5 @@
 {
-  "name": "moc-notes",
+  "name": "rs_notes",
   "private": true,
   "version": "0.1.7",
   "description": "A quiet, local-first notes app for Linux.",
@@ -24,6 +24,7 @@
     "@tauri-apps/api": "2.13.0",
     "@tiptap/core": "3.35.2",
     "@tiptap/react": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
     "@tiptap/extension-placeholder": "3.35.2",

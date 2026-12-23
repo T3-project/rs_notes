@@ -1,0 +1,618 @@
+// Only roots selected by the native dialog or the Documents shortcut are accepted.
+use crate::{
+    storage::{self, Workspace, MAX_SNAPSHOT_BYTES},
+    write_atomic,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+type Result<T> = std::result::Result<T, String>;
+type Files = BTreeMap<String, String>;
+const INDEX: &str = "workspace.json";
+
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Document {
+    id: String,
+    path: Option<String>,
+    markdown: String,
+    external: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Index {
+    workspace: Workspace,
+    documents: Vec<Document>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Loaded {
+    index: Option<Index>,
+    files: Files,
+    legacy: Option<Workspace>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Location {
+    root: PathBuf,
+    migrate: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Status {
+    active: Option<PathBuf>,
+    suggested: PathBuf,
+    legacy: bool,
+}
+
+pub(crate) struct Vault {
+    config: PathBuf,
+    legacy: PathBuf,
+    suggested: PathBuf,
+    session: Mutex<Option<Session>>,
+}
+
+struct Session {
+    root: PathBuf,
+    files: Files,
+    index: Option<String>,
+    tracked: HashSet<String>,
+    external: HashSet<String>,
+}
+
+fn io(error: std::io::Error) -> String {
+    format!("Lỗi thư mục ghi chú: {error}")
+}
+
+fn read(path: &Path, limit: usize) -> Result<String> {
+    use std::io::Read;
+    let info = fs::symlink_metadata(path).map_err(io)?;
+    if !info.is_file() || info.len() > limit as u64 {
+        return Err(format!("Tệp không hợp lệ hoặc quá lớn: {}", path.display()));
+    }
+    let mut text = String::new();
+    fs::File::open(path)
+        .map_err(io)?
+        .take(limit as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(io)?;
+    if text.len() > limit {
+        return Err("Vượt dung lượng cho phép.".into());
+    }
+    Ok(text)
+}
+
+fn check_dir(path: &Path) -> Result<()> {
+    if !fs::symlink_metadata(path).map_err(io)?.is_dir() {
+        return Err(format!("Không phải thư mục thật: {}", path.display()));
+    }
+    Ok(())
+}
+
+fn ensure_dir(path: &Path) -> Result<()> {
+    if !path.try_exists().map_err(io)? {
+        fs::create_dir(path).map_err(io)?;
+    }
+    check_dir(path)
+}
+
+fn scan(
+    dir: &Path,
+    prefix: &str,
+    files: &mut Files,
+    remaining: &mut usize,
+    depth: usize,
+) -> Result<()> {
+    if depth > 32 {
+        return Err("Cấu trúc thư mục sâu quá 32 cấp.".into());
+    }
+    for entry in fs::read_dir(dir).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let kind = entry.file_type().map_err(io)?;
+        let relative = format!("{prefix}{name}");
+        if kind.is_dir() {
+            scan(
+                &entry.path(),
+                &format!("{relative}/"),
+                files,
+                remaining,
+                depth + 1,
+            )?;
+        } else if kind.is_file() && name.to_lowercase().ends_with(".md") {
+            if files.len() >= 20_000 {
+                return Err("Vượt giới hạn 20.000 ghi chú.".into());
+            }
+            let text = read(&entry.path(), *remaining)?;
+            *remaining -= text.len();
+            files.insert(relative, text);
+        }
+    }
+    Ok(())
+}
+
+fn note_path(root: &Path, relative: &str, create: bool) -> Result<PathBuf> {
+    if relative.matches('/').count() > 32 || !relative.to_lowercase().ends_with(".md") {
+        return Err("Cần tệp Markdown.".into());
+    }
+    let mut path = root.to_owned();
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if part.is_empty()
+            || part.starts_with('.')
+            || part.contains(['\\', ':'])
+            || part.ends_with(['.', ' '])
+        {
+            return Err(format!("Tên tệp không hợp lệ: {part}"));
+        }
+        path.push(part);
+        if parts.peek().is_some() {
+            if create {
+                ensure_dir(&path)?;
+            } else {
+                check_dir(&path)?;
+            }
+        }
+    }
+    Ok(path)
+}
+
+fn create_new(path: &Path, content: &str) -> Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap()).map_err(io)?;
+    file.write_all(content.as_bytes()).map_err(io)?;
+    file.as_file().sync_all().map_err(io)?;
+    file.persist_noclobber(path).map_err(|e| io(e.error))?;
+    Ok(())
+}
+
+impl Vault {
+    pub fn new(data: PathBuf, suggested: PathBuf) -> Self {
+        Self {
+            config: data.join("vault.json"),
+            legacy: data.join("moc-notes.sqlite3"),
+            suggested,
+            session: Mutex::new(None),
+        }
+    }
+
+    fn location(&self) -> Result<Option<Location>> {
+        if !self.config.try_exists().map_err(io)? {
+            return Ok(None);
+        }
+        serde_json::from_str(&read(&self.config, 65536)?)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    }
+
+    fn choose(&self, root: PathBuf) -> Result<()> {
+        let mut session = self.session.lock().map_err(|e| e.to_string())?;
+        let root = root.canonicalize().map_err(io)?;
+        check_dir(&root)?;
+        let meta = root.join(".rs_notes");
+        ensure_dir(&meta)?;
+        tempfile::NamedTempFile::new_in(&meta).map_err(io)?;
+        let location = Location {
+            root,
+            migrate: !self.config.try_exists().map_err(io)?,
+        };
+        fs::create_dir_all(self.config.parent().unwrap()).map_err(io)?;
+        write_atomic(
+            &self.config,
+            &serde_json::to_string(&location).map_err(|e| e.to_string())?,
+        )?;
+        *session = None;
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Loaded> {
+        let mut session = self.session.lock().map_err(|e| e.to_string())?;
+        let location = self.location()?.ok_or("Chưa chọn thư mục.")?;
+        let root = location.root;
+        check_dir(&root)?;
+        let meta = root.join(".rs_notes");
+        check_dir(&meta)?;
+        let path = meta.join(INDEX);
+        let raw = if path.try_exists().map_err(io)? {
+            Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
+        } else {
+            None
+        };
+        let index: Option<Index> = raw
+            .as_ref()
+            .map(|s| serde_json::from_str(s))
+            .transpose()
+            .map_err(|e| format!("Không đọc được chỉ mục, các tệp vẫn được giữ nguyên: {e}"))?;
+        if let Some(index) = &index {
+            index.workspace.validate()?;
+        }
+        let mut files = Files::new();
+        let mut remaining = MAX_SNAPSHOT_BYTES;
+        scan(&root, "", &mut files, &mut remaining, 0)?;
+        let legacy = if location.migrate
+            && index.is_none()
+            && files.is_empty()
+            && self.legacy.try_exists().map_err(io)?
+        {
+            storage::load_legacy(&self.legacy)?
+        } else {
+            None
+        };
+        let documents = index.iter().flat_map(|i| i.documents.iter());
+        let tracked = documents
+            .clone()
+            .filter_map(|doc| doc.path.clone())
+            .collect();
+        let external = documents
+            .filter_map(|doc| {
+                let path = doc.path.as_ref()?;
+                (doc.external || files.get(path) != Some(&doc.markdown)).then(|| path.clone())
+            })
+            .collect();
+        *session = Some(Session {
+            tracked,
+            external,
+            root,
+            index: raw,
+            files: files.clone(),
+        });
+        Ok(Loaded {
+            index,
+            files,
+            legacy,
+        })
+    }
+}
+
+impl Session {
+    fn save(&mut self, workspace: Workspace, documents: Vec<Document>) -> Result<()> {
+        workspace.validate()?;
+        if serde_json::to_vec(&workspace)
+            .map_err(|e| e.to_string())?
+            .len()
+            > MAX_SNAPSHOT_BYTES
+        {
+            return Err("Dữ liệu vượt 64 MiB.".into());
+        }
+        let meta = self.root.join(".rs_notes");
+        check_dir(&self.root)?;
+        check_dir(&meta)?;
+        let index_path = meta.join(INDEX);
+        let mut next = Files::new();
+        let mut seen = HashSet::new();
+        let notes: BTreeMap<_, _> = workspace.notes.iter().map(|n| (&n.id, n)).collect();
+        for doc in &documents {
+            let note = notes.get(&doc.id).ok_or("Thiếu ghi chú.")?;
+            if !seen.insert(&doc.id) || doc.path.is_none() != note.deleted_at.is_some() {
+                return Err("Chỉ mục tệp không hợp lệ.".into());
+            }
+            if let Some(path) = &doc.path {
+                if next.insert(path.clone(), doc.markdown.clone()).is_some() {
+                    return Err("Trùng đường dẫn.".into());
+                }
+            }
+        }
+        if seen.len() != notes.len()
+            || next.values().map(String::len).sum::<usize>() > MAX_SNAPSHOT_BYTES
+        {
+            return Err("Thiếu tệp hoặc thư viện vượt 64 MiB.".into());
+        }
+        let next_external = documents
+            .iter()
+            .filter(|doc| doc.external)
+            .filter_map(|doc| doc.path.clone())
+            .collect();
+        let encoded = serde_json::to_string(&Index {
+            workspace,
+            documents,
+        })
+        .map_err(|e| e.to_string())?;
+        if encoded.len() > MAX_SNAPSHOT_BYTES * 3 {
+            return Err("Chỉ mục quá lớn.".into());
+        }
+        let conflict = |name: &str| {
+            format!("{name} đã thay đổi bên ngoài. Xuất bản sao trước khi mở lại thư mục.")
+        };
+        if index_path.try_exists().map_err(io)? != self.index.is_some()
+            || self
+                .index
+                .as_ref()
+                .is_some_and(|old| read(&index_path, MAX_SNAPSHOT_BYTES * 3).as_ref() != Ok(old))
+        {
+            return Err(conflict(INDEX));
+        }
+        // An unrelated Markdown file must be indexed unchanged before the
+        // application can move, replace or trash it.
+        for (path, old) in &self.files {
+            if !self.tracked.contains(path) && next.get(path) != Some(old) {
+                return Err(conflict(path));
+            }
+        }
+        // Check the entire change set before touching any live document.
+        for (name, old) in &self.files {
+            if next.get(name) == Some(old) {
+                continue;
+            }
+            let path = note_path(&self.root, name, false)?;
+            if read(&path, MAX_SNAPSHOT_BYTES).as_ref() != Ok(old) {
+                return Err(conflict(name));
+            }
+        }
+        // Save external sources before the first edit. The editor supports a
+        // subset of Markdown, so serialization can normalize unknown syntax.
+        for name in &self.external {
+            let Some(old) = self.files.get(name) else {
+                continue;
+            };
+            if next.get(name) == Some(old) {
+                continue;
+            }
+            let originals = meta.join("originals");
+            ensure_dir(&originals)?;
+            let mut backup = tempfile::Builder::new()
+                .prefix("source-")
+                .suffix(".md")
+                .tempfile_in(&originals)
+                .map_err(io)?;
+            backup.write_all(old.as_bytes()).map_err(io)?;
+            backup.as_file().sync_all().map_err(io)?;
+            backup.keep().map_err(|e| io(e.error))?;
+        }
+        let mut created = Vec::new();
+        let mut replaced = Vec::new();
+        let result = (|| {
+            for (name, text) in &next {
+                if self.files.contains_key(name) {
+                    continue;
+                }
+                let path = note_path(&self.root, name, true)?;
+                create_new(&path, text)?;
+                created.push((path, text));
+            }
+            for (name, old) in &self.files {
+                if next.get(name) == Some(old) {
+                    continue;
+                }
+                let path = note_path(&self.root, name, false)?;
+                if read(&path, MAX_SNAPSHOT_BYTES).as_ref() != Ok(old) {
+                    return Err(conflict(name));
+                }
+                if let Some(text) = next.get(name) {
+                    write_atomic(&path, text)?;
+                } else {
+                    fs::remove_file(&path).map_err(io)?;
+                }
+                replaced.push((path, old, next.get(name)));
+            }
+            if let Some(old) = &self.index {
+                if read(&index_path, MAX_SNAPSHOT_BYTES * 3).as_ref() != Ok(old) {
+                    return Err(conflict(INDEX));
+                }
+                write_atomic(&index_path, &encoded)
+            } else {
+                create_new(&index_path, &encoded)
+            }
+        })();
+        if let Err(error) = result {
+            // Do not overwrite an intervening external edit during rollback.
+            for (path, old, expected) in replaced {
+                if let Some(text) = expected {
+                    if read(&path, MAX_SNAPSHOT_BYTES).as_ref() != Ok(text) {
+                        return Err(conflict(&path.to_string_lossy()));
+                    }
+                    write_atomic(&path, old)?;
+                } else {
+                    create_new(&path, old)?;
+                }
+            }
+            for (path, text) in created {
+                if read(&path, MAX_SNAPSHOT_BYTES).as_ref() == Ok(text) {
+                    fs::remove_file(path).map_err(io)?;
+                }
+            }
+            return Err(error);
+        }
+        self.tracked = next.keys().cloned().collect();
+        self.external = next_external;
+        self.files = next;
+        self.index = Some(encoded);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn vault_status(vault: State<'_, Vault>) -> Result<Status> {
+    Ok(Status {
+        active: vault.location()?.map(|l| l.root),
+        suggested: vault.suggested.clone(),
+        legacy: vault.legacy.is_file(),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn choose_vault(app: tauri::AppHandle, suggested: bool) -> Result<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<Vault>();
+        let root = if suggested {
+            fs::create_dir_all(&vault.suggested).map_err(io)?;
+            vault.suggested.clone()
+        } else {
+            let mut dialog = app.dialog().file().set_title("Chọn thư mục ghi chú");
+            if let Some(window) = app.get_webview_window("main") {
+                dialog = dialog.set_parent(&window);
+            }
+            let Some(folder) = dialog.blocking_pick_folder() else {
+                return Ok(false);
+            };
+            folder.into_path().map_err(|e| e.to_string())?
+        };
+        vault.choose(root)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn load_workspace(app: tauri::AppHandle) -> Result<Loaded> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().load())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn save_workspace(
+    app: tauri::AppHandle,
+    workspace: Workspace,
+    documents: Vec<Document>,
+) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<Vault>();
+        let mut session = vault.session.lock().map_err(|e| e.to_string())?;
+        session
+            .as_mut()
+            .ok_or("Hãy mở lại thư mục.")?
+            .save(workspace, documents)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample() -> Workspace {
+        serde_json::from_value(json!({
+            "version": 1, "folders":[{"id":"a","name":"Thử"}],
+            "notes":[{"id":"1","folderId":"a","title":"Ví dụ","content":{"type":"doc"},
+                "plainText":"", "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z",
+                "pinned":true, "deletedAt":null}]
+        })).unwrap()
+    }
+
+    fn doc(path: &str, text: &str) -> Document {
+        Document {
+            id: "1".into(),
+            path: Some(path.into()),
+            markdown: text.into(),
+            external: false,
+        }
+    }
+
+    fn vault_at(dir: &Path) -> Vault {
+        let vault = Vault::new(dir.join("app"), dir.join("notes"));
+        assert!(vault.location().unwrap().is_none());
+        fs::create_dir(&vault.suggested).unwrap();
+        vault.choose(vault.suggested.clone()).unwrap();
+        vault.load().unwrap();
+        vault
+    }
+
+    #[test]
+    fn move_trash_restore_and_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let save = |data: Workspace, file| {
+            vault
+                .session
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .save(data, vec![file])
+        };
+        let first = "Thử/Ví dụ.md";
+        let second = "Mới.md";
+        save(sample(), doc(first, "xin chào")).unwrap();
+        assert_eq!(vault.load().unwrap().files[first], "xin chào");
+        save(sample(), doc(second, "xin chào")).unwrap();
+        assert!(!vault.suggested.join(first).exists());
+        let mut deleted = sample();
+        deleted.notes[0].deleted_at = Some(deleted.notes[0].created_at.clone());
+        let mut hidden = doc(second, "xin chào");
+        hidden.path = None;
+        save(deleted, hidden).unwrap();
+        assert!(!vault.suggested.join(second).exists());
+        save(sample(), doc(first, "xin chào")).unwrap();
+        fs::write(vault.suggested.join(first), "external").unwrap();
+        assert!(save(sample(), doc(first, "new")).is_err());
+        assert_eq!(vault.load().unwrap().files[first], "external");
+        save(sample(), doc(first, "normalized")).unwrap();
+        let backup = fs::read_dir(vault.suggested.join(".rs_notes/originals"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(fs::read_to_string(backup.path()).unwrap(), "external");
+    }
+
+    #[test]
+    fn refuse_traversal_collisions_and_untracked_removals() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        for name in [
+            "../escape.md",
+            "/tmp/a.md",
+            ".rs_notes/secret.md",
+            "C:/a.md",
+            "folder/../../b.md",
+            "a.txt",
+        ] {
+            assert!(note_path(&vault.suggested, name, true).is_err());
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path(), vault.suggested.join("link")).unwrap();
+            assert!(note_path(&vault.suggested, "link/out.md", true).is_err());
+        }
+        let target = vault.suggested.join("other.md");
+        fs::write(&target, "user text").unwrap();
+        let save = |path| {
+            vault
+                .session
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .save(sample(), vec![doc(path, "different")])
+        };
+        assert!(save("other.md").is_err());
+        vault.load().unwrap();
+        assert!(save("new.md").is_err());
+        assert_eq!(fs::read_to_string(target).unwrap(), "user text");
+    }
+
+    #[test]
+    fn migration_reads_sqlite_without_writing_or_reimporting() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let db = storage::Database::new(vault.legacy.clone());
+        db.with_connection(|c| storage::save(c, &sample())).unwrap();
+        drop(db);
+        let before = fs::read(&vault.legacy).unwrap();
+        assert_eq!(vault.load().unwrap().legacy, Some(sample()));
+        vault
+            .session
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .save(sample(), vec![doc("new.md", "content")])
+            .unwrap();
+        assert!(vault.load().unwrap().legacy.is_none());
+        assert_eq!(fs::read(&vault.legacy).unwrap(), before);
+    }
+}

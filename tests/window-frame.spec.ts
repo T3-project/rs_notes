@@ -36,8 +36,8 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
 
 /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
  * This is not a substitute for testing window movement/transparency in GNOME. */
-async function installNativeWindowMock(page: Page, options: { tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
-  await page.addInitScript(({ tiled = false, holdFrameQuery = false, holdZoom = false }) => {
+async function installNativeWindowMock(page: Page, options: { firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
+  await page.addInitScript(({ firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
@@ -144,8 +144,9 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
               mock.trace.push('destroy');
               mock.destroyed = true;
               return;
-            case 'load_workspace': return structuredClone(mock.savedWorkspace);
-            case 'data_location': return '/test/moc-notes/notes.db';
+            case 'choose_vault': firstRun = !args.suggested; return !firstRun;
+            case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
+            case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
             case 'window_frame_state': {
               const snapshot = { tiled: mock.tiled };
               if (mock.holdFrameQuery) {
@@ -185,6 +186,7 @@ async function installNativeWindowMock(page: Page, options: { tiled?: boolean; h
     });
   }, options);
   await page.goto('/');
+  if (options.firstRun) return;
   await expect(titleInput(page)).toBeVisible();
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
 }
@@ -451,4 +453,16 @@ test('native zoom requests are serialized and a failed change preserves the appl
   await page.keyboard.press('Control+Digit0');
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+});
+
+test('first launch waits for a vault choice, and cancelling the picker writes nothing', async ({ page }) => {
+  await installNativeWindowMock(page, { firstRun: true });
+  await page.getByText('Chọn thư mục khác…').click();
+  await expect(page.getByText('Dùng thư mục mặc định')).toBeEnabled();
+  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toBeNull();
+  await page.getByText('Dùng thư mục mặc định').click();
+  await expect(titleInput(page)).toBeVisible();
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  const files = await page.evaluate(() => window.__mocWindowMock.calls.find(c => c.command === 'save_workspace')?.args.documents);
+  expect(files).toHaveLength(4);
 });

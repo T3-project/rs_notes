@@ -1,46 +1,20 @@
 mod storage;
+mod vault;
 mod window_chrome;
 #[cfg(target_os = "linux")]
 mod linux_ime;
 
 use serde::Deserialize;
 use std::{io::Write, path::Path};
-use storage::{Database, Workspace};
-use tauri::{Manager, State};
+
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
-
-#[tauri::command]
-async fn load_workspace(database: State<'_, Database>) -> Result<Option<Workspace>, String> {
-    let database = database.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        database.with_connection(|connection| storage::load(connection))
-    })
-    .await
-    .map_err(|error| format!("Không thể đọc dữ liệu: {error}"))?
-}
-
-#[tauri::command]
-async fn save_workspace(
-    database: State<'_, Database>,
-    workspace: Workspace,
-) -> Result<(), String> {
-    let database = database.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        database.with_connection(|connection| storage::save(connection, &workspace))
-    })
-    .await
-    .map_err(|error| format!("Không thể lưu dữ liệu: {error}"))?
-}
-
-#[tauri::command]
-fn data_location(database: State<'_, Database>) -> String {
-    database.path.to_string_lossy().into_owned()
-}
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ExportKind {
     Markdown,
+    Text,
     Json,
 }
 
@@ -48,6 +22,7 @@ impl ExportKind {
     fn extension(self) -> &'static str {
         match self {
             Self::Markdown => "md",
+            Self::Text => "txt",
             Self::Json => "json",
         }
     }
@@ -55,6 +30,7 @@ impl ExportKind {
     fn label(self) -> &'static str {
         match self {
             Self::Markdown => "Markdown",
+            Self::Text => "Văn bản thuần",
             Self::Json => "Bản sao lưu JSON",
         }
     }
@@ -113,7 +89,7 @@ async fn export_document(
         let mut dialog = app
             .dialog()
             .file()
-            .set_title("Xuất từ Mộc Notes")
+            .set_title("Xuất từ rs_notes")
             .set_file_name(suggested_filename(&suggested_name, kind))
             .add_filter(kind.label(), &[kind.extension()]);
         if let Some(window) = app.get_webview_window("main") {
@@ -143,24 +119,23 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let path = app.path().app_data_dir()?.join("moc-notes.sqlite3");
-            // Open lazily so a database error reaches the recovery UI instead of
-            // terminating the process before the frontend can explain it.
-            app.manage(Database::new(path));
+            let documents = app.path().document_dir().or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))?;
+            app.manage(vault::Vault::new(app.path().app_data_dir()?, documents.join("rs_notes")));
             #[cfg(target_os = "linux")]
             linux_ime::configure(app)?;
             window_chrome::configure(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            load_workspace,
-            save_workspace,
-            data_location,
+            vault::vault_status,
+            vault::choose_vault,
+            vault::load_workspace,
+            vault::save_workspace,
             export_document,
             window_chrome::window_frame_state
         ])
         .run(tauri::generate_context!())
-        .expect("Mộc Notes could not start");
+        .expect("rs_notes could not start");
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ import type { Note, View, Workspace } from '../types';
 import { validateRichDocument } from './schema';
 
 export const emptyDocument = (): JSONContent => ({ type: 'doc', content: [{ type: 'paragraph' }] });
+export const ROOT_FOLDER = 'rs_notes-root';
 export const MAX_NOTES = 20000;
 export const MAX_FOLDERS = 1000;
 export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
@@ -67,7 +68,7 @@ function validateDocument(value: unknown, depth = 0): asserts value is JSONConte
 }
 
 export function validateWorkspace(value: unknown): Workspace {
-  if (!object(value) || value.version !== 1 || !Array.isArray(value.folders) || !Array.isArray(value.notes)) throw new Error('Đây không phải bản sao lưu Mộc Notes phiên bản 1.');
+  if (!object(value) || value.version !== 1 || !Array.isArray(value.folders) || !Array.isArray(value.notes)) throw new Error('Đây không phải bản sao lưu rs_notes phiên bản 1.');
   if (value.folders.length < 1 || value.folders.length > MAX_FOLDERS || value.notes.length > MAX_NOTES) throw new Error('Số lượng thư mục hoặc ghi chú không hợp lệ.');
   const folderIds = new Set<string>();
   for (const folder of value.folders) {

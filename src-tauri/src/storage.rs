@@ -1,13 +1,11 @@
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, OpenFlags};
+#[cfg(test)]
+use rusqlite::{params, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::HashSet,
-    fs,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{collections::HashSet, path::Path};
+#[cfg(test)]
+use std::{fs, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 
 const SCHEMA_VERSION: i32 = 1;
 const MAX_FOLDERS: usize = 1_000;
@@ -108,12 +106,24 @@ fn validate_timestamp(timestamp: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn load_legacy(path: &Path) -> Result<Option<Workspace>, String> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("Không mở được dữ liệu cũ: {e}"))?;
+    let version: i32 = db.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != SCHEMA_VERSION { return Err("Phiên bản SQLite chưa được hỗ trợ.".into()); }
+    load(&db)
+}
+
+// Only tests create legacy databases. The application never writes to SQLite.
+#[cfg(test)]
 #[derive(Clone)]
 pub(crate) struct Database {
     pub path: PathBuf,
     connection: Arc<Mutex<Option<Connection>>>,
 }
 
+#[cfg(test)]
 impl Database {
     pub fn new(path: PathBuf) -> Self {
         Self {
@@ -137,6 +147,7 @@ impl Database {
     }
 }
 
+#[cfg(test)]
 fn open_database(path: &Path) -> Result<Connection, String> {
     let parent = path
         .parent()
@@ -166,6 +177,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
     Ok(connection)
 }
 
+#[cfg(test)]
 fn initialize_schema(connection: &mut Connection) -> Result<(), String> {
     let version: i32 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -220,6 +232,7 @@ pub(crate) fn load(connection: &Connection) -> Result<Option<Workspace>, String>
         .transpose()
 }
 
+#[cfg(test)]
 pub(crate) fn save(connection: &mut Connection, workspace: &Workspace) -> Result<(), String> {
     workspace.validate()?;
     let payload = serde_json::to_string(workspace).map_err(|error| error.to_string())?;

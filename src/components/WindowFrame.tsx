@@ -196,7 +196,7 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
   return <WindowChromeContext.Provider value={chrome}><div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
     {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label="Thanh công cụ cửa sổ">
       <WindowControls />
-      <span className="window-startup-title">Mộc Notes</span>
+      <span className="window-startup-title">rs_notes</span>
     </WindowDragRegion>}
     <div className="window-content">{children}</div>
     {appWindow && !tiled && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>
