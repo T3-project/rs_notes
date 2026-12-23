@@ -18,6 +18,9 @@
     "check": "tsc -b"
   },
   "dependencies": {
+    "@pleiades/design": "file:vendor/pleiades/pleiades-design-0.1.0.tgz",
+    "@pleiades/theme": "file:vendor/pleiades/pleiades-theme-0.1.0.tgz",
+    "@pleiades/ui": "file:vendor/pleiades/pleiades-ui-0.1.0.tgz",
     "@tauri-apps/api": "2.13.0",
     "@tiptap/core": "3.35.2",
     "@tiptap/react": "3.35.2",
