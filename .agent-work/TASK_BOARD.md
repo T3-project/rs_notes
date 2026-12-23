@@ -36,3 +36,4 @@ TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE. BLOCKED ghi kè
 | Q3 | Codex | P0 | L3 | tests, docs, .agent-work | Xác minh, đối chiếu ảnh desktop và cập nhật tài liệu | DONE | 38 unit, 45 E2E, 10 Rust, 3 phiên desktop |
 | L4 | Codex | P1 | Q3 | App.tsx, RichEditor.tsx, editor.css, styles.css, workspace.spec.ts, ảnh workspace | Nút tập trung nằm trong panel kể cả khi trống | DONE | Review ảnh, 9 độ rộng, TypeScript, 45/45 E2E và build debug Linux |
 | L5 | Codex | P1 | L4 | App.tsx, use-note-selection.ts, styles.css, multi-select.spec.ts, README | Ctrl chọn nhiều ghi chú và thao tác theo nhóm | DONE | Review, 49 E2E, 38 unit, TypeScript, build debug Linux |
+| Q5 | Codex | P0 | L5 | vault.rs, lib.rs, vault.ts, vault.test.ts, README và báo cáo | Bảo vệ tệp, rà soát chỉ mục, giữ Markdown gốc | DONE | Review diff, 39 unit, 49 E2E, 12 Rust, Clippy, build và 3 phiên Linux |

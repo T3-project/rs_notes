@@ -103,7 +103,7 @@ async fn export_document(
         let path = file
             .into_path()
             .map_err(|error| format!("{}: {error}", t("Invalid export path", "Đường dẫn xuất không hợp lệ")))?;
-        write_atomic(&path, &content)?;
+        app.state::<vault::Vault>().export(&path, &content)?;
         Ok(Some(path.to_string_lossy().into_owned()))
     })
     .await

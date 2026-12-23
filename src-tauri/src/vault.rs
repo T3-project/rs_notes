@@ -242,6 +242,45 @@ impl Vault {
         Ok(())
     }
 
+    pub(crate) fn export(&self, path: &Path, content: &str) -> Result<()> {
+        // Serialize the destination check and write with autosave. Resolve the
+        // parent too, since a folder selected in the dialog can be an alias.
+        let session = self.session.lock().map_err(|e| e.to_string())?;
+        let parent = path
+            .parent()
+            .ok_or("Missing export directory")?
+            .canonicalize()
+            .map_err(io)?;
+        let name = path.file_name().ok_or("Missing export filename")?;
+        let internal = parent
+            .components()
+            .any(|part| part.as_os_str().eq_ignore_ascii_case(".rs_notes"));
+        let app_file = parent == self.config.parent().unwrap().canonicalize().map_err(io)?
+            && (name.eq_ignore_ascii_case("vault.json")
+                || name
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .starts_with("moc-notes.sqlite3"));
+        let in_vault = session
+            .as_ref()
+            .is_some_and(|s| parent.starts_with(&s.root));
+        let markdown = path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
+        if internal || app_file || (in_vault && markdown && path.try_exists().map_err(io)?) {
+            return Err(t(
+                "Choose another file. This file is managed by rs_notes.",
+                "Tệp này do rs_notes quản lý. Hãy chọn tệp khác.",
+            )
+            .into());
+        }
+        if in_vault && markdown {
+            create_new(path, content)
+        } else {
+            write_atomic(path, content)
+        }
+    }
+
     fn load(&self) -> Result<Loaded> {
         let mut session = self.session.lock().map_err(|e| e.to_string())?;
         let location = self
@@ -272,6 +311,7 @@ impl Vault {
             })?;
         if let Some(index) = &index {
             index.workspace.validate()?;
+            validate_documents(&index.workspace, &index.documents)?;
         }
         let mut files = Files::new();
         let mut remaining = MAX_SNAPSHOT_BYTES;
@@ -311,6 +351,37 @@ impl Vault {
     }
 }
 
+// Validate both directions before trusting an index read from disk. A broken
+// mapping must never turn into a rename or deletion during reconciliation.
+fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<()> {
+    let mut remaining: BTreeMap<_, _> = workspace.notes.iter().map(|n| (&n.id, n)).collect();
+    let mut paths = HashSet::new();
+    let mut size = 0;
+    for doc in documents {
+        let note = remaining.remove(&doc.id).ok_or(t(
+            "Invalid note ID in index.",
+            "Mã ghi chú trong chỉ mục không hợp lệ.",
+        ))?;
+        if doc.path.is_none() != note.deleted_at.is_some() {
+            return Err(t("Invalid file index.", "Chỉ mục tệp không hợp lệ.").into());
+        }
+        if let Some(path) = &doc.path {
+            if !paths.insert(path) {
+                return Err(t("Duplicate file path.", "Trùng đường dẫn.").into());
+            }
+            size += doc.markdown.len();
+        }
+    }
+    if !remaining.is_empty() || size > MAX_SNAPSHOT_BYTES {
+        return Err(t(
+            "Files are missing or the library exceeds 64 MiB.",
+            "Thiếu tệp hoặc thư viện vượt 64 MiB.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 impl Session {
     fn save(&mut self, workspace: Workspace, documents: Vec<Document>) -> Result<()> {
         workspace.validate()?;
@@ -325,31 +396,15 @@ impl Session {
         check_dir(&self.root)?;
         check_dir(&meta)?;
         let index_path = meta.join(INDEX);
-        let mut next = Files::new();
-        let mut seen = HashSet::new();
-        let notes: BTreeMap<_, _> = workspace.notes.iter().map(|n| (&n.id, n)).collect();
-        for doc in &documents {
-            let note = notes
-                .get(&doc.id)
-                .ok_or(t("Missing note.", "Thiếu ghi chú."))?;
-            if !seen.insert(&doc.id) || doc.path.is_none() != note.deleted_at.is_some() {
-                return Err(t("Invalid file index.", "Chỉ mục tệp không hợp lệ.").into());
-            }
-            if let Some(path) = &doc.path {
-                if next.insert(path.clone(), doc.markdown.clone()).is_some() {
-                    return Err(t("Duplicate file path.", "Trùng đường dẫn.").into());
-                }
-            }
-        }
-        if seen.len() != notes.len()
-            || next.values().map(String::len).sum::<usize>() > MAX_SNAPSHOT_BYTES
-        {
-            return Err(t(
-                "Files are missing or the library exceeds 64 MiB.",
-                "Thiếu tệp hoặc thư viện vượt 64 MiB.",
-            )
-            .into());
-        }
+        validate_documents(&workspace, &documents)?;
+        let next: Files = documents
+            .iter()
+            .filter_map(|doc| {
+                doc.path
+                    .as_ref()
+                    .map(|path| (path.clone(), doc.markdown.clone()))
+            })
+            .collect();
         let next_external = documents
             .iter()
             .filter(|doc| doc.external)
@@ -570,6 +625,64 @@ mod tests {
         vault.choose(vault.suggested.clone()).unwrap();
         vault.load().unwrap();
         vault
+    }
+
+    #[test]
+    fn export_preserves_library_and_private_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let note = vault.suggested.join("Note.MD");
+        vault.export(&note, "original").unwrap();
+        let index = vault.suggested.join(".rs_notes/workspace.json");
+        let before = fs::read(&vault.config).unwrap();
+        for path in [&note, &index, &vault.config, &vault.legacy] {
+            assert!(vault.export(path, "overwrite").is_err());
+        }
+        #[cfg(unix)]
+        {
+            let alias = dir.path().join("alias");
+            std::os::unix::fs::symlink(&vault.suggested, &alias).unwrap();
+            assert!(vault.export(&alias.join("Note.MD"), "overwrite").is_err());
+        }
+        assert_eq!(fs::read_to_string(note).unwrap(), "original");
+        assert_eq!(fs::read(&vault.config).unwrap(), before);
+        assert!(!index.exists());
+        let backup = vault.suggested.join("backup.json");
+        vault.export(&backup, "{}").unwrap();
+        vault.export(&backup, "updated").unwrap();
+        assert_eq!(fs::read_to_string(backup).unwrap(), "updated");
+    }
+
+    #[test]
+    fn inconsistent_index_is_rejected_before_reconciliation() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let path = vault.suggested.join(".rs_notes/workspace.json");
+        let mut workspace = sample();
+        let mut other = workspace.notes[0].clone();
+        other.id = "2".into();
+        workspace.notes.push(other);
+        let first = doc("one.md", "original");
+        let mut second = first.clone();
+        second.id = "2".into();
+        let mut index = Index {
+            workspace,
+            documents: vec![first, second],
+        };
+        let rejects = |idx: &Index| {
+            let bytes = serde_json::to_vec(idx).unwrap();
+            fs::write(&path, &bytes).unwrap();
+            assert!(vault.load().is_err());
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        };
+        rejects(&index);
+        index.documents[1].path = None;
+        rejects(&index);
+        index.documents[1].path = Some("two.md".into());
+        index.documents[1].id = "1".into();
+        rejects(&index);
+        index.documents.pop();
+        rejects(&index);
     }
 
     #[test]

@@ -197,6 +197,7 @@ Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu
 - Mỗi ghi chú đang dùng có một tệp `.md` UTF-8. Tên tệp dựa trên tiêu đề, có thể rút gọn, thay ký tự cấm và thêm số để tránh trùng. Thư mục con được tạo khi lưu ghi chú đầu tiên. Đổi tên hoặc chuyển ghi chú sẽ cập nhật đường dẫn. Ứng dụng giữ lại thư mục trống trên đĩa.
 - Khi mở thư viện hoặc chọn **Đọc lại tệp Markdown**, ứng dụng đọc các tệp được thêm và sửa bên ngoài. Tệp biến mất được đưa vào thùng rác trong ứng dụng. Đổi tên bên ngoài được hiểu là mất tệp cũ và thêm tệp mới. Thư mục và tệp bắt đầu bằng dấu chấm cùng liên kết tượng trưng được bỏ qua.
 - Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
+- Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
 - Hỗ trợ Markdown thông dụng. Một số nội dung như YAML đầu tệp, HTML và ảnh mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
 
 ### Sao lưu và khôi phục

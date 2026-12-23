@@ -52,3 +52,16 @@ test('keeps code fences and literal Markdown distinct through consecutive saves'
     }
   }
 });
+
+test('Tiptap trailing paragraph does not turn an external file into a fenced code block', () => {
+  const source = '---\ntitle: Test\n---\n\nBody';
+  let index = readVault({ ...empty, files: { 'Note.md': source } })!;
+  const edit = structuredClone(index.workspace);
+  edit.notes[0].content.content!.push({ type: 'paragraph' });
+  index = planVault(edit, index);
+  expect(index.documents[0].markdown).toBe(source);
+  expect(index.documents[0].external).toBe(true);
+  const next = structuredClone(edit);
+  next.notes[0].content.content![0].content![0].text += '!';
+  expect(planVault(next, index).documents[0].markdown).toBe(source + '!');
+});

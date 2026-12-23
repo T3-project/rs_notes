@@ -54,3 +54,12 @@ Sau bfd08b0, đã chạy lại toàn bộ kiểm thử trên nhánh feat/rs-note
 - Đạt TypeScript ứng dụng và tests, 38/38 unit, 49/49 Playwright Chromium, build Tauri Linux debug. Chưa thử thao tác đa chọn trực tiếp trong webview native.
 - Bốn ca mới kiểm tra Ctrl, Shift, Ctrl+A theo focus, ghim và bỏ ghim khi danh sách đổi thứ tự, xuất JSON, chuyển thư mục, nhân bản, thùng rác, hoàn tác, khôi phục và xác nhận xóa. Lượt đầu ca nhân bản đếm nhầm trong thư mục hiện tại. Đã chuyển về danh sách tất cả trước khi đối chiếu.
 - [Ảnh menu thao tác nhóm tiếng Việt ở 720 × 480](ocean/multi-select.png). IDs chọn chỉ tồn tại trong phiên, mỗi thao tác ghi theo nhóm dùng một lần cập nhật workspace.
+
+## Rà soát trước PR
+
+- Chặn xuất đè Markdown trong thư viện đang mở, chỉ mục, cấu hình và SQLite cũ. Đã kiểm thử cả đường dẫn qua symlink thư mục trên Linux.
+- Kiểm tra liên kết giữa ghi chú và tệp khi đọc và ghi chỉ mục. Kiểm thử chỉ mục thiếu tệp, trùng đường dẫn, trùng ID hoặc sai trạng thái thùng rác.
+- Tái hiện và sửa lỗi lưu Markdown có YAML thành khối mã sau khi Tiptap tự thêm đoạn trống. Kiểm thử cả lần sửa nội dung tiếp theo.
+- npm ci, npm ls, npm run check, TypeScript riêng cho tests, 39/39 Vitest, 49/49 Playwright Chromium, 12/12 Cargo test --locked và Clippy --all-targets với -D warnings đều đạt.
+- Build frontend và Tauri debug Linux thành công. Vite cảnh báo chunk chính khoảng 809 kB sau minify. Ba phiên desktop cô lập đọc được tệp tiếng Việt trên Wayland và tạo đúng bốn tệp mẫu mỗi ngôn ngữ trên XWayland.
+- Chưa xác minh Windows, Xorg thuần, thao tác đóng cửa sổ trong ba phiên trên hoặc nhập liệu với Fcitx/IBus thật.

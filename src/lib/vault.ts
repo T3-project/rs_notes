@@ -92,6 +92,16 @@ function segment(name: string) {
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem) ? '_' + stem : stem;
 }
 
+// The raw Markdown fallback is a code block containing the entire file.
+// StarterKit can append a trailing paragraph even without a text edit.
+function literalSource(note: Note): string | undefined {
+  const [first, ...rest] = note.content.content ?? [];
+  if (first?.type !== 'codeBlock') return undefined;
+  const raw = (first.content ?? []).map(child => child.text).join('');
+  if (!rest.length || (rest.length === 1 && rest[0].type === 'paragraph' && !rest[0].content?.length)) return raw;
+  return raw + '\n\n' + markdownBody({ type: 'doc', content: rest });
+}
+
 export function planVault(workspace: Workspace, previous: VaultIndex | null): VaultIndex {
   const docs = new Map(previous?.documents.map(doc => [doc.id, doc]));
   const oldNotes = new Map(previous?.workspace.notes.map(note => [note.id, note]));
@@ -104,16 +114,11 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
     const old = oldNotes.get(note.id);
     const folder = folders.get(note.folderId)!;
     const sameContent = prior && old && (old.content === note.content || JSON.stringify(old.content) === JSON.stringify(note.content));
-    const external = Boolean(sameContent && prior?.external);
-    const rawBlock = note.content.content?.length === 1 && note.content.content[0].type === 'codeBlock';
-    // A literal fallback already contains the whole file. A fenced Markdown
-    // block contains only its inner text and still needs its fences on disk.
-    const oldBlock = old?.content.content?.[0];
-    const literal = prior && oldBlock?.type === 'codeBlock' && old?.content.content?.length === 1
-      && (oldBlock.content ?? []).map(child => child.text).join('') === prior.markdown;
+    // Real fenced blocks store only the inner code and still need fences.
+    const literal = !sameContent && prior && old && literalSource(old) === prior.markdown;
     const markdown = sameContent ? prior.markdown
-      : literal && rawBlock ? (note.content.content![0].content ?? []).map(child => child.text).join('')
-      : markdownBody(note.content);
+      : (literal ? literalSource(note) : undefined) ?? markdownBody(note.content);
+    const external = Boolean(prior?.external && markdown === prior.markdown);
     let path = prior?.path ?? null;
     if (note.deletedAt) path = null;
     else if (!path || !old || old.title !== note.title || old.folderId !== note.folderId || oldFolders.get(note.folderId) !== folder) {
