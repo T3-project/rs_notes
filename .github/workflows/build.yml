@@ -1,0 +1,87 @@
+name: Build packages
+on:
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.packages.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux
+            runner: ubuntu-22.04
+          - target: windows
+            runner: windows-2025
+          - target: arch
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.stamp.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stamp disposable manifests and both lockfiles
+        id: stamp
+        shell: bash
+        run: |
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF_TYPE == tag ]]; then
+            version=$(node .github/scripts/version.mjs stable "$GITHUB_REF_NAME")
+          else
+            version=$(node .github/scripts/version.mjs rolling "$GITHUB_RUN_NUMBER")
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir out
+      - if: matrix.target != 'arch'
+        uses: ./.github/actions/setup
+      - name: Windows x64 NSIS
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup target add x86_64-pc-windows-msvc
+          npm run tauri icon -- public/icon.svg --output src-tauri/target/windows-icons
+          npm run tauri build -- --ci --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+          $path = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $files = @(Get-ChildItem $path -File -Filter '*-setup.exe')
+          if ($files.Count -ne 1 -or !$files[0].Length) { throw 'Expected one non-empty NSIS installer' }
+          Copy-Item $files[0].FullName out/
+      - name: Build DEB and RPM together and check both packages
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y rpm dpkg-dev
+          npm run tauri build -- --ci --bundles deb,rpm -- --locked
+          bash .github/scripts/verify-linux.sh "$VERSION"
+          cp src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm} out/
+          sudo apt-get install -y ./out/*.deb
+          docker run --rm -v "$PWD/out:/packages:ro" registry.fedoraproject.org/fedora:latest \
+            bash -euc 'dnf -y install /packages/*.rpm
+              rpm -q rs-notes
+              ldd /usr/bin/rs_notes > /tmp/libs
+              cat /tmp/libs
+              if grep -q "not found" /tmp/libs; then exit 1; fi'
+      - name: Build and install with pacman in a disposable Arch container
+        if: matrix.target == 'arch'
+        shell: bash
+        run: |
+          packaging/arch/prepare.sh "$RUNNER_TEMP/input"
+          docker run --rm -v "$RUNNER_TEMP/input:/input:ro" -v "$PWD/out:/output" \
+            -v "$PWD/.github/scripts:/scripts:ro" archlinux:base \
+            bash -ec 'bash /scripts/test-versions.sh && bash /scripts/arch-build.sh "$1"' _ "${VERSION/+/.}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+          compression-level: 0

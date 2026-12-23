@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "publisher": "lehs-dev",
+    "homepage": "https://github.com/lehs-dev/rs_notes",
+    "license": "LicenseRef-Proprietary",
+    "linux": {
+      "deb": {
+        "section": "editors",
+        "depends": [
+          "libwebkit2gtk-4.1-0 (>= 2.40)", "libc6 (>= 2.35)", "libgcc-s1", "libgstreamer1.0-0",
+          "libgdk-pixbuf-2.0-0", "libcairo2", "libsoup-3.0-0", "libglib2.0-0",
+          "libjavascriptcoregtk-4.1-0", "libdbus-1-3"
+        ],
+        "files": {
+          "/usr/share/doc/rs-notes/copyright": "../packaging/NOTICE",
+          "/usr/share/doc/rs-notes/PLEIADES": "../vendor/pleiades/LICENSE"
+        }
+      },
+      "rpm": {
+        "depends": [
+          "glibc", "gstreamer1", "libgcc", "gdk-pixbuf2", "cairo", "libsoup3", "glib2",
+          "libjavascriptcoregtk-4.1.so.0()(64bit)", "libdbus-1.so.3()(64bit)"
+        ],
+        "files": {
+          "/usr/share/licenses/rs-notes/NOTICE": "../packaging/NOTICE",
+          "/usr/share/licenses/rs-notes/PLEIADES": "../vendor/pleiades/LICENSE"
+        }
+      }
+    }
+  }
+}

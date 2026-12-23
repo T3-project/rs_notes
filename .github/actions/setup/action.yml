@@ -1,0 +1,31 @@
+name: Desktop toolchain
+description: Install the locked frontend and native build prerequisites
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+          libgtk-3-dev libdbus-1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev \
+          libxdo-dev file
+        pkg-config --atleast-version=2.40 webkit2gtk-4.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        cache: npm
+    - shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --component clippy
+        rustup default stable
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+        key: cargo-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-
+    - shell: bash
+      run: npm ci

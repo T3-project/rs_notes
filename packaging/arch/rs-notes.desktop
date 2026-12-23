@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=rs_notes
+Comment=Write and organize local Markdown notes
+Exec=rs_notes
+Icon=rs-notes
+Categories=Office;
+Terminal=false
