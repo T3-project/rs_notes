@@ -83,7 +83,10 @@ jobs:
         shell: bash
         run: |
           docker run --rm -v "$PWD/site:/site" -v "$PWD/.github/scripts:/scripts:ro" \
-            archlinux:base bash /scripts/snapshot.sh /site "${VERSION/+/.}"
+            archlinux:base bash -ec '
+              pacman -Syu --noconfirm --needed diffutils
+              bash /scripts/snapshot.sh /site "$1"
+            ' _ "${VERSION/+/.}"
           echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Stage complete Pages snapshot
         id: pages
