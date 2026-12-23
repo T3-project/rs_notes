@@ -27,7 +27,7 @@ pub fn configure(app: &tauri::App) -> tauri::Result<()> {
                 // IM context, with weak lifecycle connections to this widget.
                 let installed = unsafe { moc_notes_install_ime_context(view.to_glib_none().0) };
                 if installed == 0 {
-                    eprintln!("Mộc Notes: could not configure preedit styling; using WebKit's input context.");
+                    eprintln!("rs_notes: could not configure preedit styling; using WebKit's input context.");
                 }
             }
             if let Some(context) = view.input_method_context() {

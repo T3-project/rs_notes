@@ -1,4 +1,4 @@
-import { test, expect, type Download, type Page } from '@playwright/test';
+import { test, expect, type Download, type Page } from './vietnamese';
 
 const WORKSPACE_KEY = 'moc-notes.workspace.v1';
 const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
@@ -135,7 +135,8 @@ test('Markdown exports and JSON backups round-trip; corrupt import cannot replac
   await createNote(page, 'Bản ghi tiếng Việt', 'Nội dung xuất ra ngoài.');
   await saved(page);
   const markdownDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Xuất Markdown (Ctrl+Shift+E)', exact: true }).click();
+  await page.keyboard.press('Control+Shift+e');
+  await page.getByRole('button', { name: 'Markdown (.md)' }).click();
   const markdown = await markdownDownload;
   expect(markdown.suggestedFilename()).toBe('Bản ghi tiếng Việt.md');
   expect(await readDownload(markdown)).toBe('# Bản ghi tiếng Việt\n\nNội dung xuất ra ngoài.\n');
@@ -173,4 +174,78 @@ test('corrupt stored data is reported and kept intact instead of silently reset'
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
   await expect(page.getByText('Không mở được dữ liệu ghi chú.', { exact: true })).toBeVisible();
   expect(await page.evaluate(key => localStorage.getItem(key), WORKSPACE_KEY)).toBe(corrupt);
+});
+
+test('titlebar search and in-panel toolbar work with the persisted accent', async ({ page }) => {
+  const search = page.locator('.document-topbar .search-field');
+  expect((await search.boundingBox())!.width).toBeGreaterThan(400);
+  await expect(page.locator('.rich-editor > .editor-toolbar')).toBeVisible();
+  await page.keyboard.press('Control+Shift+f');
+  await expect(search.locator('input')).toBeFocused();
+  await page.getByRole('button', { name: 'Cài đặt và sao lưu' }).click();
+  await expect(page.getByRole('radio')).toHaveCount(8);
+  await page.getByText('Tím', { exact: true }).click();
+  const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
+  await expect.poll(accent).toBe('#c2a1ff');
+  await page.getByRole('button', { name: 'Giao diện sáng' }).click();
+  await expect.poll(accent).toBe('#6845a5');
+  await page.reload();
+  await expect.poll(accent).toBe('#6845a5');
+});
+
+test('note menus target the clicked card, and folder actions accept keyboard and right-click', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  const original = await titleInput(page).inputValue();
+  const card = page.locator('.note-row').nth(1);
+  const name = await card.locator('.note-card-title span').innerText();
+  await card.locator('.note-card').click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toHaveAccessibleName(name);
+  await menu.getByRole('menuitem', { name: 'Ghim ghi chú' }).click();
+  await expect(titleInput(page)).toHaveValue(original);
+  const pinned = page.locator('.note-row').filter({ hasText: name });
+  await expect(pinned.locator('.card-pin')).toBeAttached();
+  await pinned.hover();
+  await pinned.locator('.note-more').click();
+  await menu.getByText('Nhân bản').click();
+  await expect(titleInput(page)).toHaveValue(name + ' (bản sao)');
+  await page.getByRole('button', { name: 'Hiện thư mục' }).click();
+  const row = page.locator('.folder-row').filter({ hasText: 'Cá nhân' });
+  await row.click({ button: 'right' });
+  await expect(menu).toHaveAccessibleName('Cá nhân');
+  await page.keyboard.press('End');
+  await expect(menu.getByText('Thêm thư mục')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await row.hover();
+  await row.locator('.folder-rename').click();
+  await menu.getByText('Ghi chú mới ở đây').click();
+  await expect(titleInput(page)).toHaveValue('');
+  await expect(page.locator('.list-heading h1')).toHaveText('Cá nhân');
+});
+
+test('export offers plain text and a reimportable single-note backup', async ({ page }) => {
+  await createNote(page, 'Tiêu đề', 'Tài liệu');
+  for (const [label, ext] of [['Văn bản thuần (.txt)', 'txt'], ['Ghi chú đầy đủ (.json)', 'json']]) {
+    await page.keyboard.press('Control+Shift+e');
+    const pending = page.waitForEvent('download');
+    await page.getByText(label, { exact: true }).click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe('Tiêu đề.' + ext);
+    const data = await readDownload(file);
+    if (ext === 'txt') expect(data).toBe('Tiêu đề\n\nTài liệu');
+    else expect(JSON.parse(data).notes).toHaveLength(1);
+  }
+});
+
+test('editor menus preserve the selection and apply formatting from either mouse button', async ({ page }) => {
+  await createNote(page, 'Chỉnh sửa', 'Nội dung thử');
+  const body = documentInput(page);
+  await body.press('Control+a');
+  await page.getByRole('button', { name: 'Menu chỉnh sửa' }).click();
+  await page.getByRole('menuitem', { name: 'In đậm', exact: true }).click();
+  await expect(body.locator('strong')).toHaveText('Nội dung thử');
+  await body.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hoàn tác', exact: true }).click();
+  await expect(body.locator('strong')).toHaveCount(0);
+  await expect(body).toHaveText('Nội dung thử');
 });

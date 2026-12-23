@@ -1,0 +1,139 @@
+import { t } from './i18n';
+import { MarkdownManager } from '@tiptap/markdown';
+import { docToPlainText, markdownBody } from './export';
+import { ROOT_FOLDER, emptyDocument, newNote, validateWorkspace } from './model';
+import { richContentExtensions } from './schema';
+import type { Note, Workspace } from '../types';
+
+export interface VaultDocument {
+  id: string;
+  path: string | null;
+  markdown: string;
+  external: boolean;
+}
+export interface VaultIndex { workspace: Workspace; documents: VaultDocument[] }
+export interface VaultData {
+  index: VaultIndex | null;
+  files: Record<string, string>;
+  legacy: Workspace | null;
+}
+
+const manager = new MarkdownManager({ extensions: richContentExtensions() });
+
+function parseFile(markdown: string, note: Note) {
+  if (!markdown.trim()) return emptyDocument();
+  // Keep unsupported Markdown visible, including embeds, YAML and raw HTML.
+  try {
+    if (/^---\r?\n|!\[|<\/?[a-z][^>]*>/i.test(markdown)) throw new Error('Literal Markdown');
+    // The parser leaves optional keys like marks: undefined on text nodes.
+    // Validate the exact JSON representation sent over IPC.
+    const content: Note['content'] = JSON.parse(JSON.stringify(manager.parse(markdown)));
+    if (!docToPlainText(content) && !content.content?.length) throw new Error('Empty parse');
+    validateWorkspace({ version: 1, folders: [{ id: note.folderId, name: 'Markdown' }], notes: [{ ...note, content }] });
+    return content;
+  } catch {
+    return { type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: markdown }] }] };
+  }
+}
+
+// Reconcile by relative path. The rich document cache is valid only while the
+// corresponding Markdown still matches exactly, including line endings.
+export function readVault({ index, files, legacy }: VaultData): VaultIndex | null {
+  const paths = Object.keys(files).sort();
+  if (!index && !paths.length) return legacy ? { workspace: validateWorkspace(legacy), documents: [] } : null;
+  const old = index ? validateWorkspace(index.workspace) : null;
+  const folders = old?.folders.slice() ?? [];
+  const notes: Note[] = [];
+  const documents: VaultDocument[] = [];
+  const previous = new Map(index?.documents.map(doc => [doc.id, doc]));
+  const used = new Set<string>();
+  const now = new Date().toISOString();
+  for (const note of old?.notes ?? []) {
+    const doc = previous.get(note.id);
+    if (!doc) throw new Error(t('The index is missing a note file.', 'Chỉ mục thiếu tệp ghi chú.'));
+    // Only in-app Trash survives without a file. Missing live files were deleted externally.
+    if (note.deletedAt) {
+      notes.push(note);
+      documents.push(doc);
+      continue;
+    }
+    if (doc.path === null || !Object.hasOwn(files, doc.path)) continue;
+    used.add(doc.path);
+    const markdown = files[doc.path];
+    if (markdown === doc.markdown) {
+      notes.push(note);
+      documents.push(doc);
+    } else {
+      const content = parseFile(markdown, note);
+      notes.push({ ...note, content, updatedAt: now, plainText: docToPlainText(content) });
+      documents.push({ ...doc, markdown, external: true });
+    }
+  }
+  for (const path of paths) {
+    if (used.has(path)) continue;
+    const slash = path.lastIndexOf('/');
+    const directory = path.slice(0, Math.max(0, slash));
+    let folder = folders.find(f => directory ? f.name === directory && f.id !== ROOT_FOLDER : f.id === ROOT_FOLDER);
+    if (!folder) {
+      folder = { id: directory ? crypto.randomUUID() : ROOT_FOLDER, name: directory || t('Root folder', 'Thư mục gốc') };
+      folders.push(folder);
+    }
+    const note = newNote(folder.id, now);
+    note.title = path.slice(slash + 1, -3);
+    note.content = parseFile(files[path], note);
+    note.plainText = docToPlainText(note.content);
+    notes.push(note);
+    documents.push({ id: note.id, path, markdown: files[path], external: true });
+  }
+  return { workspace: validateWorkspace({ version: 1, folders, notes }), documents };
+}
+
+function segment(name: string) {
+  const clean = name.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim().replace(/^\.+|[. ]+$/g, '');
+  const stem = Array.from(clean).slice(0, 60).join('').trim().replace(/\.+$/, '') || t('New note', 'Ghi chú mới');
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem) ? '_' + stem : stem;
+}
+
+// The raw Markdown fallback is a code block containing the entire file.
+// StarterKit can append a trailing paragraph even without a text edit.
+function literalSource(note: Note): string | undefined {
+  const [first, ...rest] = note.content.content ?? [];
+  if (first?.type !== 'codeBlock') return undefined;
+  const raw = (first.content ?? []).map(child => child.text).join('');
+  if (!rest.length || (rest.length === 1 && rest[0].type === 'paragraph' && !rest[0].content?.length)) return raw;
+  return raw + '\n\n' + markdownBody({ type: 'doc', content: rest });
+}
+
+export function planVault(workspace: Workspace, previous: VaultIndex | null): VaultIndex {
+  const docs = new Map(previous?.documents.map(doc => [doc.id, doc]));
+  const oldNotes = new Map(previous?.workspace.notes.map(note => [note.id, note]));
+  const oldFolders = new Map(previous?.workspace.folders.map(folder => [folder.id, folder.name]));
+  const folders = new Map(workspace.folders.map(folder => [folder.id, folder.name]));
+  const reserved = new Set(previous?.documents.map(doc => doc.path?.toLowerCase()));
+  const suffixes = new Map<string, number>();
+  const documents = workspace.notes.map(note => {
+    const prior = docs.get(note.id);
+    const old = oldNotes.get(note.id);
+    const folder = folders.get(note.folderId)!;
+    const sameContent = prior && old && (old.content === note.content || JSON.stringify(old.content) === JSON.stringify(note.content));
+    // Real fenced blocks store only the inner code and still need fences.
+    const literal = !sameContent && prior && old && literalSource(old) === prior.markdown;
+    const markdown = sameContent ? prior.markdown
+      : (literal ? literalSource(note) : undefined) ?? markdownBody(note.content);
+    const external = Boolean(prior?.external && markdown === prior.markdown);
+    let path = prior?.path ?? null;
+    if (note.deletedAt) path = null;
+    else if (!path || !old || old.title !== note.title || old.folderId !== note.folderId || oldFolders.get(note.folderId) !== folder) {
+      const directory = note.folderId === ROOT_FOLDER ? '' : folder.split('/').map(segment).join('/') + '/';
+      const base = directory + segment(note.title);
+      path = base + '.md';
+      const key = base.toLowerCase();
+      let suffix = suffixes.get(key) ?? 2;
+      while (reserved.has(path.toLowerCase()) && path !== prior?.path) path = base + ' (' + suffix++ + ').md';
+      suffixes.set(key, suffix);
+      reserved.add(path.toLowerCase());
+    }
+    return { id: note.id, path, markdown, external };
+  });
+  return { workspace, documents };
+}

@@ -1,13 +1,12 @@
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use crate::i18n::t;
+use rusqlite::{Connection, OptionalExtension, OpenFlags};
+#[cfg(test)]
+use rusqlite::{params, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    collections::HashSet,
-    fs,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{collections::HashSet, path::Path};
+#[cfg(test)]
+use std::{fs, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 
 const SCHEMA_VERSION: i32 = 1;
 const MAX_FOLDERS: usize = 1_000;
@@ -46,20 +45,20 @@ pub(crate) struct Workspace {
 impl Workspace {
     pub fn validate(&self) -> Result<(), String> {
         if self.version != 1 {
-            return Err("Phiên bản dữ liệu chưa được hỗ trợ. Hãy cập nhật ứng dụng.".into());
+            return Err(t("Unsupported data version. Please update the app.", "Phiên bản dữ liệu chưa được hỗ trợ. Hãy cập nhật ứng dụng.").into());
         }
         if self.folders.is_empty() || self.folders.len() > MAX_FOLDERS || self.notes.len() > MAX_NOTES {
-            return Err("Số lượng ghi chú hoặc thư mục vượt giới hạn bản này.".into());
+            return Err(t("Too many notes or folders.", "Số lượng ghi chú hoặc thư mục vượt giới hạn bản này.").into());
         }
 
         let mut folders = HashSet::new();
         for folder in &self.folders {
             validate_id(&folder.id)?;
             if !folders.insert(folder.id.as_str()) {
-                return Err("Dữ liệu có mã thư mục bị trùng.".into());
+                return Err(t("Duplicate folder ID.", "Dữ liệu có mã thư mục bị trùng.").into());
             }
             if folder.name.trim().is_empty() || folder.name.chars().count() > 120 {
-                return Err("Tên thư mục không hợp lệ.".into());
+                return Err(t("Invalid folder name.", "Tên thư mục không hợp lệ.").into());
             }
         }
 
@@ -67,19 +66,19 @@ impl Workspace {
         for note in &self.notes {
             validate_id(&note.id)?;
             if !notes.insert(note.id.as_str()) {
-                return Err("Dữ liệu có mã ghi chú bị trùng.".into());
+                return Err(t("Duplicate note ID.", "Dữ liệu có mã ghi chú bị trùng.").into());
             }
             if !folders.contains(note.folder_id.as_str()) {
-                return Err("Ghi chú tham chiếu đến thư mục không tồn tại.".into());
+                return Err(t("A note references a missing folder.", "Ghi chú tham chiếu đến thư mục không tồn tại.").into());
             }
             if note.title.chars().count() > 1_000 || note.plain_text.len() > MAX_SNAPSHOT_BYTES {
-                return Err("Một ghi chú vượt giới hạn dung lượng.".into());
+                return Err(t("A note exceeds the size limit.", "Một ghi chú vượt giới hạn dung lượng.").into());
             }
             if !note.content.is_object()
                 || note.content.get("type").and_then(Value::as_str) != Some("doc")
                 || note.content.get("content").is_some_and(|value| !value.is_array())
             {
-                return Err("Nội dung ghi chú không có định dạng hợp lệ.".into());
+                return Err(t("Invalid note format.", "Nội dung ghi chú không có định dạng hợp lệ.").into());
             }
             for timestamp in [&note.created_at, &note.updated_at] {
                 validate_timestamp(timestamp)?;
@@ -94,7 +93,7 @@ impl Workspace {
 
 fn validate_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
-        return Err("Mã dữ liệu không hợp lệ.".into());
+        return Err(t("Invalid ID.", "Mã dữ liệu không hợp lệ.").into());
     }
     Ok(())
 }
@@ -103,17 +102,29 @@ fn validate_timestamp(timestamp: &str) -> Result<(), String> {
     // The frontend writes ISO 8601 strings from Date.toISOString(). The length
     // bound also keeps damaged/imported metadata from growing without limit.
     if timestamp.is_empty() || timestamp.len() > 64 || !timestamp.contains('T') {
-        return Err("Ngày của ghi chú không hợp lệ.".into());
+        return Err(t("Invalid note date.", "Ngày của ghi chú không hợp lệ.").into());
     }
     Ok(())
 }
 
+pub(crate) fn load_legacy(path: &Path) -> Result<Option<Workspace>, String> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("{}: {e}", t("Could not open previous library", "Không mở được dữ liệu cũ")))?;
+    let version: i32 = db.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != SCHEMA_VERSION { return Err(t("Unsupported SQLite schema version.", "Phiên bản SQLite chưa được hỗ trợ.").into()); }
+    load(&db)
+}
+
+// Only tests create legacy databases. The application never writes to SQLite.
+#[cfg(test)]
 #[derive(Clone)]
 pub(crate) struct Database {
     pub path: PathBuf,
     connection: Arc<Mutex<Option<Connection>>>,
 }
 
+#[cfg(test)]
 impl Database {
     pub fn new(path: PathBuf) -> Self {
         Self {
@@ -137,6 +148,7 @@ impl Database {
     }
 }
 
+#[cfg(test)]
 fn open_database(path: &Path) -> Result<Connection, String> {
     let parent = path
         .parent()
@@ -166,6 +178,7 @@ fn open_database(path: &Path) -> Result<Connection, String> {
     Ok(connection)
 }
 
+#[cfg(test)]
 fn initialize_schema(connection: &mut Connection) -> Result<(), String> {
     let version: i32 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -204,15 +217,15 @@ pub(crate) fn load(connection: &Connection) -> Result<Option<Workspace>, String>
             |row| row.get(0),
         )
         .optional()
-        .map_err(|error| format!("Không thể đọc dữ liệu: {error}"))?;
+        .map_err(|error| format!("{}: {error}", t("Could not read data", "Không thể đọc dữ liệu")))?;
 
     payload
         .map(|payload| {
             if payload.len() > MAX_SNAPSHOT_BYTES {
-                return Err("Tệp dữ liệu vượt giới hạn 64 MiB của bản này.".into());
+                return Err(t("The library exceeds the 64 MiB size limit.", "Tệp dữ liệu vượt giới hạn 64 MiB của bản này.").into());
             }
             let workspace: Workspace = serde_json::from_str(&payload).map_err(|error| {
-                format!("Dữ liệu không đọc được; bản hiện tại và bản trước được giữ nguyên: {error}")
+                format!("{}: {error}", t("Could not read the library. Both snapshots are intact", "Dữ liệu không đọc được; bản hiện tại và bản trước được giữ nguyên"))
             })?;
             workspace.validate()?;
             Ok(workspace)
@@ -220,6 +233,7 @@ pub(crate) fn load(connection: &Connection) -> Result<Option<Workspace>, String>
         .transpose()
 }
 
+#[cfg(test)]
 pub(crate) fn save(connection: &mut Connection, workspace: &Workspace) -> Result<(), String> {
     workspace.validate()?;
     let payload = serde_json::to_string(workspace).map_err(|error| error.to_string())?;

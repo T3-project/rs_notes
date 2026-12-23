@@ -70,13 +70,13 @@ fn configure_linux(app: &tauri::App, state: FrameStateStore) -> tauri::Result<()
         return Ok(());
     }
     let Some(titlebar) = gtk_window.titlebar() else {
-        eprintln!("Mộc Notes: no existing GTK client titlebar; keeping the current window frame.");
+        eprintln!("rs_notes: no existing GTK client titlebar; keeping the current window frame.");
         return Ok(());
     };
 
     let provider = gtk::CssProvider::new();
     if let Err(error) = provider.load_from_data(include_bytes!("window_chrome.css")) {
-        eprintln!("Mộc Notes: could not configure window shadow: {error}");
+        eprintln!("rs_notes: could not configure window shadow: {error}");
         return Ok(());
     }
     let context = gtk_window.style_context();

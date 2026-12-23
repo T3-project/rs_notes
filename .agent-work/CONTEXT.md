@@ -1,0 +1,1 @@
+rs_notes, React 19 và Tauri 2, Pleiades Modern Compact. Desktop dùng thư mục Markdown và chỉ mục Tiptap. Giữ IME, zoom, SaveQueue và preferences. Chỉ làm trong phạm vi file của task. Không quét repo, cài đặt, commit hay push.

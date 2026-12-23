@@ -1,8 +1,8 @@
-# Kiến trúc Mộc Notes
+# Kiến trúc rs_notes
 
-## Các lựa chọn của bản đầu
+## Tổng quan
 
-Giao diện React quản lý danh sách ghi chú, lựa chọn thư mục và trạng thái trình soạn thảo. Tiptap giữ tài liệu rich text dạng JSON. Trên desktop, frontend gọi các command Tauri để đọc và lưu workspace bằng Rust/SQLite. Trong trình duyệt, cùng giao diện dùng adapter `localStorage` để xem thử và phát triển.
+Giao diện React quản lý danh sách ghi chú, lựa chọn thư mục và trạng thái trình soạn thảo. Tiptap giữ tài liệu rich text dạng JSON. Trên desktop, frontend gọi các command Tauri để đọc và lưu workspace bằng Rust trong thư mục do người dùng chọn. Trong trình duyệt, cùng giao diện dùng adapter `localStorage` để xem thử và phát triển.
 
 Mục tiêu là một ứng dụng cá nhân, một tiến trình và một người dùng trên máy. Thiết kế hiện tại chưa phải cơ chế cộng tác hay đồng bộ giữa nhiều thiết bị.
 
@@ -28,15 +28,21 @@ type Workspace = {
 
 `JSONContent` là tài liệu Tiptap, không phải chuỗi HTML tùy ý. `plainText` dùng cho tìm kiếm và phần xem trước. `deletedAt` phân biệt ghi chú đang dùng với ghi chú trong thùng rác, giúp khôi phục mà không phải tái tạo nội dung.
 
-SQLite lưu toàn bộ workspace trong một giao dịch. Cách này giữ logic của MVP đơn giản, nhưng số byte ghi lại tăng theo kích thước toàn bộ bộ ghi chú. Khi dữ liệu lớn lên, nên chuyển sang bảng `notes`, `folders`, cập nhật từng ghi chú và chỉ mục tìm kiếm; phải có migration từ `version: 1` trước khi đổi định dạng.
+## Lưu trữ desktop
 
-Backend dùng một hàng trong bảng `workspace_store`, lưu snapshot hiện tại, snapshot ngay trước đó, revision và thời điểm ghi. SQLite chạy WAL với `synchronous = FULL`; mutex tuần tự hóa thao tác cơ sở dữ liệu. Plugin single-instance giới hạn ứng dụng ở một tiến trình để tránh hai cửa sổ giữ hai snapshot khác nhau. Snapshot trước đó chỉ là dữ liệu phục vụ khả năng phục hồi, chưa có giao diện lịch sử phiên bản và không thay thế bản sao lưu độc lập.
+`vault_status` trả vị trí hiện tại và thư mục Documents đề xuất. `choose_vault` lấy đường dẫn từ hộp thoại native hoặc đường dẫn đề xuất. Cấu hình trong `app_data_dir/vault.json` dùng lại identifier `dev.moc.notes`. `load_workspace` đọc chỉ mục và quét tối đa 32 cấp thư mục. Chỉ lần chọn đầu với thư viện rỗng mới đọc `workspace_store` qua kết nối SQLite read-only. Mã khởi tạo và ghi SQLite chỉ biên dịch cho test.
 
-Giới hạn bản đầu: tối đa 1.000 thư mục, 20.000 ghi chú và snapshot/bản sao lưu JSON tối đa 64 MiB. JSON xuất ở dạng gọn. Đây là giới hạn kiểm tra dữ liệu, chưa phải cam kết hiệu năng ở kích thước tối đa. Khi nhập, ứng dụng kiểm tra cả workspace hợp nhất để tránh hai bản sao lưu riêng lẻ hợp lệ tạo ra kết quả vượt giới hạn. Adapter trình duyệt còn chịu quota `localStorage`, có thể thấp hơn giới hạn định dạng; lỗi ghi được chuyển lên giao diện.
+`src/lib/vault.ts` ghép tệp với ID theo đường dẫn tương đối. Nếu nội dung trùng bản Markdown trong chỉ mục, giữ nguyên tài liệu Tiptap. Tệp mới hoặc thay đổi được phân tích bằng `@tiptap/markdown` với schema chung, kiểm tra trước khi hiển thị và giữ nguyên nguồn đến khi sửa nội dung. Đường dẫn con hiển thị thành tên thư mục dạng `A/B`. Tải lại thủ công hoặc mở lại ứng dụng để đọc thay đổi bên ngoài.
+
+Tệp Markdown trên đĩa là nguồn dữ liệu cho ghi chú đang dùng. Khi tệp thiếu, `readVault()` bỏ cả ghi chú và mục tương ứng trong `documents`. Ghi chú đã xóa trong ứng dụng có `deletedAt` và `path: null` nên vẫn được giữ để khôi phục. `planVault()` chỉ lập kế hoạch cho ghi chú trong workspace sau đối soát. Ngay cả khi xóa tệp cuối cùng, thư viện vẫn có chỉ mục rỗng và không nạp lại dữ liệu mẫu. Nếu bản lưu cũ cố tạo lại đường dẫn còn trong chỉ mục nhưng đã mất khi quét, Rust báo xung đột trước khi ghi.
+
+`SaveQueue` tuần tự hóa các snapshot. `save_workspace` chạy ngoài luồng UI, giữ mutex trên phiên thư viện. Rust kiểm tra đường dẫn, trạng thái chỉ mục và các tệp sắp sửa, lưu bản gốc bên ngoài trước lần thay đổi đầu tiên. Tệp mới dùng `persist_noclobber`. Tệp sửa được thay thế qua tệp tạm trong cùng thư mục. Chỉ mục `.rs_notes/workspace.json` được ghi sau cùng. Lần lưu lỗi sẽ thử khôi phục thay đổi. Mất điện giữa các thao tác vẫn có thể để lại thư viện cập nhật một phần. Chi phí IPC và ghi chỉ mục tăng theo toàn workspace, dù chỉ ghi lại các tệp Markdown thay đổi. Single-instance giới hạn ứng dụng ở một tiến trình. Chưa có khóa giữa các trình soạn thảo bên ngoài.
+
+Giới hạn hiện tại là 1.000 thư mục, 20.000 ghi chú và snapshot/bản sao lưu JSON tối đa 64 MiB. JSON xuất ở dạng gọn. Đây là giới hạn kiểm tra dữ liệu, chưa phải cam kết hiệu năng ở kích thước tối đa. Khi nhập, ứng dụng kiểm tra cả workspace hợp nhất để tránh hai bản sao lưu riêng lẻ hợp lệ tạo ra kết quả vượt giới hạn. Adapter trình duyệt còn chịu quota `localStorage`, có thể thấp hơn giới hạn định dạng; lỗi ghi được chuyển lên giao diện.
 
 ## Các ranh giới cần giữ khi mở rộng
 
-- **Lưu trữ:** lần đọc lỗi phải hiển thị lỗi. Chỉ tạo dữ liệu khởi đầu khi cơ sở dữ liệu chưa có workspace; không coi JSON hỏng là cơ sở dữ liệu rỗng.
+- **Lưu trữ:** lần đọc lỗi phải hiển thị lỗi. Chỉ tạo dữ liệu khởi đầu khi thư viện trống và không có dữ liệu cũ. Chỉ mục hỏng phải báo lỗi.
 - **Tự lưu:** phải tuần tự hóa các lần ghi để một lần lưu chậm không ghi đè trạng thái mới hơn. Thử lại khi gặp lỗi và cho người dùng biết nội dung đã lưu hay chưa.
 - **Đóng cửa sổ:** trạng thái mới nhất cần được lưu trước khi thoát bình thường. Mất điện hoặc kết thúc tiến trình đột ngột vẫn có thể mất những phím vừa gõ chưa được ghi.
 - **Chuyển ghi chú:** vòng đời editor cần gắn với ID ghi chú; tránh lấy nội dung của ghi chú cũ gán cho ID mới khi người dùng chuyển nhanh.
@@ -47,11 +53,11 @@ Giới hạn bản đầu: tối đa 1.000 thư mục, 20.000 ghi chú và snaps
 
 ## Định dạng xuất
 
-Markdown phục vụ tính di động và khả năng đọc bên ngoài Mộc. Một số kiểu trình bày không có tương đương hoàn toàn trong Markdown, vì vậy không dùng Markdown làm bản sao lưu chuẩn cho toàn bộ ứng dụng. JSON workspace giữ trường dữ liệu, thư mục và trạng thái ghi chú; cần giữ khả năng đọc các phiên bản cũ khi nâng cấp.
+Có thể xuất ghi chú thành Markdown, văn bản thuần hoặc một workspace JSON chứa riêng ghi chú đó. Một số kiểu trình bày không có tương đương hoàn toàn trong Markdown, vì vậy không dùng Markdown làm bản sao lưu chuẩn cho toàn bộ ứng dụng. JSON workspace giữ trường dữ liệu, thư mục và trạng thái ghi chú; cần giữ khả năng đọc các phiên bản cũ khi nâng cấp.
 
 ## Tauri và Linux
 
-Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trong header của cột đầu tiên đang hiển thị, còn `WindowDragRegion` dùng phần không tương tác của các header để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
+Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trên titlebar chung. `WindowDragRegion` dùng vùng trống trên thanh này để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
 
 Từ 0.1.5, `window_chrome.rs` cho GTK vẽ bóng CSD trên Wayland. Tao 0.38.0 đã tạo một custom titlebar rỗng khi cấu hình `decorations: false`; helper dùng lại widget đó, đánh dấu `no_show_all`, ẩn nó rồi bật GTK decoration. GTK vì thế có thể vẽ bóng bên ngoài allocation của webview mà không thêm thanh tiêu đề hệ thống. Helper không thay titlebar khi cửa sổ đã realize, không chừa margin HTML và không tự ghi đè shadow extents/input region. Provider CSS chỉ áp vào cửa sổ có class `moc-notes-csd`; node decoration nội bộ kế thừa provider của window.
 
@@ -71,7 +77,7 @@ Capability cho phép các thao tác window cần thiết: minimize, toggle-maxim
 
 ## Cảm giác soạn thảo từ 0.1.4
 
-`RichEditor` giữ một editor cho mỗi ID ghi chú. Toolbar dùng React portal để hiển thị trong header ứng dụng; đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi header hẹp.
+`RichEditor` giữ một editor cho mỗi ID ghi chú. Thanh định dạng nằm ngay trên vùng cuộn trong panel soạn thảo. Tìm kiếm ở titlebar có thuộc tính `data-window-no-drag`. Đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi panel hẹp.
 
 `SmoothCaret` đọc `coordsAtPos` và vẽ một span ngoài `contenteditable`. Nó chỉ ẩn caret native sau khi đã có vị trí hợp lệ, selection văn bản thu gọn và editor còn focus; ngoài composition, vị trí DOM phải khớp selection của ProseMirror. Mọi class/attribute của hiệu ứng nằm trên scroller hoặc span bên ngoài cây DOM editor để không kích hoạt DOMObserver của ProseMirror. Blur, selection vùng/bảng, chế độ chỉ đọc và reduced motion khôi phục caret native ngay. Từ 0.1.7, composition/key229 không tự tắt hiệu ứng: khi IME đang ghép từ, lớp vẽ đọc collapsed DOM Range trên màn hình, bỏ qua mapping tới PM selection có thể còn cũ; geometry trống/không hợp lệ vẫn dùng caret native. Không dispatch transaction, không gọi focus, không sửa nội dung hoặc ngăn sự kiện input. Observer/listener được dọn khi đổi ghi chú; requestAnimationFrame chỉ được lên lịch khi có sự kiện cần cập nhật vị trí. Từ 0.1.5, duration 150ms và easing dùng chung cho CSS transition/Web Animation; gõ liên tiếp nối từ visual position hiện tại, không trì hoãn input hoặc autosave.
 
@@ -79,16 +85,7 @@ Capability cho phép các thao tác window cần thiết: minimize, toggle-maxim
 
 ## Phạm vi kiểm thử
 
-Build TypeScript/Vite đạt. Đã chạy 34 kiểm thử logic và 33 kiểm thử Playwright: 8 kiểm tra luồng ứng dụng/IME keyboard guard, 10 kiểm tra cửa sổ/zoom qua IPC giả lập, 7 kiểm tra caret, 3 kiểm tra cuộn, 1 kiểm tra menu ở cửa sổ 720 × 480 và 4 kiểm tra giao diện/zoom/kéo cột mới. Các test cửa sổ xác nhận luồng đóng đợi cả lần ghi đang chạy và chỉnh sửa mới nhất, không đóng khi lưu lỗi, vị trí các nút theo cột và focus của hộp thoại sau thao tác cửa sổ. Caret được đối chiếu với geometry của native selection, tính chính xác của nội dung, chuyển động trong composition và fallback blur/reduced motion. Có thể lặp lại bằng `npx playwright install chromium`, sau đó `npm run test:e2e`.
-
-Người dùng đã biên dịch và xác nhận bản native 0.1.3 chạy tốt trên máy đích. Mã adapter native đó giữ nguyên trong 0.1.7. CSS bóng mới đã được parser của GTK 3.24.49 thật chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build lại Tauri hoặc kiểm tra UI mới trực tiếp trên Mutter; kết quả Chromium và IPC giả lập không thay thế WebKitGTK/Fcitx thật.
-
-## Hướng phát triển hợp lý
-
-Sau khi xác nhận bản native chạy ổn trên máy đích, ưu tiên migration cơ sở dữ liệu và quy trình sao lưu trước. Đính kèm có thể lưu thành file riêng, tham chiếu bằng ID trong tài liệu. Đồng bộ nên là một lớp riêng với mô hình xung đột rõ ràng; cấu trúc folder đồng bộ bằng dịch vụ bên ngoài không tự làm cho SQLite đang mở trở thành dữ liệu cộng tác an toàn.
-
-Giao diện từ 0.1.5 lấy cảm hứng từ khung panel, viền mảnh và nền chrome của [VS Code Modern UI](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/modernUI/README.md), kết hợp bố cục ghi chú và màu nhấn của Mộc.
-
+Xem [báo cáo kiểm thử](../.agent-work/TEST_REPORT.md) và [kết quả nâng cấp rs_notes](../.agent-work/RS_NOTES.md). Kiểm thử Chromium dùng IPC giả lập cho các luồng desktop. Chạy riêng Rust và Tauri để kiểm tra lưu trữ thật.
 
 ## Thu phóng và độ rộng các cột từ 0.1.6
 
@@ -98,7 +95,13 @@ Bản web preview dùng CSS `zoom` trên phần tử gốc. Native page zoom dù
 
 `column-layout.ts` giữ hai độ rộng mong muốn (220px thư mục, 300px danh sách mặc định), tính độ rộng thực tế theo vùng app và chừa 280px cho editor khi đủ chỗ. Thư mục có giới hạn160–360px, danh sách200–520px. Dưới640 CSSpx thì thu gọn thư mục; dưới480px phần tối thiểu của editor giảm dần tới240px. Không ghi lại kích thước bị co tạm vào preferences. `ColumnResizer` dùng pointer capture, quy đổi zoom, hỗ trợ bàn phím và dọn drag khi blur/cancel/resize/unmount.
 
-Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc workspace SQLite/snapshot ghi chú. Bố cục dùng cùng panel/surface cho ba cột; không còn footer hay branding sidebar. Các nút cài đặt/chọn thư mục đi cùng cột đầu tiên đang hiển thị, còn editor và toolbar portal giữ cùng instance khi đổi zoom/độ rộng.
+Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `accent`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc thư mục ghi chú. Màu nhấn mặc định là Ocean, thiết lập cũ hợp lệ được ưu tiên.
+
+Titlebar dùng CSS Grid với hai vùng bên bằng nhau để giữ ô tìm kiếm ở giữa. Nút thư mục nằm cạnh minimize. Nút cài đặt neo ở góc dưới bên trái. Khi thu gọn, panel vẫn giữ vị trí cuộn và được đánh dấu `inert`. Hiệu ứng trượt 190 ms thay đổi margin và tắt khi bật reduced motion.
+
+## Ngôn ngữ
+
+`src/lib/i18n.ts` đọc lựa chọn English hoặc Tiếng Việt từ `rs_notes.language`, mặc định English. Chọn ngôn ngữ khi mở thư viện mới hoặc trong Settings. React cập nhật nhãn, ngày tháng và placeholder của Tiptap mà vẫn giữ instance hiện tại. Command `set_language` đặt ngôn ngữ cho tiêu đề hộp thoại và thông báo của Rust trong phiên. Tên tệp có sẵn và nội dung thư viện không được dịch. Ghi chú mẫu dùng ngôn ngữ đang chọn tại thời điểm tạo.
 
 
 ## Focus và hình học bóng từ 0.1.7

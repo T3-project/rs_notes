@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './vietnamese';
 
 // Synthetic KeyboardEvents only test the app's own shortcut guard. They do not
 // simulate Fcitx, native GTK preedit, or a full browser IME composition session.

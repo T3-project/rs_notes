@@ -1,5 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Note, Workspace } from './types';
+import { t } from './lib/i18n';
+import { docToPlainText } from './lib/export';
 
 const text = (value: string, bold = false): JSONContent => ({ type: 'text', text: value, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
 const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
@@ -9,44 +11,64 @@ const task = (value: string, checked = false): JSONContent => ({ type: 'taskItem
 export function initialWorkspace(): Workspace {
   const now = new Date();
   const date = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
-  const note = (id: string, title: string, folderId: string, days: number, content: JSONContent[], plainText: string, pinned = false): Note => ({ id, title, folderId, content: { type: 'doc', content }, plainText, pinned, createdAt: date(days + 1), updatedAt: date(days), deletedAt: null });
+  const note = (id: string, title: string, folderId: string, days: number, content: JSONContent[], pinned = false): Note => {
+    const doc: JSONContent = { type: 'doc', content };
+    return { id, title, folderId, content: doc, plainText: docToPlainText(doc), pinned, createdAt: date(days + 1), updatedAt: date(days), deletedAt: null };
+  };
   return {
     version: 1,
-    folders: [{ id: 'notes', name: 'Ghi chú' }, { id: 'personal', name: 'Cá nhân' }, { id: 'ideas', name: 'Ý tưởng' }],
+    folders: [
+      { id: 'notes', name: t('Notes', 'Ghi chú') },
+      { id: 'personal', name: t('Personal', 'Cá nhân') },
+      { id: 'ideas', name: t('Ideas', 'Ý tưởng') },
+    ],
     notes: [
-      note('welcome', 'Một khoảng yên cho ý tưởng', 'notes', 0, [
-        p('Có những ý tưởng chỉ cần một chỗ để bắt đầu. Một câu viết dở, một việc cần nhớ, hay một điều nho nhỏ trong ngày.'),
-        p('Đây là Mộc. Góc ghi chú riêng trên chiếc máy của bạn.'),
-        heading('Cứ viết thôi.'),
-        p('Ghi chú tự lưu khi bạn viết. Dùng thanh công cụ để thêm tiêu đề, danh sách, checklist hay một chiếc bảng. Mọi thứ ở ngay đây, kể cả khi không có mạng.'),
-        { type: 'taskList', content: [task('Tạo một ghi chú đầu tiên', true), task('Gom những ý tưởng vào một thư mục'), task('Dành vài phút để viết điều đang nghĩ')] },
-        { type: 'blockquote', content: [p('Không cần viết thật hay. Chỉ cần bắt đầu.')] },
-        heading('Một vài lối tắt'),
-        { type: 'bulletList', content: [
-          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + N', true), text(' — một trang mới cho ý tưởng mới')] }] },
-          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + Shift + F', true), text(' — tìm lại điều đã viết')] }] },
-          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + B / I / U', true), text(' — đậm, nghiêng, gạch chân')] }] },
+      note('welcome', t('A quiet space for ideas', 'Một khoảng yên cho ý tưởng'), 'notes', 0, [
+        p(t('Some ideas just need a place to start. A half-written sentence, a reminder, or a small moment from your day.', 'Có những ý tưởng chỉ cần một chỗ để bắt đầu. Một câu viết dở, một việc cần nhớ, hay một điều nho nhỏ trong ngày.')),
+        p(t('This is rs_notes. A private space for your notes, right on your machine.', 'Đây là rs_notes. Góc ghi chú riêng trên chiếc máy của bạn.')),
+        heading(t('Just start writing.', 'Cứ viết thôi.')),
+        p(t('Notes save automatically as you type. Use the toolbar to add headings, lists, checklists, or a table. Everything stays right here, even offline.', 'Ghi chú tự lưu khi bạn viết. Dùng thanh công cụ để thêm tiêu đề, danh sách, checklist hay một chiếc bảng. Mọi thứ ở ngay đây, kể cả khi không có mạng.')),
+        { type: 'taskList', content: [
+          task(t('Create your first note', 'Tạo một ghi chú đầu tiên'), true),
+          task(t('Group ideas into a folder', 'Gom những ý tưởng vào một thư mục')),
+          task(t('Take a few minutes to write what is on your mind', 'Dành vài phút để viết điều đang nghĩ')),
         ] },
-        p('Bạn có thể sửa hoặc xoá những ghi chú mẫu này bất cứ lúc nào.'),
-      ], 'Có những ý tưởng chỉ cần một chỗ để bắt đầu. Đây là Mộc. Góc ghi chú riêng trên chiếc máy của bạn. Cứ viết thôi. Ghi chú tự lưu khi bạn viết. Tạo một ghi chú đầu tiên. Gom những ý tưởng vào một thư mục. Không cần viết thật hay. Chỉ cần bắt đầu. Ctrl N Ctrl Shift F.', true),
-      note('small-things', 'Những điều nho nhỏ', 'personal', 0, [
-        p('Một buổi sáng không vội. Cà phê còn ấm. Mở cửa sổ và để nắng vào.'),
-        heading('Hôm nay mình muốn'),
-        { type: 'taskList', content: [task('Đi bộ một vòng quanh khu nhà'), task('Đọc thêm mười trang sách'), task('Gọi điện về nhà')] },
-      ], 'Một buổi sáng không vội. Cà phê còn ấm. Hôm nay mình muốn đi bộ, đọc sách và gọi điện về nhà.'),
-      note('weekend', 'Cuối tuần, đi đâu đó', 'personal', 1, [
-        p('Một chuyến đi ngắn, không cần lịch trình quá chặt. Mang theo máy ảnh và một cuốn sách.'),
-        heading('Nhớ mang theo'),
-        { type: 'taskList', content: [task('Máy ảnh + pin dự phòng'), task('Tai nghe'), task('Cuốn sách đang đọc'), task('Áo khoác mỏng')] },
-      ], 'Một chuyến đi ngắn, không cần lịch trình quá chặt. Mang theo máy ảnh và một cuốn sách.'),
-      note('desk', 'Góc làm việc mới', 'ideas', 3, [
-        p('Gọn hơn một chút. Ít dây hơn một chút. Có một cái cây trên bàn.'),
+        { type: 'blockquote', content: [p(t('It does not have to be great. Just start.', 'Không cần viết thật hay. Chỉ cần bắt đầu.'))] },
+        heading(t('A few shortcuts', 'Một vài lối tắt')),
         { type: 'bulletList', content: [
-          { type: 'listItem', content: [p('Đèn bàn ánh sáng ấm')] },
-          { type: 'listItem', content: [p('Kệ nhỏ để sách và sổ tay')] },
-          { type: 'listItem', content: [p('Sắp xếp lại dây cáp')] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + N', true), text(t(' — a fresh page for a new idea', ' — một trang mới cho ý tưởng mới'))] }] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + Shift + F', true), text(t(' — find what you wrote', ' — tìm lại điều đã viết'))] }] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + B / I / U', true), text(t(' — bold, italic, underline', ' — đậm, nghiêng, gạch chân'))] }] },
         ] },
-      ], 'Gọn hơn một chút. Ít dây hơn một chút. Có một cái cây trên bàn. Đèn bàn, kệ sách và dây cáp.'),
+        p(t('You can edit or delete these sample notes anytime.', 'Bạn có thể sửa hoặc xoá những ghi chú mẫu này bất cứ lúc nào.')),
+      ], true),
+      note('small-things', t('Small things', 'Những điều nho nhỏ'), 'personal', 0, [
+        p(t('An unhurried morning. Coffee still warm. Open the window and let the sunlight in.', 'Một buổi sáng không vội. Cà phê còn ấm. Mở cửa sổ và để nắng vào.')),
+        heading(t('Today I want to', 'Hôm nay mình muốn')),
+        { type: 'taskList', content: [
+          task(t('Take a walk around the neighborhood', 'Đi bộ một vòng quanh khu nhà')),
+          task(t('Read ten more pages', 'Đọc thêm mười trang sách')),
+          task(t('Call home', 'Gọi điện về nhà')),
+        ] },
+      ]),
+      note('weekend', t('Weekend getaway', 'Cuối tuần, đi đâu đó'), 'personal', 1, [
+        p(t('A short trip, no tight schedule. Bring a camera and a book.', 'Một chuyến đi ngắn, không cần lịch trình quá chặt. Mang theo máy ảnh và một cuốn sách.')),
+        heading(t('Remember to pack', 'Nhớ mang theo')),
+        { type: 'taskList', content: [
+          task(t('Camera + spare battery', 'Máy ảnh + pin dự phòng')),
+          task(t('Headphones', 'Tai nghe')),
+          task(t('Current book', 'Cuốn sách đang đọc')),
+          task(t('Light jacket', 'Áo khoác mỏng')),
+        ] },
+      ]),
+      note('desk', t('New desk setup', 'Góc làm việc mới'), 'ideas', 3, [
+        p(t('A bit cleaner. Fewer cables. A plant on the desk.', 'Gọn hơn một chút. Ít dây hơn một chút. Có một cái cây trên bàn.')),
+        { type: 'bulletList', content: [
+          { type: 'listItem', content: [p(t('Warm-light desk lamp', 'Đèn bàn ánh sáng ấm'))] },
+          { type: 'listItem', content: [p(t('Small shelf for books and notebooks', 'Kệ nhỏ để sách và sổ tay'))] },
+          { type: 'listItem', content: [p(t('Tidy up the cables', 'Sắp xếp lại dây cáp'))] },
+        ] },
+      ]),
     ],
   };
 }

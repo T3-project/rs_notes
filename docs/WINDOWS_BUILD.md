@@ -1,4 +1,4 @@
-# Tạo bộ cài Mộc Notes cho Windows
+# Tạo bộ cài rs_notes cho Windows
 
 Hướng dẫn này dành cho bản dùng thử trên Windows 10/11 x64. Dự án vẫn dùng
 cấu hình Linux hiện có; Tauri tự ghép `src-tauri/tauri.windows.conf.json`
@@ -13,7 +13,7 @@ khi build cho Windows. Phần C xử lý Fcitx và CSS cửa sổ GTK chỉ ch�
 2. Commit ba tệp trong patch này cùng các thay đổi ứng dụng cần build.
    Đưa workflow lên nhánh mặc định của repository để nút chạy thủ công xuất hiện.
 3. Mở repository → **Actions** → **Build Windows installer** → **Run workflow**.
-4. Khi job thành công, mở lần chạy đó và tải artifact **moc-notes-windows-x64**.
+4. Khi job thành công, mở lần chạy đó và tải artifact **rs_notes-windows-x64**.
 5. Giải nén ZIP rồi gửi tệp `*-setup.exe` bên trong cho người dùng thử.
 
 Workflow chỉ chạy khi được kích hoạt thủ công. Nó dùng máy Windows của GitHub,

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
 
 /** Plain text is derived from the document, never from untrusted HTML. */
@@ -20,9 +21,13 @@ export function docToPlainText(content: JSONContent): string {
  * inline HTML tag because CommonMark has no underline syntax. Merged tables,
  * column widths and other presentation details are intentionally not preserved.
  */
+export function markdownBody(content: JSONContent): string {
+  return renderBlock(content).trim() + '\n';
+}
+
 export function docToMarkdown(title: string, content: JSONContent): string {
   const body = renderBlock(content).trim();
-  return `# ${escapeText(title.trim() || 'Ghi chú mới')}\n\n${body}\n`;
+  return `# ${escapeText(title.trim() || t('New note', 'Ghi chú mới'))}\n\n${body}\n`;
 }
 
 export function safeFilename(title: string, extension = 'md'): string {

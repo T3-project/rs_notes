@@ -6,7 +6,7 @@ fn main() {
             .atleast_version("2.40")
             .cargo_metadata(false)
             .probe("webkit2gtk-4.1")
-            .expect("Mộc Notes needs the WebKitGTK 4.1 development headers (Arch: webkit2gtk-4.1).");
+            .expect("rs_notes needs the WebKitGTK 4.1 development headers (Arch: webkit2gtk-4.1).");
         cc::Build::new()
             .file("src/linux_ime_context.c")
             .includes(&webkit.include_paths)

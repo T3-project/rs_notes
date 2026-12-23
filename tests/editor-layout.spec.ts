@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './vietnamese';
 
 async function expectMenuFits(page: Page, label: string, menuName: string) {
   await page.getByRole('button', { name: label, exact: true }).click();

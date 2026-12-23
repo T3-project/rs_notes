@@ -73,8 +73,8 @@ describe('search and navigation', () => {
     const now = new Date(2026, 11, 8, 0, 5);
     const previousDay = new Date(2026, 11, 7, 23, 58).toISOString();
 
-    expect(noteGroup(makeNote('yesterday', { updatedAt: previousDay }), 'all', now)).toBe('Hôm qua');
-    expect(noteGroup(makeNote('today', { updatedAt: now.toISOString() }), 'all', now)).toBe('Hôm nay');
+    expect(noteGroup(makeNote('yesterday', { updatedAt: previousDay }), 'all', now)).toBe('Yesterday');
+    expect(noteGroup(makeNote('today', { updatedAt: now.toISOString() }), 'all', now)).toBe('Today');
   });
 });
 

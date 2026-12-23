@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -30,20 +31,20 @@ function useWindowChrome() {
   return chrome;
 }
 
-/** Place once in the first visible panel's toolbar, keeping controls in the UI. */
+/** Render once in the shared titlebar or the startup window. */
 export function WindowControls({ className = '' }: { className?: string }) {
   const chrome = useWindowChrome();
-  const browserHint = 'Chỉ dùng trong ứng dụng desktop';
-  return <div className={`window-controls ${className}`} role="group" aria-label="Điều khiển cửa sổ"
+  const browserHint = t('Available in the desktop app', 'Chỉ dùng trong ứng dụng desktop');
+  return <div className={`window-controls ${className}`} role="group" aria-label={t('Window controls', 'Điều khiển cửa sổ')}
     data-window-no-drag onMouseDown={event => event.stopPropagation()}>
     <button
       type="button" className="window-control window-close"
-      aria-label="Đóng cửa sổ" title={chrome.native ? 'Đóng cửa sổ' : browserHint}
+      aria-label={t('Close window', 'Đóng cửa sổ')} title={chrome.native ? t('Close window', 'Đóng cửa sổ') : browserHint}
       disabled={!chrome.native} onClick={chrome.close}
     ><X size={14} strokeWidth={2} aria-hidden="true" /></button>
     <button
       type="button" className="window-control window-minimize"
-      aria-label="Thu nhỏ cửa sổ" title={chrome.native ? 'Thu nhỏ cửa sổ' : browserHint}
+      aria-label={t('Minimize window', 'Thu nhỏ cửa sổ')} title={chrome.native ? t('Minimize window', 'Thu nhỏ cửa sổ') : browserHint}
       disabled={!chrome.native} onClick={chrome.minimize}
     ><Minus size={14} strokeWidth={2} aria-hidden="true" /></button>
   </div>;
@@ -98,7 +99,7 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
       const state = await invoke<NativeFrameState>('window_frame_state');
       if (!disposed && queryRevision === eventRevision) setTiled(state.tiled);
     }).catch(error => {
-      if (!disposed) errorRef.current?.(`Không theo dõi được trạng thái khung cửa sổ: ${String(error)}`);
+      if (!disposed) errorRef.current?.(`${t('Could not monitor the window frame', 'Không theo dõi được trạng thái khung cửa sổ')}: ${String(error)}`);
     });
 
     return () => {
@@ -129,7 +130,7 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
           .catch(error => {
             if (!disposed && !reportedStateError) {
               reportedStateError = true;
-              errorRef.current?.(`Không đọc được trạng thái cửa sổ: ${String(error)}`);
+              errorRef.current?.(`${t('Could not read the window state', 'Không đọc được trạng thái cửa sổ')}: ${String(error)}`);
             }
           });
       });
@@ -143,7 +144,7 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
         unlisten = dispose;
       })
       .catch(error => {
-        if (!disposed) errorRef.current?.(`Không theo dõi được kích thước cửa sổ: ${String(error)}`);
+        if (!disposed) errorRef.current?.(`${t('Could not monitor the window size', 'Không theo dõi được kích thước cửa sổ')}: ${String(error)}`);
       });
 
     return () => {
@@ -168,19 +169,19 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
     if (target instanceof Element && target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"], [role="textbox"], [role="menu"], [data-window-no-drag]')) return;
     event.preventDefault();
     if (event.detail === 2) {
-      if (!windowState.fullscreen) perform(() => appWindow.toggleMaximize(), 'Không thay đổi được kích thước cửa sổ', true);
+      if (!windowState.fullscreen) perform(() => appWindow.toggleMaximize(), t('Could not toggle maximization', 'Không thay đổi được kích thước cửa sổ'), true);
     } else if (event.detail === 1 && !windowState.fullscreen) {
-      perform(() => appWindow.startDragging(), 'Không kéo được cửa sổ');
+      perform(() => appWindow.startDragging(), t('Could not drag the window', 'Không kéo được cửa sổ'));
     }
   }, [appWindow, windowState.fullscreen, perform]);
 
   const close = useCallback(() => {
     // close() emits CloseRequested so App can save pending edits first.
     // destroy() would bypass that safeguard and must not be used here.
-    if (appWindow) perform(() => appWindow.close(), 'Không đóng được cửa sổ');
+    if (appWindow) perform(() => appWindow.close(), t('Could not close the window', 'Không đóng được cửa sổ'));
   }, [appWindow, perform]);
   const minimize = useCallback(() => {
-    if (appWindow) perform(() => appWindow.minimize(), 'Không thu nhỏ được cửa sổ');
+    if (appWindow) perform(() => appWindow.minimize(), t('Could not minimize the window', 'Không thu nhỏ được cửa sổ'));
   }, [appWindow, perform]);
   const chrome = useMemo(() => ({ native: !!appWindow, close, minimize, drag }), [appWindow, close, minimize, drag]);
 
@@ -188,15 +189,15 @@ export function WindowFrame({ children, onError, fallbackTitlebar = false }: Win
     if (!appWindow || event.button !== 0 || tiled || windowState.maximized || windowState.fullscreen) return;
     event.preventDefault();
     event.stopPropagation();
-    perform(() => appWindow.startResizeDragging(direction), 'Không đổi được kích thước cửa sổ');
+    perform(() => appWindow.startResizeDragging(direction), t('Could not resize the window', 'Không đổi được kích thước cửa sổ'));
   };
 
   const stateClass = `${windowState.maximized ? ' is-maximized' : ''}${windowState.fullscreen ? ' is-fullscreen' : ''}${tiled ? ' is-tiled' : ''}`;
 
   return <WindowChromeContext.Provider value={chrome}><div className={`window-frame${stateClass}`} data-native={appWindow ? 'true' : 'false'}>
-    {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label="Thanh công cụ cửa sổ">
+    {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar" aria-label={t('Window toolbar', 'Thanh công cụ cửa sổ')}>
       <WindowControls />
-      <span className="window-startup-title">Mộc Notes</span>
+      <span className="window-startup-title">rs_notes</span>
     </WindowDragRegion>}
     <div className="window-content">{children}</div>
     {appWindow && !tiled && !windowState.maximized && !windowState.fullscreen && resizeDirections.map(direction =>

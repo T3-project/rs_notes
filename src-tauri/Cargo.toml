@@ -1,11 +1,11 @@
 [package]
-name = "moc-notes"
+name = "rs_notes"
 version = "0.1.7"
 description = "A quiet, offline notes app for Linux"
 edition = "2021"
 
 [lib]
-name = "moc_notes_lib"
+name = "rs_notes_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './vietnamese';
 
-async function wheel(page: Page, init: WheelEventInit, selector = '#scroll') {
+async function wheel(page: Page, init: Omit<WheelEventInit, 'view' | 'relatedTarget'>, selector = '#scroll') {
   return page.locator(selector).evaluate((element, options) => {
     const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...options });
     element.dispatchEvent(event);
@@ -82,6 +82,22 @@ test('native scrollbar or caret scrolling and direct input cancel pending wheel 
   }
 });
 
+// The scroll helper cancels pending frames on media changes. Wait for the
+// browser to deliver that event before dispatching the next wheel gesture.
+async function changeMotion(page: Page, reducedMotion: 'reduce' | 'no-preference') {
+  const media = await page.evaluateHandle(reduce => {
+    const query = matchMedia('(prefers-reduced-motion: reduce)');
+    const changed = new Promise<void>(resolve => {
+      if (query.matches === reduce) resolve();
+      else query.addEventListener('change', () => resolve(), { once: true });
+    });
+    return { changed };
+  }, reducedMotion === 'reduce');
+  await page.emulateMedia({ reducedMotion });
+  await media.evaluate(state => state.changed);
+  await media.dispose();
+}
+
 test('precise input, zoom, horizontal gestures, nested scrollers and reduced motion remain native', async ({ page }) => {
   for (const init of [
     { deltaY: 12 },
@@ -94,12 +110,12 @@ test('precise input, zoom, horizontal gestures, nested scrollers and reduced mot
 
   expect(await wheel(page, { deltaY: 120 }, '#nested > div')).toBe(false);
   expect(await wheel(page, { deltaY: -120 })).toBe(false);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await changeMotion(page, 'reduce');
   expect(await wheel(page, { deltaY: 120 })).toBe(false);
   await page.clock.runFor(250);
   expect(await top(page)).toBe(0);
 
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await changeMotion(page, 'no-preference');
   expect(await wheel(page, { deltaY: 3, deltaMode: 1 })).toBe(true);
   await page.clock.runFor(200);
   expect(await top(page)).toBe(60);

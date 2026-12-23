@@ -36,8 +36,8 @@ describe('validateRichDocument', () => {
   });
 
   it('rejects bare text as the root and directly under the document', () => {
-    expect(() => validateRichDocument({ type: 'text', text: 'Sai cấu trúc' })).toThrow('Cấu trúc nội dung');
-    expect(() => validateRichDocument(doc({ type: 'text', text: 'Sai cấu trúc' }))).toThrow('Cấu trúc nội dung');
+    expect(() => validateRichDocument({ type: 'text', text: 'Sai cấu trúc' })).toThrow('Invalid note structure');
+    expect(() => validateRichDocument(doc({ type: 'text', text: 'Sai cấu trúc' }))).toThrow('Invalid note structure');
   });
 
   it.each([
@@ -47,6 +47,6 @@ describe('validateRichDocument', () => {
     doc({ type: 'table', content: [{ type: 'tableRow', content: [paragraph('Missing cell')] }] }),
     doc({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'text', text: 'Missing paragraph' }] }] }] }),
   ])('rejects invalid list or table nesting: %j', (document) => {
-    expect(() => validateRichDocument(document)).toThrow('Cấu trúc nội dung');
+    expect(() => validateRichDocument(document)).toThrow('Invalid note structure');
   });
 });

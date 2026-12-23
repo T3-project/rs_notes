@@ -1,6 +1,18 @@
-# Mộc Notes
+# rs_notes
 
-## Bản 0.1.7 — ổn định góc cửa sổ và caret khi gõ tiếng Việt
+Ứng dụng ghi chú cá nhân dùng Tauri 2, React, TypeScript và Tiptap. Bản desktop tự lưu mỗi ghi chú thành tệp Markdown trong thư mục bạn chọn. Có thể làm việc ngoại tuyến. Giao diện Pleiades Modern hỗ trợ chế độ sáng, tối và tám màu nhấn.
+
+**Lần đầu nâng cấp từ Mộc Notes**, hãy sao lưu JSON trong ứng dụng cũ rồi chọn thư mục trống để sao chép ghi chú từ SQLite. Xem [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu) và [cách chạy ứng dụng](#chạy-trên-arch-linux).
+
+![Giao diện rs_notes](.agent-work/ocean/workspace.png)
+
+## Ngôn ngữ và giao diện
+
+Bản cài đặt mới mặc định dùng **English** và màu nhấn **Ocean**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào bằng nút ở góc dưới bên trái, trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
+
+Ô tìm kiếm nằm giữa cửa sổ. Nút bên cạnh nút thu nhỏ dùng để mở hoặc đóng cột thư mục. Khi không đủ chiều ngang, nút này mở danh sách thư mục. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
+
+## Lịch sử bản vá 0.1.7 — ổn định góc cửa sổ và caret khi gõ tiếng Việt
 
 Bản vá này áp dụng lên **0.1.6**.
 
@@ -10,18 +22,6 @@ Bản vá này áp dụng lên **0.1.6**.
 - Đợi animation frame sau compositionupdate để đọc vị trí đã được trình duyệt cập nhật; không đặt lại hiệu ứng ở mỗi phím. Khi chốt từ, tiếp tục theo selection của editor.
 - Mất focus, chọn vùng, bật reduced motion, chế độ chỉ đọc hoặc không lấy được hình học hợp lệ vẫn trả lại caret native. Lớp hiệu ứng chỉ đọc vị trí và vẽ span ngoài editor; không sửa nội dung, selection, focus, preedit hoặc chuỗi commit của bộ gõ.
 - Adapter Fcitx chống lặp chữ, zoom, kéo cột và lưu ghi chú giữ từ bản trước. Không thêm dependency hoặc đổi dữ liệu SQLite.
-
-### Áp dụng patch
-
-Thoát hẳn app đang chạy, mở terminal trong thư mục gốc dự án:
-
-```bash
-git apply --check /duong-dan/moc-notes-v0.1.7.patch
-git apply /duong-dan/moc-notes-v0.1.7.patch
-npm run tauri dev
-```
-
-Thay đường dẫn bằng nơi tải tệp. **Cần dừng và chạy lại Tauri** vì CSS bóng được nhúng vào phần native bằng `include_bytes!`; chỉ reload Vite không cập nhật bóng. Nếu dùng executable độc lập, build lại bằng `npm run tauri build -- --no-bundle`.
 
 Khi kiểm tra trên máy đích: di chuột qua lại cạnh/góc với focus follows mouse; gõ một từ tiếng Việt chưa nhấn Space, thêm/bỏ dấu rồi di chuột sang cửa sổ khác. Quan sát khung có giữ nguyên kích thước, caret có trượt trong lúc ghép dấu và chữ có được chốt một lần.
 
@@ -65,20 +65,24 @@ Nguồn kỹ thuật: [GTK — focus-out-event](https://docs.gtk.org/gtk3/signal
 
 ---
 
-Ứng dụng ghi chú cá nhân lấy cảm hứng từ bố cục Apple Notes: danh sách bên trái, vùng viết rộng, nền tối và điểm nhấn vàng. Mục tiêu đầu tiên là **Arch Linux · Wayland · Mutter · GNOME 51**.
-
-Mộc dùng **Tauri 2 + React + TypeScript + Tiptap**, lưu ghi chú trên máy bằng **SQLite**. Đây là ứng dụng độc lập; chưa có đồng bộ iCloud, tài khoản hay dịch vụ đám mây.
-
-## Có gì trong bản đầu
+## Tính năng
 
 - Tạo và sửa ghi chú, tự lưu, ghim, tìm kiếm theo tiêu đề và nội dung.
 - Phân loại bằng thư mục, chuyển ghi chú giữa các thư mục.
 - Soạn thảo trực tiếp với tiêu đề, chữ đậm/nghiêng/gạch dưới, danh sách, checklist, trích dẫn, khối mã và bảng.
 - Thùng rác và khôi phục ghi chú.
-- Xuất Markdown; sao lưu và nhập dữ liệu JSON.
+- Xuất từng ghi chú ra Markdown, TXT hoặc JSON. Sao lưu và nhập cả thư viện bằng JSON.
 - Giao diện sáng/tối và bố cục có thể thu gọn để tập trung viết.
 
-Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/resize gọi API cửa sổ Tauri. Từ 0.1.4, các điều khiển này nằm trong cùng hàng công cụ với giao diện ứng dụng. Bản đầu chưa có vẽ tay, OCR, đính kèm tệp, cộng tác hay AI.
+Tìm kiếm trên thanh tiêu đề. Thanh định dạng nằm trong panel soạn thảo. Bấm nút **…** hoặc nhấp phải vào thư mục, ghi chú hoặc vùng soạn thảo để mở các thao tác tương ứng. Trong menu, dùng các phím mũi tên để di chuyển và Esc để đóng. Các ô nhập giữ menu hệ thống.
+
+### Chọn nhiều ghi chú
+
+Nhấp một ghi chú rồi giữ **Ctrl** (hoặc **⌘**) và nhấp từng ghi chú khác để thêm hoặc bỏ khỏi nhóm. **Shift + nhấp** chọn một dải từ ghi chú đang mở. Khi danh sách có focus, **Ctrl+A** chọn tất cả kết quả đang hiển thị. Trong editor, Ctrl+A vẫn chọn văn bản. Nhấn **Esc** hoặc nút **×** bên cạnh số lượng để trở về ghi chú đang mở.
+
+Nhấp phải vào một ghi chú đã chọn hoặc bấm nút đếm ở đầu danh sách để ghim, bỏ ghim, chuyển thư mục, nhân bản, xuất hoặc đưa cả nhóm vào thùng rác. Nhấp phải vào ghi chú ngoài nhóm sẽ chuyển menu sang riêng ghi chú đó. Trong thùng rác có thể khôi phục hoặc xác nhận xóa vĩnh viễn cả nhóm.
+
+**Ctrl+Shift+E** xuất nhóm thành một tệp Markdown, TXT hoặc JSON. Chọn JSON nếu cần nhập lại thành các ghi chú riêng.
 
 ### Thao tác nhanh
 
@@ -87,7 +91,7 @@ Từ 0.1.2, khung cửa sổ do Mộc vẽ bằng CSS; các nút và vùng kéo/
 | `Ctrl+N` | Tạo ghi chú |
 | `Ctrl+Shift+F` | Tìm ghi chú |
 | `Ctrl+S` | Lưu ngay |
-| `Ctrl+Shift+E` | Xuất ghi chú đang mở thành Markdown |
+| `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú hoặc nhóm đang chọn |
 | `Ctrl+\` | Hiện/ẩn thanh thư mục |
 | `Ctrl+-` / `Ctrl++` hoặc `Ctrl+=` | Thu nhỏ / phóng to toàn bộ giao diện |
 | `Ctrl+0` | Đặt lại mức thu phóng 100% |
@@ -135,7 +139,7 @@ pkg-config --modversion webkit2gtk-4.1
 
 ### 2. Cài dependency của dự án
 
-Giải nén bộ mã nguồn, mở terminal trong thư mục `moc-notes`:
+Giải nén bộ mã nguồn, mở terminal trong thư mục `rs_notes`:
 
 ```bash
 npm ci
@@ -155,7 +159,7 @@ Lệnh này khởi động Vite và cửa sổ Tauri. Lần đầu Rust phải b
 
 ```bash
 npm run tauri build -- --no-bundle
-./src-tauri/target/release/moc-notes
+./src-tauri/target/release/rs_notes
 ```
 
 Tauri tự gọi bước build frontend qua cấu hình của dự án. `--no-bundle` tạo executable để chạy trên máy hiện tại [4]. Bản này vẫn sử dụng các thư viện Linux đã cài ở bước 1.
@@ -176,29 +180,33 @@ npm run dev:web
 
 Mở địa chỉ Vite in trong terminal, mặc định `http://localhost:1420`.
 
-Chế độ trình duyệt lưu dữ liệu riêng bằng `localStorage`; bản desktop lưu bằng SQLite. Hai chế độ **không tự chia sẻ dữ liệu**. Có thể chuyển ghi chú qua chức năng sao lưu/nhập JSON. Dữ liệu trình duyệt có thể mất nếu xóa site data; dùng bản desktop cho ghi chú hằng ngày.
+Chế độ trình duyệt lưu dữ liệu riêng bằng `localStorage`. Bản desktop lưu trong thư mục trên máy. Hai chế độ **không tự chia sẻ dữ liệu**. Có thể chuyển ghi chú qua chức năng sao lưu/nhập JSON. Dữ liệu trình duyệt có thể mất nếu xóa site data; dùng bản desktop cho ghi chú hằng ngày.
 
 Dung lượng của bản web còn phụ thuộc quota `localStorage` của trình duyệt. Giới hạn 64 MiB của định dạng dữ liệu không có nghĩa trình duyệt sẽ lưu được từng ấy dữ liệu; khi hết quota, giao diện báo lỗi và cho phép xuất bản sao.
 
 ## Dữ liệu và sao lưu
 
-Trên Linux, vị trí mặc định của cơ sở dữ liệu là:
+### Chọn thư mục
 
-```text
-~/.local/share/dev.moc.notes/moc-notes.sqlite3
-```
+Lần đầu mở bản desktop, chọn **Use default folder** (Dùng thư mục mặc định) (thường là `~/Documents/rs_notes/`) hoặc **Choose another folder…** (Chọn thư mục khác…). Ứng dụng ghi nhớ lựa chọn trong `vault.json` thuộc thư mục dữ liệu của `dev.moc.notes`. Trong **Cài đặt và sao lưu**, chọn **Mở thư mục khác…** để đổi thư viện. Các ghi chú ở thư mục cũ vẫn nằm nguyên tại đó.
 
-Nếu đã đặt `XDG_DATA_HOME`, thư mục gốc thay đổi tương ứng. Tauri ghép thư mục dữ liệu của người dùng với identifier của ứng dụng [6].
+Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu chưa có tệp Markdown hay chỉ mục**, ứng dụng đọc dữ liệu cũ ở chế độ chỉ đọc và sao chép sang thư mục mới. Tệp gốc trên Linux thường là `~/.local/share/dev.moc.notes/moc-notes.sqlite3`. Nếu chọn thư viện đã có ghi chú ngay từ đầu, ứng dụng mở thư viện đó. Có thể nhập thêm bản sao JSON của Mộc Notes sau này. Nhập JSON tạo các bản sao có ID mới.
 
-Nội dung được lưu dưới dạng tài liệu Tiptap JSON để giữ cấu trúc rich text, kèm văn bản thuần phục vụ tìm kiếm. Markdown là định dạng xuất để đọc và chuyển sang công cụ khác; dùng bản sao lưu JSON để giữ dữ liệu của Mộc đầy đủ hơn.
+### Làm việc với các tệp
 
-Nhập JSON tạo thêm các bản sao ghi chú với ID mới; thư mục trùng tên được dùng lại. Nhập cùng một tệp nhiều lần sẽ tạo thêm bản sao. Bản sao lưu có cả các ghi chú đang nằm trong thùng rác.
+- Mỗi ghi chú đang dùng có một tệp `.md` UTF-8. Tên tệp dựa trên tiêu đề, có thể rút gọn, thay ký tự cấm và thêm số để tránh trùng. Thư mục con được tạo khi lưu ghi chú đầu tiên. Đổi tên hoặc chuyển ghi chú sẽ cập nhật đường dẫn. Ứng dụng giữ lại thư mục trống trên đĩa.
+- Khi mở thư viện hoặc chọn **Đọc lại tệp Markdown**, ứng dụng đọc các tệp được thêm và sửa bên ngoài. Đổi tên tệp bên ngoài được hiểu là xóa tệp cũ và thêm tệp mới. Thư mục và tệp bắt đầu bằng dấu chấm cùng liên kết tượng trưng được bỏ qua.
+- **Xóa trong rs_notes** sẽ chuyển ghi chú vào thùng rác. Bạn có thể khôi phục ghi chú kể cả sau khi đọc lại thư mục.
+- **Xóa tệp Markdown bên ngoài rs_notes** sẽ xóa hẳn ghi chú và thông tin của nó khỏi chỉ mục khi đọc lại thư mục. Ghi chú này không vào thùng rác và tự động lưu sẽ không tạo lại tệp. Các ghi chú có sẵn trong thùng rác vẫn được giữ.
+- Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
+- Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
+- Hỗ trợ Markdown thông dụng. Một số nội dung như YAML đầu tệp, HTML và ảnh mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
 
-Bản đầu nhận snapshot/bản sao lưu JSON tối đa **64 MiB**, tối đa **20.000 ghi chú** và **1.000 thư mục** trong workspace sau khi nhập. JSON được xuất ở dạng gọn để tránh tăng dung lượng chỉ do khoảng trắng. Các mức này là giới hạn kiểm tra dữ liệu, chưa phải cam kết hiệu năng ở bộ ghi chú tối đa.
+### Sao lưu và khôi phục
 
-SQLite của bản đầu **chưa mã hóa**. Người có quyền đọc tệp dữ liệu của tài khoản Linux có thể đọc ghi chú. Bản sao lưu JSON và Markdown cũng là tệp văn bản có thể đọc được.
+Đóng ứng dụng rồi sao chép **cả thư mục, gồm thư mục ẩn `.rs_notes/`**. Chỉ mục `.rs_notes/workspace.json` chứa tài liệu Tiptap, bản Markdown tương ứng, ghim, thùng rác và thông tin thư mục. Khi đưa ghi chú vào thùng rác, tệp Markdown được gỡ khỏi thư mục làm việc. Khôi phục sẽ tạo lại tệp. Bản sao trong `originals/` có thể còn sau khi xóa vĩnh viễn ghi chú.
 
-Để sao chép cơ sở dữ liệu thủ công, đóng ứng dụng hoàn toàn trước. Không chỉ chép riêng tệp `.sqlite3` khi ứng dụng còn chạy: SQLite có thể còn dữ liệu mới trong tệp WAL bên cạnh. Chức năng xuất JSON trong ứng dụng thuận tiện hơn cho việc chuyển dữ liệu giữa các máy.
+Cũng có thể xuất bản sao lưu JSON trong Cài đặt. JSON giữ mô hình ghi chú của ứng dụng. Để giữ nguyên từng byte tệp ngoài và các bản gốc, hãy sao chép toàn bộ thư mục. Markdown, chỉ mục và bản sao lưu đều **chưa mã hóa**.
 
 ## Lưu ý riêng cho Wayland / GNOME 51
 
@@ -219,10 +227,10 @@ Trong bản phát triển, `Ctrl+Shift+I` mở Web Inspector [7]. Khi báo lỗi
 ```bash
 npm run build
 npm test
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
-Lệnh build frontend kiểm tra TypeScript và tạo asset sản xuất. Lệnh Cargo cần Rust và các thư viện hệ thống ở trên. Môi trường chuẩn bị bộ mã nguồn không có Rust/Cargo nên không dùng kết quả frontend để suy ra native đã biên dịch thành công.
+Lệnh build frontend kiểm tra TypeScript và tạo asset sản xuất. Lệnh Cargo cần Rust và các thư viện hệ thống ở trên.
 
 Để chạy kiểm thử giao diện tự động bằng Chromium, cài trình duyệt cho Playwright rồi chạy:
 
@@ -231,9 +239,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Build TypeScript/Vite đạt; **34/34 kiểm thử logic** và **33/33 kiểm thử Playwright** đạt. Phạm vi gồm luồng ghi chú, lưu/đóng, zoom, kéo cột, caret và cuộn. Bản 0.1.7 thêm invariant hình học bóng active/backdrop và kiểm thử composition thật của Chromium qua CDP: thay đổi chữ/dấu tiếng Việt, chốt một lần, di chuyển cursor theo UTF-16, hủy preedit, mất/lấy lại focus. CDP kiểm tra engine Chromium và lớp frontend; đây không phải phiên Fcitx/WebKitGTK thật. CSS đã được parser GTK 3.24.49 chấp nhận. Môi trường chuẩn bị bản vá chưa có Cargo/GTK development headers để build Rust và chạy trực tiếp trên Mutter.
+Kết quả và phạm vi kiểm thử có trong [báo cáo kiểm thử](.agent-work/TEST_REPORT.md). Kiểm thử composition của Chromium qua CDP cần được bổ sung bằng kiểm tra bộ gõ thật trên WebKitGTK.
 
-Dependency JavaScript được cố định trong `package-lock.json`. Patch không thay `Cargo.lock` đã được tạo trên máy của bạn. Hãy giữ tệp đó cùng dự án sau khi build thành công để các lần build sau dùng cùng phiên bản dependency Rust.
+Dependency được cố định trong `package-lock.json` và `src-tauri/Cargo.lock`.
 
 | Phần | Vai trò |
 | --- | --- |
@@ -241,7 +249,9 @@ Dependency JavaScript được cố định trong `package-lock.json`. Patch kh�
 | `src/components/RichEditor.tsx` | Trình soạn thảo Tiptap và thanh định dạng |
 | `src/components/WindowFrame.tsx` | Thanh tiêu đề, nút cửa sổ, vùng kéo/resize và trạng thái phóng to |
 | `src/lib/export.ts` | Chuyển tài liệu sang Markdown |
-| `src-tauri/src/` | Lệnh Rust, SQLite và thao tác native |
+| `src/lib/vault.ts` | Đọc Markdown, đối chiếu chỉ mục và lập đường dẫn |
+| `src-tauri/src/vault.rs` | Chọn thư mục, kiểm tra xung đột và ghi tệp |
+| `src-tauri/src/storage.rs` | Kiểm tra workspace và đọc SQLite cũ |
 | `src-tauri/tauri.conf.json` | Cửa sổ, build, CSP và bundle |
 | `src-tauri/capabilities/` | Quyền API native của cửa sổ |
 
