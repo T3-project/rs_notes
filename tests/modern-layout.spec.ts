@@ -199,3 +199,65 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
   await page.keyboard.press('Escape');
   await expect(page.getByRole('complementary', { name: 'Thư mục' })).toBeVisible();
 });
+
+test('theme selection is accessible and persists after reload', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+
+  const lightTheme = page.getByRole('button', { name: 'Giao diện sáng', exact: true });
+  const darkTheme = page.getByRole('button', { name: 'Giao diện tối', exact: true });
+  const appShell = page.locator('.app-shell');
+
+  await expect(lightTheme).toHaveAttribute('aria-pressed', 'true');
+  await expect(appShell).toHaveCSS('background-color', 'rgb(239, 239, 241)');
+
+  await darkTheme.click();
+  await expect(lightTheme).toHaveAttribute('aria-pressed', 'false');
+  await expect(darkTheme).toHaveAttribute('aria-pressed', 'true');
+  await expect(appShell).toHaveCSS('background-color', 'rgb(30, 30, 33)');
+
+  await page.reload();
+  await expect(titleInput(page)).toBeVisible();
+  await expect(appShell).toHaveCSS('background-color', 'rgb(30, 30, 33)');
+});
+
+test('Modern Compact keeps panel spacing, editor type and control geometry at 100%', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page);
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-pleiades-palette', 'modern');
+  await expect(root).toHaveAttribute('data-pleiades-density', 'compact');
+  await expect(root).toHaveAttribute('data-pleiades-motion', 'off');
+  await expect(page.locator('.document-topbar')).toHaveCSS('height', '37px');
+  await expect(documentInput(page)).toHaveCSS('font-size', '14px');
+  const settings = page.getByRole('button', { name: 'Cài đặt và sao lưu' });
+  await expect(settings).toHaveCSS('height', '28px');
+  await expect(settings).toHaveCSS('border-radius', '6px');
+  const panels = page.locator('.folder-surface, .notes-surface, .editor-panel > .rich-editor');
+  await expect(panels).toHaveCount(3);
+  const geometry = await panels.evaluateAll(elements => {
+    const shell = elements[0].closest('.app-shell')!.getBoundingClientRect();
+    const [folders, notes, editor] = elements.map(element => element.getBoundingClientRect());
+    return {
+      gaps: [notes.left - folders.right, editor.left - notes.right],
+      insets: [folders.left - shell.left, shell.right - editor.right, shell.bottom - editor.bottom],
+      radii: elements.map(element => getComputedStyle(element).borderTopLeftRadius),
+    };
+  });
+  expect(geometry).toEqual({ gaps: [6, 6], insets: [8, 8, 8], radii: ['8px', '8px', '8px'] });
+});
+
+test('compact list heading and keyboard folder creation remain usable at minimum window size', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 });
+  await openApp(page);
+  const heading = page.locator('.list-heading h1');
+  await expect(heading).toHaveText('Tất cả ghi chú');
+  expect(await heading.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
+  const folder = page.getByRole('textbox', { name: 'Tên thư mục' });
+  await folder.fill('Sổ tay tháng tư');
+  await folder.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(heading).toHaveText('Sổ tay tháng tư');
+  await expect(page.locator('.folder-row [aria-current="page"]')).toContainText('Sổ tay tháng tư');
+});
