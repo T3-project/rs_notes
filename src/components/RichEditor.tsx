@@ -18,6 +18,7 @@ export interface RichEditorProps {
   title?: string;
   onTitleChange?: (title: string) => void;
   meta?: ReactNode;
+  toolbarEnd?: ReactNode;
   editable?: boolean;
   onChange: (content: JSONContent, plainText: string) => void;
   onEditorMenu?: (event: React.MouseEvent<HTMLElement>, editor: Editor) => void;
@@ -54,7 +55,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
  * history; normal content updates never call setContent or disturb an IME session.
  */
 export function RichEditor({
-  noteId, content, title, onTitleChange, meta, editable = true, onChange, onReady, onEditorMenu,
+  noteId, content, title, onTitleChange, meta, toolbarEnd, editable = true, onChange, onReady, onEditorMenu,
 }: RichEditorProps) {
   const changeRef = useRef(onChange);
   const readyRef = useRef(onReady);
@@ -291,6 +292,7 @@ export function RichEditor({
         {onEditorMenu && editor && <button className="editor-tool editor-more" type="button" aria-haspopup="menu"
           aria-label={t('Editing menu', 'Menu chỉnh sửa')} onMouseDown={event => event.preventDefault()}
           onClick={event => { setMenu(null); onEditorMenu(event, editor); }}><MoreHorizontal size={17} /></button>}
+        {toolbarEnd}
       </div>
   );
 

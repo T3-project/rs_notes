@@ -22,6 +22,7 @@
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
+.editor-toolbar > .note-focus-button { position: absolute; right: 8px; }
 .editor-tools-group {
   display: flex;
   align-items: center;
@@ -106,7 +107,7 @@
 .editor-compact-options { display: none; }
 
 /* Keep primary actions available in narrow panes; the Aa menu holds the rest. */
-@container (max-width: 468px) {
+@container (max-width: 528px) {
   .editor-toolbar .editor-type-inline,
   .editor-toolbar .editor-list-secondary,
   .editor-toolbar .editor-insert-secondary,
@@ -114,6 +115,10 @@
   .editor-toolbar .editor-compact-options { display: block; }
   .editor-toolbar .editor-tool:not(.editor-format-trigger) { width: 28px; }
   .editor-toolbar { gap: 7px; padding: 4px 8px; }
+}
+
+@container (max-width: 260px) {
+  .editor-toolbar { justify-content: flex-start; gap: 5px; }
 }
 
 .editor-page-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }

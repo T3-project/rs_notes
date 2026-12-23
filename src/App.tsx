@@ -449,6 +449,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     groups.set(group, [...(groups.get(group) || []), note]);
   }
   const folderOfSelected = workspace.folders.find(f => f.id === selected?.folderId);
+  const focusButton = <IconButton className="note-focus-button" label={focus ? t('Exit focus mode', 'Thoát chế độ tập trung') : t('Focus mode', 'Chế độ tập trung')} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</IconButton>;
   const settingsButton = <IconButton className="settings-button" label={t('Settings and backups', 'Cài đặt và sao lưu')} onClick={openSettings}><Settings2 size={18} /></IconButton>;
   const listHeading = <div className="list-heading">
     <h1 title={viewName}>{viewName}</h1>
@@ -484,7 +485,6 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
             </div>}
           </div>}
           {newNoteButton}
-          <IconButton label={focus ? t('Exit focus mode', 'Thoát chế độ tập trung') : t('Focus mode', 'Chế độ tập trung')} onClick={() => setFocus(!focus)}>{focus ? <Minimize2 size={19} /> : <Maximize2 size={19} />}</IconButton>
           <div className="topbar-spacer" />
         </div>
         <div className="search-field" data-window-no-drag><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder={t('Search', 'Tìm kiếm')} aria-label={t('Search notes', 'Tìm ghi chú')} />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label={t('Clear search', 'Xoá tìm kiếm')}><X size={14} /></button> : <kbd>Ctrl Shift F</kbd>}</div>
@@ -552,13 +552,13 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>{t('Could not save. Keep this window open.', 'Chưa lưu được. Hãy giữ cửa sổ này mở.')} {saveError}</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>{t('Retry save', 'Thử lưu lại')}</button><button onClick={() => void backup()}>{t('Export a copy', 'Xuất bản sao')}</button>{native && <button onClick={() => setModal({ type: 'recover' })}>{t('Resolve save error…', 'Giải quyết lỗi lưu…')}</button>}</div>}
       {selected ? <>
         {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>{t('This note is in Trash.', 'Ghi chú này đang ở trong thùng rác.')}</span><button onClick={() => restoreNote(selected)}>{t('Restore', 'Khôi phục')}</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>{t('Delete permanently', 'Xoá vĩnh viễn')}</button></div>}
-        <RichEditor key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
+        <RichEditor toolbarEnd={focusButton} key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
           onEditorMenu={(event, editor) => openActions(event, t('Edit', 'Chỉnh sửa'), editorActions(editor, onWindowError))}
           onTitleChange={title => updateNote(selected.id, { title })}
           onChange={(content, plainText) => updateNote(selected.id, { content, plainText })}
           meta={<><span className="editor-location"><Folder size={13} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), { hour: '2-digit', minute: '2-digit' })}</>} />
 
-      </> : <div className="empty-editor"><div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>{t('A space for your ideas.', 'Cho ý tưởng một chỗ ở.')}</h2><p>{t('Select a note to read', 'Chọn một ghi chú để đọc lại,')}<br />{t('or start a new page.', 'hoặc bắt đầu với một trang mới.')}</p><Button variant="primary" onClick={createNote}><Plus size={17} />{t('New note', 'Ghi chú mới')}<kbd>Ctrl N</kbd></Button></div>}
+      </> : <div className="empty-editor">{focusButton}<div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>{t('A space for your ideas.', 'Cho ý tưởng một chỗ ở.')}</h2><p>{t('Select a note to read', 'Chọn một ghi chú để đọc lại,')}<br />{t('or start a new page.', 'hoặc bắt đầu với một trang mới.')}</p><Button variant="primary" onClick={createNote}><Plus size={17} />{t('New note', 'Ghi chú mới')}<kbd>Ctrl N</kbd></Button></div>}
     </main>
 
     {settingsButton}

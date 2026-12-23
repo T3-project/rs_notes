@@ -34,3 +34,4 @@ TODO → READY → IN_PROGRESS → REVIEW → VERIFIED → DONE. BLOCKED ghi kè
 | I3 | Codex | P0 | A3,C3 | src/lib, src/components sau bàn giao, src-tauri/src, index.html | Ngôn ngữ phiên và native, ngày, lỗi, nhãn, placeholder | DONE | Review, unit, Rust, E2E, hai phiên cài mới |
 | L3 | Codex | P0 | I3 | App.tsx, styles.css, editor.css | Ocean, titlebar, Settings, hiệu ứng trượt | DONE | Review, ảnh, test vị trí và reduced motion |
 | Q3 | Codex | P0 | L3 | tests, docs, .agent-work | Xác minh, đối chiếu ảnh desktop và cập nhật tài liệu | DONE | 38 unit, 45 E2E, 10 Rust, 3 phiên desktop |
+| L4 | Codex | P1 | Q3 | App.tsx, RichEditor.tsx, editor.css, styles.css, workspace.spec.ts, ảnh workspace | Nút tập trung nằm trong panel kể cả khi trống | DONE | Review ảnh, 9 độ rộng, TypeScript, 45/45 E2E và build debug Linux |

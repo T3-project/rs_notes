@@ -62,9 +62,10 @@ test('search stays centered and controls stay in their corners across layout and
   expect(toggle.x - minimize.x - minimize.width).toBeLessThan(10);
   await button(page, 'Show folders').click();
   await check();
-  await button(page, 'Focus mode').click();
+  const toolbar = page.locator('.rich-editor .editor-toolbar');
+  await toolbar.getByRole('button', { name: 'Focus mode', exact: true }).click();
   await check();
-  await button(page, 'Exit focus mode').click();
+  await toolbar.getByRole('button', { name: 'Exit focus mode' }).click();
   await page.setViewportSize({ width: 720, height: 480 });
   await check();
   for (let n = 0; n < 3; n++) await page.keyboard.press('Control+=');
