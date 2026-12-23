@@ -76,6 +76,14 @@ Nguồn kỹ thuật: [GTK — focus-out-event](https://docs.gtk.org/gtk3/signal
 
 Tìm kiếm trên thanh tiêu đề. Thanh định dạng nằm trong panel soạn thảo. Bấm nút **…** hoặc nhấp phải vào thư mục, ghi chú hoặc vùng soạn thảo để mở các thao tác tương ứng. Trong menu, dùng các phím mũi tên để di chuyển và Esc để đóng. Các ô nhập giữ menu hệ thống.
 
+### Chọn nhiều ghi chú
+
+Nhấp một ghi chú rồi giữ **Ctrl** (hoặc **⌘**) và nhấp từng ghi chú khác để thêm hoặc bỏ khỏi nhóm. **Shift + nhấp** chọn một dải từ ghi chú đang mở. Khi danh sách có focus, **Ctrl+A** chọn tất cả kết quả đang hiển thị. Trong editor, Ctrl+A vẫn chọn văn bản. Nhấn **Esc** hoặc nút **×** bên cạnh số lượng để trở về ghi chú đang mở.
+
+Nhấp phải vào một ghi chú đã chọn hoặc bấm nút đếm ở đầu danh sách để ghim, bỏ ghim, chuyển thư mục, nhân bản, xuất hoặc đưa cả nhóm vào thùng rác. Nhấp phải vào ghi chú ngoài nhóm sẽ chuyển menu sang riêng ghi chú đó. Trong thùng rác có thể khôi phục hoặc xác nhận xóa vĩnh viễn cả nhóm.
+
+**Ctrl+Shift+E** xuất nhóm thành một tệp Markdown, TXT hoặc JSON. Chọn JSON nếu cần nhập lại thành các ghi chú riêng.
+
 ### Thao tác nhanh
 
 | Phím tắt trong ứng dụng desktop | Thao tác |
@@ -83,7 +91,7 @@ Tìm kiếm trên thanh tiêu đề. Thanh định dạng nằm trong panel so�
 | `Ctrl+N` | Tạo ghi chú |
 | `Ctrl+Shift+F` | Tìm ghi chú |
 | `Ctrl+S` | Lưu ngay |
-| `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú đang mở |
+| `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú hoặc nhóm đang chọn |
 | `Ctrl+\` | Hiện/ẩn thanh thư mục |
 | `Ctrl+-` / `Ctrl++` hoặc `Ctrl+=` | Thu nhỏ / phóng to toàn bộ giao diện |
 | `Ctrl+0` | Đặt lại mức thu phóng 100% |

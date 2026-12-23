@@ -1,3 +1,4 @@
+import { useNoteSelection } from './lib/use-note-selection';
 import { changeLanguage, currentLanguage, t } from './lib/i18n';
 import { editorActions } from './components/editor-actions';
 import { ActionMenu, type Action, type Popup } from './components/ActionMenu';
@@ -26,7 +27,8 @@ import { exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot
 import { initialWorkspace } from './seed';
 import type { Note, SaveStatus, View, Workspace } from './types';
 
-type Modal = { type: 'recover' } | { type: 'export'; noteId: string } | { type: 'folder'; id?: string } | { type: 'move'; noteId: string } | { type: 'delete'; noteId: string } | { type: 'settings' } | null;
+type Modal = { type: 'recover' | 'settings' } | { type: 'folder'; id?: string }
+  | { type: 'export' | 'move' | 'delete'; ids: Set<string> } | null;
 type Toast = { message: string; actionLabel?: string; action?: () => void };
 
 function getPreferences(): { accent: string; theme: 'dark' | 'light'; folders: boolean; zoom: number; columnWidths: ColumnWidths } {
@@ -219,7 +221,6 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     commit(current => ({ ...current, notes: current.notes.map(note => note.id === id ? { ...note, ...patch, updatedAt: new Date().toISOString() } : note) }));
   }, [commit]);
 
-  const changeView = (next: View) => { setView(next); setQuery(''); setSelectedId(''); setMenu(null); };
   const notes = useMemo(() => workspace ? visibleNotes(workspace, view, query, sort) : [], [workspace, view, query, sort, language]);
   // Keep the document mounted while editing a search result, even if an edit
   // removes the search term. Explicit query/view changes reset the selection.
@@ -229,23 +230,34 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     (!view.startsWith('folder:') || n.folderId === view.slice(7))) ?? notes[0];
   useEffect(() => { if (selected && selectedId !== selected.id) setSelectedId(selected.id); }, [selected, selectedId]);
 
-  const createInFolder = useCallback((target?: string, copy?: Note) => {
+  const selection = useNoteSelection(notes, selected, setSelectedId);
+  const { multiple, targets, ids } = selection;
+  const clearSelection = selection.clear;
+  const changeView = (next: View) => { clearSelection(); setView(next); setQuery(''); setSelectedId(''); setMenu(null); };
+  useEffect(() => { if (!showNotes) clearSelection(); }, [showNotes, clearSelection]);
+
+  const createInFolder = useCallback((target?: string, copies?: Note[]) => {
     const current = workspaceRef.current;
     if (!current) return;
-    if (current.notes.length >= MAX_NOTES) { setToast({ message: t('You have reached 20,000 notes. Export a backup and clear some items from Trash.', 'Đã đạt giới hạn 20.000 ghi chú. Hãy xuất bản sao lưu và dọn bớt thùng rác.') }); return; }
+    if (current.notes.length + (copies?.length ?? 1) > MAX_NOTES) { setToast({ message: t('You have reached 20,000 notes. Export a backup and clear some items from Trash.', 'Đã đạt giới hạn 20.000 ghi chú. Hãy xuất bản sao lưu và dọn bớt thùng rác.') }); return; }
     const folderId = target ?? (view.startsWith('folder:') ? view.slice(7) : current.folders[0].id);
-    const note = newNote(folderId);
-    if (copy) {
-      note.title = (copy.title || t('New note', 'Ghi chú mới')).slice(0, 983) + t(' (copy)', ' (bản sao)');
-      note.content = copy.content;
-      note.plainText = copy.plainText;
+    const added = copies ? copies.map(copy => ({
+      ...newNote(copy.folderId),
+      title: (copy.title || t('New note', 'Ghi chú mới')).slice(0, 983) + t(' (copy)', ' (bản sao)'),
+      content: copy.content, plainText: copy.plainText,
+    })) : [newNote(folderId)];
+    const next = { ...current, notes: [...added, ...current.notes] };
+    if (copies && new TextEncoder().encode(JSON.stringify(next)).length > MAX_SNAPSHOT_BYTES) {
+      setToast({ message: t('Duplicating these notes would exceed 64 MiB.', 'Nhân bản các ghi chú này sẽ vượt giới hạn 64 MiB.') });
+      return;
     }
-    commit(data => ({ ...data, notes: [note, ...data.notes] }));
-    setSelectedId(note.id); setQuery(''); setMenu(null);
+    commit(() => next);
+    clearSelection();
+    setSelectedId(added[0].id); setQuery(''); setMenu(null);
     if (target) setView(`folder:${target}`);
     else if (!view.startsWith('folder:')) setView('all');
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.editor-title')?.focus());
-  }, [commit, view]);
+  }, [commit, view, clearSelection]);
   const createNote = useCallback(() => createInFolder(), [createInFolder]);
 
   const backup = useCallback(async () => {
@@ -257,14 +269,18 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     } catch (error) { setToast({ message: `${t('Could not export backup', 'Không xuất được bản sao lưu')}: ${String(error)}` }); }
   }, []);
 
-  const exportNote = useCallback(async (note: Note, kind: 'json' | 'text' | 'markdown') => {
+  const exportNote = useCallback(async (items: Note[], kind: 'json' | 'text' | 'markdown') => {
     if (!workspace) return;
     setModal(null);
+    const folders = new Set(items.map(item => item.folderId));
     const content = kind === 'json'
-      ? JSON.stringify({ version: 1, folders: workspace.folders.filter(f => f.id === note.folderId), notes: [note] })
-      : kind === 'text' ? [note.title, docToPlainText(note.content)].join('\n\n') : docToMarkdown(note.title, note.content);
+      ? JSON.stringify({ version: 1, folders: workspace.folders.filter(f => folders.has(f.id)), notes: items })
+      : items.map(note => kind === 'text' ? [note.title, docToPlainText(note.content)].join('\n\n')
+        : docToMarkdown(note.title, note.content)).join('\n\n---\n\n');
+    const name = items.length > 1 ? 'rs_notes-selection' : items[0].title || t('New note', 'Ghi chú mới');
     try {
-      if (await exportFile(note.title || t('New note', 'Ghi chú mới'), content, kind)) setToast({ message: t('Note exported.', 'Đã xuất ghi chú.') });
+      if (await exportFile(name, content, kind)) setToast({ message: items.length > 1
+        ? t('Notes exported.', 'Đã xuất các ghi chú.') : t('Note exported.', 'Đã xuất ghi chú.') });
     } catch (error) { setToast({ message: `${t('Could not export note', 'Không xuất được ghi chú')}: ${String(error)}` }); }
   }, [workspace]);
 
@@ -272,16 +288,16 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     const hotkeys = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || modal || popup || !workspaceRef.current) return;
       const mod = event.ctrlKey || event.metaKey;
-      if (!mod) { if (event.key === 'Escape') { setMenu(null); setFocus(false); } return; }
+      if (!mod) { if (event.key === 'Escape') { setMenu(null); clearSelection(); setFocus(false); } return; }
       if (event.key.toLowerCase() === 'n' && !event.shiftKey && !event.altKey) { event.preventDefault(); createNote(); }
       if (event.key.toLowerCase() === 'f' && event.shiftKey) { event.preventDefault(); setFocus(false); requestAnimationFrame(() => searchRef.current?.focus()); }
       if (event.key.toLowerCase() === 's') { event.preventDefault(); void queueRef.current!.flush().catch(() => {}); }
-      if (event.key.toLowerCase() === 'e' && event.shiftKey) { event.preventDefault(); if (selected) setModal({ type: 'export', noteId: selected.id }); }
+      if (event.key.toLowerCase() === 'e' && event.shiftKey) { event.preventDefault(); if (selected) setModal({ type: 'export', ids }); }
       if (event.key === '\\') { event.preventDefault(); setFoldersOpen(open => !open); }
     };
     document.addEventListener('keydown', hotkeys);
     return () => document.removeEventListener('keydown', hotkeys);
-  }, [createNote, selected, modal, popup]);
+  }, [createNote, selected, modal, popup, ids, clearSelection]);
 
   useEffect(() => {
     if (!menu) return;
@@ -304,14 +320,28 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     element.style.maxHeight = `${Math.max(80, (frame.bottom - inset - rect.top) / scale)}px`;
   }, [menu, shell, viewport, layout.folderWidth, layout.notesWidth, zoom]);
 
-  const trashNote = (note: Note) => {
-    updateNote(note.id, { deletedAt: new Date().toISOString() }); setMenu(null);
-    setToast({ message: t('Note moved to Trash.', 'Đã chuyển ghi chú vào thùng rác.'), actionLabel: t('Undo', 'Hoàn tác'), action: () => { updateNote(note.id, { deletedAt: null }); setSelectedId(note.id); setToast(null); } });
+  // A batch is one immutable workspace update and one SaveQueue entry.
+  const patchNotes = (keys: Set<string>, patch: Partial<Pick<Note, 'pinned' | 'folderId' | 'deletedAt'>>) => {
+    const updatedAt = new Date().toISOString();
+    commit(current => ({ ...current, notes: current.notes.map(note =>
+      keys.has(note.id) ? { ...note, ...patch, updatedAt } : note) }));
   };
 
-  const restoreNote = (note: Note) => {
-    updateNote(note.id, { deletedAt: null }); setView('all'); setSelectedId(note.id); setQuery('');
-    setToast({ message: t('Note restored.', 'Đã khôi phục ghi chú.') });
+  const trashNotes = (keys: Set<string>) => {
+    patchNotes(keys, { deletedAt: new Date().toISOString() });
+    clearSelection();
+    setToast({
+      message: keys.size > 1 ? t(`${keys.size} notes moved to Trash.`, `Đã chuyển ${keys.size} ghi chú vào thùng rác.`)
+        : t('Note moved to Trash.', 'Đã chuyển ghi chú vào thùng rác.'),
+      actionLabel: t('Undo', 'Hoàn tác'),
+      action: () => { patchNotes(keys, { deletedAt: null }); clearSelection(); setSelectedId([...keys][0]); setToast(null); },
+    });
+  };
+
+  const restoreNotes = (keys: Set<string>) => {
+    patchNotes(keys, { deletedAt: null });
+    changeView('all'); setSelectedId([...keys][0]);
+    setToast({ message: keys.size > 1 ? t('Notes restored.', 'Đã khôi phục các ghi chú.') : t('Note restored.', 'Đã khôi phục ghi chú.') });
   };
 
   const importBackup = async (file: File) => {
@@ -326,7 +356,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         return next;
       });
       await queueRef.current!.flush();
-      setView('all'); setQuery(''); setModal(null);
+      changeView('all'); setModal(null);
       setToast({ message: t(`Imported ${imported.notes.length} ${imported.notes.length === 1 ? 'note' : 'notes'} as copies.`, `Đã nhập ${imported.notes.length} ghi chú thành các bản sao mới.`) });
     } catch (error) { setToast({ message: `${t('Could not import backup', 'Không nhập được')}: ${error instanceof Error ? error.message : String(error)}` }); }
     finally { setImportBusy(false); if (fileRef.current) fileRef.current.value = ''; }
@@ -422,22 +452,40 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       },
     }] : []),
   ];
+  const allPinned = targets.every(note => note.pinned);
+  const countLabel = t(`${ids.size} selected`, `Đã chọn ${ids.size}`);
   const noteActions = (note: Note): Action[] => {
-    const saveCopy = { label: t('Export note…', 'Xuất ghi chú…'), run: () => setModal({ type: 'export', noteId: note.id }) };
+    const group = multiple && ids.has(note.id);
+    const items = group ? targets : [note];
+    const keys = group ? ids : new Set([note.id]);
+    const saveCopy = { label: group ? t('Export selected notes…', 'Xuất các ghi chú đã chọn…') : t('Export note…', 'Xuất ghi chú…'),
+      run: () => setModal({ type: 'export', ids: keys }) };
     if (note.deletedAt) return [
-      { label: t('Restore note', 'Khôi phục ghi chú'), run: () => restoreNote(note) }, saveCopy,
-      { label: t('Delete permanently…', 'Xoá vĩnh viễn…'), danger: true, run: () => setModal({ type: 'delete', noteId: note.id }) },
-    ];
-    return [
-      { label: t('Open note', 'Mở ghi chú'), run: () => setSelectedId(note.id) },
-      { label: note.pinned ? t('Unpin', 'Bỏ ghim') : t('Pin note', 'Ghim ghi chú'), run: () => updateNote(note.id, { pinned: !note.pinned }) },
-      { label: t('Move to folder…', 'Chuyển thư mục…'), run: () => setModal({ type: 'move', noteId: note.id }) },
-      { label: t('Duplicate', 'Nhân bản'), run: () => createInFolder(note.folderId, note) },
+      { label: group ? t('Restore notes', 'Khôi phục các ghi chú') : t('Restore note', 'Khôi phục ghi chú'), run: () => restoreNotes(keys) },
       saveCopy,
-      { label: t('Move to Trash', 'Chuyển vào thùng rác'), danger: true, run: () => trashNote(note) },
+      { label: t('Delete permanently…', 'Xoá vĩnh viễn…'), danger: true, run: () => setModal({ type: 'delete', ids: keys }) },
+    ];
+    const actions: Action[] = [];
+    if (!group) actions.push({ label: t('Open note', 'Mở ghi chú'), run: () => { clearSelection(); setSelectedId(note.id); } });
+    if (items.some(n => !n.pinned)) actions.push({
+      label: group ? t('Pin notes', 'Ghim các ghi chú') : t('Pin note', 'Ghim ghi chú'), run: () => patchNotes(keys, { pinned: true }),
+    });
+    if (items.some(n => n.pinned)) actions.push({ label: t('Unpin', 'Bỏ ghim'), run: () => patchNotes(keys, { pinned: false }) });
+    return [
+      ...actions,
+      { label: t('Move to folder…', 'Chuyển thư mục…'), run: () => setModal({ type: 'move', ids: keys }) },
+      { label: t('Duplicate', 'Nhân bản'), run: () => createInFolder(group ? undefined : note.folderId, items) },
+      saveCopy,
+      { label: t('Move to Trash', 'Chuyển vào thùng rác'), danger: true, run: () => trashNotes(keys) },
     ];
   };
-  const exporting = modal?.type === 'export' && workspace.notes.find(note => note.id === modal.noteId);
+  const showNoteMenu = (event: React.MouseEvent<HTMLElement>, note: Note) => {
+    const group = multiple && ids.has(note.id);
+    if (!group) clearSelection();
+    openActions(event, group ? countLabel : note.title || t('New note', 'Ghi chú mới'), noteActions(note));
+  };
+  const modalNotes = modal && 'ids' in modal ? workspace.notes.filter(n => modal.ids.has(n.id)) : [];
+  const exporting = modal?.type === 'export' && modalNotes.length ? modalNotes : null;
   const liveCount = workspace.notes.filter(n => !n.deletedAt).length;
   const pinnedCount = workspace.notes.filter(n => !n.deletedAt && n.pinned).length;
   const trashCount = workspace.notes.filter(n => n.deletedAt).length;
@@ -464,7 +512,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       const target = event.target as Element;
       if (target.closest('.notes-panel')) return openActions(event, t('Note list', 'Danh sách ghi chú'), listActions);
       const editor = target.closest('.editor-panel');
-      openActions(event, editor && selected ? t('Notes', 'Ghi chú') : 'rs_notes', editor && selected ? noteActions(selected) : commonActions);
+      if (editor && selected) return showNoteMenu(event, selected);
+      openActions(event, 'rs_notes', commonActions);
     }} className={`app-shell${showFolders ? ' with-folders' : ''}${!showNotes ? ' focus-mode' : ''}`}
     style={{ '--viewport-height': `${viewport.height}px`, '--viewport-width': `${viewport.width}px` } as CSSProperties}>
       <WindowDragRegion as="header" className="document-topbar" aria-label={t('Workspace toolbar', 'Thanh công cụ soạn thảo')}>
@@ -487,12 +536,16 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           {newNoteButton}
           <div className="topbar-spacer" />
         </div>
-        <div className="search-field" data-window-no-drag><Search size={17} /><input ref={searchRef} value={query} onChange={event => { setQuery(event.target.value); setSelectedId(''); }} placeholder={t('Search', 'Tìm kiếm')} aria-label={t('Search notes', 'Tìm ghi chú')} />{query ? <button onClick={() => { setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label={t('Clear search', 'Xoá tìm kiếm')}><X size={14} /></button> : <kbd>Ctrl Shift F</kbd>}</div>
+        <div className="search-field" data-window-no-drag><Search size={17} /><input ref={searchRef} value={query} onChange={event => { clearSelection(); setQuery(event.target.value); setSelectedId(''); }} placeholder={t('Search', 'Tìm kiếm')} aria-label={t('Search notes', 'Tìm ghi chú')} />{query ? <button onClick={() => { clearSelection(); setQuery(''); setSelectedId(''); searchRef.current?.focus(); }} aria-label={t('Clear search', 'Xoá tìm kiếm')}><X size={14} /></button> : <kbd>Ctrl Shift F</kbd>}</div>
         <div className="document-actions">
           <span className={`save-state ${saveStatus}`} aria-live="polite" title={saveLabel}>{saveStatus === 'saved' ? <CheckCheck size={14} /> : saveStatus === 'error' ? <CircleAlert size={15} /> : <span className="saving-dot" />}<span className="sr-only">{saveLabel}</span></span>
-          {selected && !selected.deletedAt && <IconButton label={selected.pinned ? t('Unpin note', 'Bỏ ghim ghi chú') : t('Pin note', 'Ghim ghi chú')} aria-pressed={selected.pinned} onClick={() => updateNote(selected.id, { pinned: !selected.pinned })}><Pin size={18} /></IconButton>}
+          {selected && !selected.deletedAt && <IconButton
+            label={multiple
+              ? (allPinned ? t('Unpin selected notes', 'Bỏ ghim các ghi chú đã chọn') : t('Pin selected notes', 'Ghim các ghi chú đã chọn'))
+              : (allPinned ? t('Unpin note', 'Bỏ ghim ghi chú') : t('Pin note', 'Ghim ghi chú'))}
+            aria-pressed={allPinned} onClick={() => patchNotes(ids, { pinned: !allPinned })}><Pin size={18} /></IconButton>}
           <IconButton label={t('Note actions', 'Thao tác ghi chú')} aria-haspopup="menu" disabled={!selected}
-            onClick={event => selected && openActions(event, t('Notes', 'Ghi chú'), noteActions(selected))}><MoreHorizontal size={21} /></IconButton>
+            onClick={event => selected && showNoteMenu(event, selected)}><MoreHorizontal size={21} /></IconButton>
         </div>
       </WindowDragRegion>
 
@@ -517,7 +570,12 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
 
     <section inert={!showNotes} id="notes-panel" className="notes-panel" aria-label={t('Note list', 'Danh sách ghi chú')} style={{ '--column-width': `${listLayout.notesWidth || columnWidths.notesWidth}px` } as CSSProperties}>
       <div className="panel-surface notes-surface">
-      <div className="list-body-heading">{listHeading}
+      <div className="list-body-heading">{multiple && selected ? <>
+        <button className="selection-actions" aria-haspopup="menu" onClick={event => showNoteMenu(event, selected)}>
+          <CheckCheck size={16} /><span aria-live="polite">{countLabel}</span><MoreHorizontal size={16} />
+        </button>
+        <IconButton label={t('Clear selection', 'Bỏ chọn')} onClick={clearSelection}><X size={16} /></IconButton>
+      </> : <>{listHeading}
         <div className="menu-anchor" data-menu-anchor><IconButton label={t('Sort and choose list', 'Sắp xếp và chọn danh sách')} onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><MoreHorizontal size={22} /></IconButton>
           {menu === 'sort' && <div className="dropdown list-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
             <div className="menu-heading">{t('SORT BY', 'SẮP XẾP THEO')}</div>
@@ -529,17 +587,23 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
             <hr /><button role="menuitem" onClick={() => { setMenu(null); setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={16} />{t('Add folder', 'Thêm thư mục')}</button>
           </div>}
         </div>
-      </div>
-      <div className="notes-scroll" ref={setNotesScroller}>
+      </>}</div>
+      <div className="notes-scroll" ref={setNotesScroller} onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && !event.nativeEvent.isComposing) {
+          event.preventDefault(); selection.selectAll();
+        }
+      }}>
         {notes.length ? Array.from(groups, ([group, items]) => <section className="note-group" key={group}><h2>{group === t('Pinned', 'Đã ghim') && <Pin size={12} />}{group}</h2>
-          {items.map(note => <div key={note.id} className="note-row" onContextMenu={event => openActions(event, note.title || t('New note', 'Ghi chú mới'), noteActions(note))}>
-          <button className={`note-card ${selected?.id === note.id ? 'selected' : ''}`} aria-pressed={selected?.id === note.id} onClick={() => { setSelectedId(note.id); setMenu(null); }}>
-            <div className="note-card-title"><span>{note.title.trim() || t('New note', 'Ghi chú mới')}</span>{note.pinned && <Pin size={11} className="card-pin" aria-hidden="true" />}</div>
+          {items.map(note => <div key={note.id} className="note-row" onContextMenu={event => showNoteMenu(event, note)}>
+          <button className={`note-card ${ids.has(note.id) ? 'selected' : ''}`} aria-pressed={ids.has(note.id)}
+            aria-current={selected?.id === note.id ? 'true' : undefined}
+            onClick={event => { selection.select(note, event); setMenu(null); }}>
+            <div className="note-card-title">{multiple && ids.has(note.id) && <Check className="selection-check" size={14} />}<span>{note.title.trim() || t('New note', 'Ghi chú mới')}</span>{note.pinned && <Pin size={11} className="card-pin" aria-hidden="true" />}</div>
             <div className="note-card-preview"><span className="note-card-time">{new Date(note.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), { day: '2-digit', month: '2-digit' })}</span><span>{note.plainText.replace(/\s+/g, ' ').trim() || t('No content yet', 'Chưa có nội dung')}</span></div>
             {!view.startsWith('folder:') && <div className="note-card-folder"><Folder size={11} /><span>{workspace.folders.find(f => f.id === note.folderId)?.name}</span></div>}
           </button>
           <button className="note-more" aria-haspopup="menu" aria-label={`${t('Options for', 'Tuỳ chọn')} ${note.title || t('New note', 'Ghi chú mới')}`}
-            onClick={event => openActions(event, note.title || t('New note', 'Ghi chú mới'), noteActions(note))}><MoreHorizontal size={15} /></button>
+            onClick={event => showNoteMenu(event, note)}><MoreHorizontal size={15} /></button>
           </div>)}
         </section>) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? t('No notes found', 'Chưa tìm thấy ghi chú') : view === 'trash' ? t('Trash is empty', 'Thùng rác đang trống') : t('Start a new page', 'Một trang mới đang chờ')}</h3><p>{query ? t('Try another word or clear your search.', 'Thử một từ khác hoặc xoá tìm kiếm.') : view === 'trash' ? t('Deleted notes will appear here.', 'Những ghi chú đã xoá sẽ ở đây.') : t('Write down your first idea.', 'Viết ra ý tưởng đầu tiên của bạn.')}</p>{view !== 'trash' && !query && <button className="text-button" onClick={createNote}>{t('Create note', 'Tạo ghi chú')} <Plus size={14} /></button>}</div>}
       </div>
@@ -551,7 +615,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     <main className="editor-panel">
       {saveStatus === 'error' && <div className="error-banner" role="alert"><CircleAlert size={17} /><span>{t('Could not save. Keep this window open.', 'Chưa lưu được. Hãy giữ cửa sổ này mở.')} {saveError}</span><button onClick={() => void queueRef.current!.flush().catch(() => {})}>{t('Retry save', 'Thử lưu lại')}</button><button onClick={() => void backup()}>{t('Export a copy', 'Xuất bản sao')}</button>{native && <button onClick={() => setModal({ type: 'recover' })}>{t('Resolve save error…', 'Giải quyết lỗi lưu…')}</button>}</div>}
       {selected ? <>
-        {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>{t('This note is in Trash.', 'Ghi chú này đang ở trong thùng rác.')}</span><button onClick={() => restoreNote(selected)}>{t('Restore', 'Khôi phục')}</button><button className="danger" onClick={() => setModal({ type: 'delete', noteId: selected.id })}>{t('Delete permanently', 'Xoá vĩnh viễn')}</button></div>}
+        {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>{multiple ? countLabel : t('This note is in Trash.', 'Ghi chú này đang ở trong thùng rác.')}</span><button onClick={() => restoreNotes(ids)}>{t('Restore', 'Khôi phục')}</button><button className="danger" onClick={() => setModal({ type: 'delete', ids })}>{t('Delete permanently', 'Xoá vĩnh viễn')}</button></div>}
         <RichEditor toolbarEnd={focusButton} key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
           onEditorMenu={(event, editor) => openActions(event, t('Edit', 'Chỉnh sửa'), editorActions(editor, onWindowError))}
           onTitleChange={title => updateNote(selected.id, { title })}
@@ -578,11 +642,11 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         }}>{t('Back up and reopen', 'Sao lưu và mở lại')}</Button>
       </div>
     </Dialog>}
-    {exporting && <Dialog title={t('Export note', 'Xuất ghi chú')} onClose={() => setModal(null)}>
+    {exporting && <Dialog title={exporting.length > 1 ? t(`Export ${exporting.length} notes`, `Xuất ${exporting.length} ghi chú`) : t('Export note', 'Xuất ghi chú')} onClose={() => setModal(null)}>
       <div className="move-options">
         <button onClick={() => void exportNote(exporting, 'markdown')}>Markdown (.md)</button>
         <button onClick={() => void exportNote(exporting, 'text')}>{t('Plain text (.txt)', 'Văn bản thuần (.txt)')}</button>
-        <button onClick={() => void exportNote(exporting, 'json')}>{t('Full note (.json)', 'Ghi chú đầy đủ (.json)')}</button>
+        <button onClick={() => void exportNote(exporting, 'json')}>{exporting.length > 1 ? t('Selected notes (.json)', 'Các ghi chú đã chọn (.json)') : t('Full note (.json)', 'Ghi chú đầy đủ (.json)')}</button>
       </div>
     </Dialog>}
     {modal?.type === 'folder' && <Dialog title={modal.id ? t('Rename folder', 'Đổi tên thư mục') : t('New folder', 'Một thư mục mới')} onClose={() => setModal(null)}><form onSubmit={event => {
@@ -594,9 +658,32 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       setModal(null); setFoldersOpen(true); changeView(`folder:${id}`);
     }}><label className="input-label" htmlFor="folder-name">{t('Folder name', 'Tên thư mục')}</label><Input className="dialog-input" id="folder-name" placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')} value={folderName} onChange={e => setFolderName(e.target.value)} maxLength={120} required /><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button><Button variant="primary" type="submit" disabled={!folderName.trim()}>{modal.id ? t('Save name', 'Lưu tên') : t('Create folder', 'Tạo thư mục')}</Button></div></form></Dialog>}
 
-    {modal?.type === 'move' && <Dialog title={t('Move to folder', 'Chuyển đến thư mục')} onClose={() => setModal(null)}><p className="dialog-description">{t('Choose a new folder for this note.', 'Chọn một chỗ mới cho ghi chú này.')}</p><div className="move-options">{workspace.folders.map(f => <button key={f.id} onClick={() => { updateNote(modal.noteId, { folderId: f.id }); setModal(null); changeView(`folder:${f.id}`); setSelectedId(modal.noteId); setToast({ message: `${t('Moved to', 'Đã chuyển vào')} ${f.name}.` }); }}><Folder size={18} /><span>{f.name}</span>{workspace.notes.find(n => n.id === modal.noteId)?.folderId === f.id && <Check size={17} />}</button>)}</div></Dialog>}
+    {modal?.type === 'move' && <Dialog title={t('Move to folder', 'Chuyển đến thư mục')} onClose={() => setModal(null)}>
+      <p className="dialog-description">{modal.ids.size > 1
+        ? t(`Move ${modal.ids.size} notes to the same folder.`, `Chuyển ${modal.ids.size} ghi chú vào cùng một thư mục.`)
+        : t('Choose a new folder for this note.', 'Chọn một chỗ mới cho ghi chú này.')}</p>
+      <div className="move-options">{workspace.folders.map(f => <button key={f.id} onClick={() => {
+        patchNotes(modal.ids, { folderId: f.id });
+        setModal(null); changeView(`folder:${f.id}`); setSelectedId(modalNotes[0].id);
+        setToast({ message: `${t('Moved to', 'Đã chuyển vào')} ${f.name}.` });
+      }}><Folder size={18} /><span>{f.name}</span>{modalNotes.every(n => n.folderId === f.id) && <Check size={17} />}</button>)}</div>
+    </Dialog>}
 
-    {modal?.type === 'delete' && <Dialog title={t('Delete this note permanently?', 'Xoá vĩnh viễn ghi chú?')} onClose={() => setModal(null)}><p className="dialog-description">“{workspace.notes.find(n => n.id === modal.noteId)?.title || t('New note', 'Ghi chú mới')}” {t('will be deleted. You can only recover it from a previous backup.', 'sẽ bị xoá khỏi ứng dụng. Bạn chỉ có thể khôi phục từ bản sao lưu trước đó.')}</p><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>{t('Keep note', 'Giữ lại')}</Button><Button variant="danger" onClick={() => { commit(current => ({ ...current, notes: current.notes.filter(n => n.id !== modal.noteId) })); setModal(null); setToast({ message: t('Note permanently deleted.', 'Đã xoá vĩnh viễn ghi chú.') }); }}>{t('Delete permanently', 'Xoá vĩnh viễn')}</Button></div></Dialog>}
+    {modal?.type === 'delete' && <Dialog title={modal.ids.size > 1
+      ? t(`Delete ${modal.ids.size} notes permanently?`, `Xoá vĩnh viễn ${modal.ids.size} ghi chú?`)
+      : t('Delete this note permanently?', 'Xoá vĩnh viễn ghi chú?')} onClose={() => setModal(null)}>
+      <p className="dialog-description">{modal.ids.size > 1
+        ? t('You can only recover these notes from a previous backup.', 'Bạn chỉ có thể khôi phục các ghi chú này từ bản sao lưu trước đó.')
+        : <>“{modalNotes[0]?.title || t('New note', 'Ghi chú mới')}” {t('will be deleted. You can only recover it from a previous backup.', 'sẽ bị xoá khỏi ứng dụng. Bạn chỉ có thể khôi phục từ bản sao lưu trước đó.')}</>}</p>
+      <div className="dialog-actions">
+        <Button variant="secondary" onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button>
+        <Button variant="danger" onClick={() => {
+          commit(current => ({ ...current, notes: current.notes.filter(n => !n.deletedAt || !modal.ids.has(n.id)) }));
+          clearSelection(); setModal(null);
+          setToast({ message: modal.ids.size > 1 ? t('Notes permanently deleted.', 'Đã xoá vĩnh viễn các ghi chú.') : t('Note permanently deleted.', 'Đã xoá vĩnh viễn ghi chú.') });
+        }}>{t('Delete permanently', 'Xoá vĩnh viễn')}</Button>
+      </div>
+    </Dialog>}
 
     {modal?.type === 'settings' && <Dialog title={t('Settings', 'Cài đặt')} onClose={() => { if (!choosing && !importBusy) setModal(null); }}>
       <p className="dialog-description">{t('Your workspace ', 'Không gian ghi chú của bạn ')}<span className="version-badge">0.1.7</span></p>

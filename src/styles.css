@@ -266,3 +266,14 @@ svg { vertical-align: middle; }
 .startup-screen h2 { font-size: var(--p-font-heading); }
 .startup-screen .data-path { max-width: 100%; margin-top: 8px; }
 .startup-screen .dialog-actions { margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+
+.selection-actions {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
+  height: var(--control-height); padding: 0 6px; border-radius: var(--control-radius);
+  color: var(--accent); background: var(--accent-soft);
+}
+.selection-actions:hover { background: var(--hover); }
+.selection-actions span { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notes-panel:has(.selection-actions) .note-card.selected { background: var(--accent-soft); }
+.notes-panel:has(.selection-actions) .note-card[aria-current] { box-shadow: inset 3px 0 var(--accent); }
+.selection-check { color: var(--accent); }

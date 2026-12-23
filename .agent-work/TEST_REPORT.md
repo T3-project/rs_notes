@@ -48,3 +48,9 @@ Sau bfd08b0, đã chạy lại toàn bộ kiểm thử trên nhánh feat/rs-note
 - Ảnh desktop gồm [cài mới English](ocean/install-en.png), [cài mới Tiếng Việt](ocean/install-vi.png), [thư viện tiếng Anh](ocean/native-en.png) và [thư viện tiếng Việt](ocean/native-vi.png).
 - Ảnh Chromium gồm [ba cột](ocean/workspace.png), [Settings](ocean/settings.png) và [focus ở 720 × 480](ocean/focus.png). Ảnh focus minh họa nội dung tiếng Anh được giữ nguyên khi đổi giao diện sang tiếng Việt.
 - Lượt cuối `npm run test:e2e` đạt 45/45 trong 34,7 giây. `git diff --check` đạt.
+
+## Chọn nhiều ghi chú
+
+- Đạt TypeScript ứng dụng và tests, 38/38 unit, 49/49 Playwright Chromium, build Tauri Linux debug. Chưa thử thao tác đa chọn trực tiếp trong webview native.
+- Bốn ca mới kiểm tra Ctrl, Shift, Ctrl+A theo focus, ghim và bỏ ghim khi danh sách đổi thứ tự, xuất JSON, chuyển thư mục, nhân bản, thùng rác, hoàn tác, khôi phục và xác nhận xóa. Lượt đầu ca nhân bản đếm nhầm trong thư mục hiện tại. Đã chuyển về danh sách tất cả trước khi đối chiếu.
+- [Ảnh menu thao tác nhóm tiếng Việt ở 720 × 480](ocean/multi-select.png). IDs chọn chỉ tồn tại trong phiên, mỗi thao tác ghi theo nhóm dùng một lần cập nhật workspace.
