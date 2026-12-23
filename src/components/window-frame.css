@@ -9,8 +9,8 @@
   overflow: hidden;
   isolation: isolate;
   border: calc(1px / var(--app-zoom, 1)) solid var(--border);
-  border-radius: calc(8px / var(--app-zoom, 1));
-  background: var(--bg);
+  border-radius: calc(var(--p-window-radius) / var(--app-zoom, 1));
+  background: var(--shell);
 }
 
 .window-drag-region {
@@ -29,11 +29,11 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 0 52px;
-  height: 52px;
+  flex: 0 0 var(--chrome-height);
+  height: var(--chrome-height);
   min-width: 0;
   padding: 0 8px;
-  background: var(--bg);
+  background: var(--shell);
 }
 
 .window-controls {
@@ -50,32 +50,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
+  flex: 0 0 var(--p-window-control-size);
+  width: var(--p-window-control-size);
+  height: var(--p-window-control-size);
   margin: 0;
   padding: 0;
-  border: 1px solid #ffffff05;
+  border: 1px solid transparent;
   border-radius: 50%;
-  background: #ffffff12;
+  background: var(--pressed);
   color: var(--text);
   cursor: default;
   transition: color 100ms ease, background 100ms ease;
 }
 
-.window-control > svg { pointer-events: none; }
-.window-control:hover:not(:disabled) { background: #ffffff20; }
-.window-control:active:not(:disabled) { background: #ffffff2b; }
+.window-control > svg { pointer-events: none; width: var(--p-window-control-icon-size); height: var(--p-window-control-icon-size); }
+.window-control:hover:not(:disabled) { background: var(--border); }
+.window-control:active:not(:disabled) { background: var(--p-control-border); }
 .window-control.window-close:hover:not(:disabled) { border-color: transparent; background: #c75049; color: #fff; }
 .window-control.window-close:active:not(:disabled) { background: #b23d36; }
 .window-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .window-control:disabled { opacity: .35; }
-
-:root[data-theme='light'] .window-control { border-color: transparent; background: #24242a0d; }
-:root[data-theme='light'] .window-control:hover:not(:disabled) { background: #24242a18; }
-:root[data-theme='light'] .window-control:active:not(:disabled) { background: #24242a25; }
-:root[data-theme='light'] .window-control.window-close:hover:not(:disabled) { background: #c75049; color: #fff; }
-:root[data-theme='light'] .window-control.window-close:active:not(:disabled) { background: #b23d36; }
 
 .window-startup-title {
   position: absolute;
