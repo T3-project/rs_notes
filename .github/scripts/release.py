@@ -1,4 +1,5 @@
 """Publish only validated artifacts. The rolling release also stores Pages history."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -69,6 +70,8 @@ def history(release):
 def publish(release):
     signed = (out / (arch + ".sig")).exists()
     notes = f"Source commit {sha}\n\nBuild version {version}\n\n"
+    digest = hashlib.sha256((out / arch).read_bytes()).hexdigest()
+    notes += f"Source repository https://github.com/{repo}\n\nArch SHA256 {digest}\n\n"
     notes += "Arch package signed with OpenPGP." if signed else "Unsigned build. Pages unchanged."
     assets = sorted(out.iterdir())
     require((out / "SHA256SUMS").is_file(), "Missing checksums")
@@ -82,6 +85,11 @@ def publish(release):
     if release["name"] == "Rolling " + version and arch + ".sig" in names:
         print("Signed rolling release already published.")
         return
+    if release["name"] == "Rolling " + version and arch in names:
+        current = next(a for a in release["assets"] if a["name"] == arch)
+        require(current["digest"] == "sha256:" + digest, "Rolling binary changed at same version")
+        if not signed:
+            return
     gh("release", "upload", tag, *assets, "--clobber")
     gh("api", "--method", "PATCH", f"repos/{repo}/git/refs/tags/rolling",
        "-f", "sha=" + sha, "-F", "force=true")

@@ -32,6 +32,27 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     release.state()
 
+    def test_central_metadata_and_unsigned_retry(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "gh") as gh:
+            out = Path(tmp)
+            (out / release.arch).write_bytes(b"package")
+            (out / "SHA256SUMS").touch()
+            digest = release.hashlib.sha256(b"package").hexdigest()
+            with patch.object(release, "out", out):
+                release.publish(None)
+                args = gh.call_args.args
+                notes = args[args.index("--notes") + 1]
+                self.assertIn("Source repository https://github.com/example/test", notes)
+                self.assertIn("Arch SHA256 " + digest, notes)
+                gh.reset_mock()
+                record = previous(release.version)
+                record["assets"].append({"name": release.arch, "digest": "sha256:" + digest})
+                release.publish(record)
+                (out / release.arch).write_bytes(b"changed")
+                with self.assertRaises(SystemExit):
+                    release.publish(record)
+                gh.assert_not_called()
+
     def test_signed_history_and_retry(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(release, "gh") as gh:
             out = Path(tmp) / "out"

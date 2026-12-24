@@ -19,7 +19,7 @@ unset key
 fingerprint=$(gpg --batch --with-colons --list-secret-keys | awk -F: '
   $1=="sec" { primary=1 }
   primary && $1=="fpr" { print $10; primary=0 }')
-[[ $fingerprint =~ ^[A-F0-9]{40}$ ]] || { echo 'Expected one OpenPGP primary key'; exit 1; }
+[[ $fingerprint == EB2A222EDC43DDBF276A0DAF99BBEA16A5241423 ]] || { echo 'Expected one OpenPGP primary key'; exit 1; }
 echo "Signing fingerprint $fingerprint"
 pkg="out/rs-notes-${VERSION/+/.}-1-x86_64.pkg.tar.zst"
 test -s "$pkg"
