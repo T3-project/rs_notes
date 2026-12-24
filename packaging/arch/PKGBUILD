@@ -1,17 +1,17 @@
-# Maintainer: lehs-dev (https://github.com/lehs-dev/rs_notes)
+# Maintainer: lehs-dev (https://github.com/T3-project/rs_notes)
 # Generate the local source with packaging/arch/prepare.sh from the repo root.
 pkgname=rs-notes
 pkgver=0.1.7
 pkgrel=1
 pkgdesc='Local-first Markdown notes with rich text editing and search'
 arch=('x86_64')
-url='https://github.com/lehs-dev/rs_notes'
+url='https://github.com/T3-project/rs_notes'
 license=('LicenseRef-Proprietary')
 depends=('cairo' 'dbus' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libgcc' 'libsoup3' 'webkit2gtk-4.1>=2.40')
 makedepends=('cargo' 'nodejs>=22.12.0' 'npm')
 options=('!debug' '!lto')
 source=("$pkgname-$pkgver.tar")
-sha256sums=('04ea3493fa7fd9969456ebf5559fb98180ca09c96a468bad1519926a1bfc411f')
+sha256sums=('795455b9855ae47c7cae90e26310dc9f276c639179a59b5a3f2f80b99492949f')
 
 build() {
   cd "$srcdir/$pkgname" || return

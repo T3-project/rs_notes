@@ -72,3 +72,7 @@ bash .github/scripts/test-versions.sh
 - Trên Arch Linux x86_64 đã chạy npm ci, check, build, Vitest, Chromium, cargo test và Clippy. Đã build gói Arch bằng makepkg trong Bubblewrap, kiểm tra bằng namcap, pacman, repo-add, GPG thử nghiệm và nâng cấp trong root pacman tách biệt.
 - Đã dùng Tauri CLI 2.13.0 tạo DEB và RPM từ binary release trên Arch và kiểm tra bằng dpkg-deb/rpm. Các gói thử trên Arch có thể đòi glibc mới hơn gói CI.
 - Còn cần xác minh trên runner Ubuntu 22.04, container Arch/Fedora và Windows, thử GUI trên từng hệ, chạy với secrets thật và kiểm tra tải từ Pages sau deploy. Xem [vận hành release](RELEASE.md).
+
+## T3 Packages
+
+Job publish thêm metadata nguồn và SHA256 Arch vào GitHub Release. Kho trung tâm kiểm tra tag, commit, run Release thành công và checksum theo lịch. Không cần token ghi chéo repo. Gate, ma trận build, Pages và signing hiện hành tiếp tục chạy. Sau cutover, giữ nguyên tên workflow `release.yml`, tên release `Rolling X.Y.Z+N`, định dạng notes và asset để [bộ đồng bộ](https://github.com/T3-project/packages) đọc được.

@@ -5,34 +5,21 @@
 1. Merge migration #13 trước thay đổi CI. Bật Actions và cho phép các action chính thức của GitHub được pin theo SHA. Bảo vệ `main`, file workflow và tag `v*`. Chỉ cho người được tin cậy push tag, vì workflow trên commit được tag có thể đọc signing secrets. Để tag `rolling` di chuyển được. Rolling cần release có thể cập nhật.
 2. Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Giới hạn environment `github-pages` ở nhánh `main`. Không chọn thư mục từ branch. Xem [hướng dẫn Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 3. Cấu hình khóa như dưới đây trước push muốn phát hành có chữ ký. Nếu thiếu một trong hai secret, Releases vẫn có bốn gói và SHA256SUMS, Pages giữ nguyên. Nếu có khóa nhưng import, ký hoặc kiểm tra thất bại, job dừng.
-4. Kiểm tra lần chạy **Release** cho `main`. Xác nhận bốn định dạng, SHA256SUMS, file .sig và .asc. Kiểm tra URL từ output `page_url` của deploy. Với tên repo hiện tại, địa chỉ dự kiến là [kho x86_64](https://lehs-dev.github.io/rs_notes/x86_64/). Thử tải file `rs-notes.db` thay vì chờ danh sách thư mục. Kho chỉ sẵn sàng sau deploy thành công.
+4. Kiểm tra lần chạy **Release** cho `main`. Xác nhận bốn định dạng, SHA256SUMS, file .sig và .asc. Kiểm tra URL từ output `page_url` của deploy. Với tên repo hiện tại, địa chỉ dự kiến là [kho x86_64](https://t3-project.github.io/rs_notes/x86_64/). Thử tải file `rs-notes.db` thay vì chờ danh sách thư mục. Kho chỉ sẵn sàng sau deploy thành công.
 5. Công bố fingerprint đã kiểm tra qua kênh riêng. Thử [cài trên Arch](ARCH_INSTALL.md). Có thể dùng **Run workflow** để build thử sau khi workflow vào nhánh mặc định, không phát hành.
 
 ## Khóa GPG cho Arch
 
-Chủ dự án tạo khóa OpenPGP v4 chuyên ký gói, có passphrase mạnh, ngày hết hạn và bản sao lưu an toàn. Giữ chứng chỉ thu hồi ngoài GitHub. Nếu đã có khóa phù hợp, bỏ qua lệnh tạo. Chọn khóa có khả năng ký.
-
-```bash
-gpg --full-generate-key
-gpg --list-secret-keys --keyid-format long --fingerprint
-```
-
-Đối chiếu fingerprint chính gồm 40 ký tự hex. Kiểm tra UID và hạn dùng. Trong **Settings → Secrets and variables → Actions**, dùng hai repository secrets sau.
+Giữ khóa hiện tại có fingerprint `EB2A222EDC43DDBF276A0DAF99BBEA16A5241423`. Giữ hai secret tại đây đến khi chủ dự án xác nhận chuyển kho. Không gửi khóa hoặc passphrase qua chat. Quản lý bản sao lưu và chứng chỉ thu hồi ngoại tuyến.
 
 | Tên | Giá trị |
 | --- | --- |
 | `ARCH_GPG_PRIVATE_KEY` | Khóa bí mật ASCII-armored đúng một khóa chính, gồm dòng BEGIN/END, không bọc base64 thêm |
 | `ARCH_GPG_PASSPHRASE` | Passphrase một dòng của khóa ký |
 
-Chỉ chủ khóa thực hiện các lệnh sau khi đã quyết định chuyển khóa ký chuyên dụng vào GitHub. Dùng máy tin cậy, không bật shell tracing, không ghi khóa ra repo hoặc gửi vào chat. Lệnh cuối yêu cầu nhập kín.
+## Đồng bộ với T3 Packages
 
-```bash
-set -o pipefail
-fpr='THAY_BANG_FINGERPRINT_DA_KIEM_TRA'
-gpg --fingerprint "$fpr"
-gpg --armor --export-secret-keys "$fpr" | gh secret set ARCH_GPG_PRIVATE_KEY -R lehs-dev/rs_notes
-gh secret set ARCH_GPG_PASSPHRASE -R lehs-dev/rs_notes
-```
+Bản rolling công bố commit, version, URL nguồn và SHA256 của gói Arch trong release notes cùng `SHA256SUMS`. Sau khi run thành công, [T3 Packages](https://github.com/T3-project/packages) tự đọc Release công khai. Nếu cần đồng bộ ngay sau khi kích hoạt kho, chạy **T3 Arch repository** trên main của packages. Kiểm tra lịch sử ở Releases của packages và thử cài từ Pages trước khi đề nghị cutover. Chỉ sau phê duyệt mới dừng ký và deploy cũ, gỡ secrets ở rs_notes và giữ việc phát hành bốn định dạng cùng checksum. Khi đó bản Arch của ứng dụng được ký ở kho trung tâm.
 
 Job ký import vào GNUPGHOME tạm, truyền passphrase qua stdin, kiểm tra chữ ký rồi xóa keyring. Public key nằm ở `rs-notes.asc` trên Releases đã ký và gốc Pages. GPG chỉ ký gói Arch. Windows chưa có Authenticode. SHA256SUMS giúp kiểm tra byte đã tải, không xác thực danh tính người ký.
 

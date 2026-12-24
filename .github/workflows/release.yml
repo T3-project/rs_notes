@@ -100,7 +100,7 @@ jobs:
         run: |
           sha256sum ./* > SHA256SUMS
           sha256sum -c SHA256SUMS
-      - name: Publish GitHub Release
+      - name: Publish GitHub Release and Arch metadata for T3 synchronization
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release.py publish
