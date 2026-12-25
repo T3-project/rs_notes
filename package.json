@@ -18,9 +18,9 @@
     "check": "tsc -b"
   },
   "dependencies": {
-    "@pleiades/design": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.0/pleiades-design-0.2.0.tgz",
-    "@pleiades/theme": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.0/pleiades-theme-0.2.0.tgz",
-    "@pleiades/ui": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.0/pleiades-ui-0.2.0.tgz",
+    "@pleiades/design": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.1/pleiades-design-0.2.1.tgz",
+    "@pleiades/theme": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.1/pleiades-theme-0.2.1.tgz",
+    "@pleiades/ui": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.1/pleiades-ui-0.2.1.tgz",
     "@tauri-apps/api": "2.13.0",
     "@tiptap/core": "3.35.2",
     "@tiptap/react": "3.35.2",
@@ -34,7 +34,7 @@
     "lucide-react": "0.468.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@pleiades/desktop": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.0/pleiades-desktop-0.2.0.tgz"
+    "@pleiades/desktop": "https://github.com/T3-project/pleiadesUIKit/releases/download/v0.2.1/pleiades-desktop-0.2.1.tgz"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0",
