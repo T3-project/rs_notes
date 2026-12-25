@@ -1,4 +1,5 @@
-rs_notes is distributed by its owner, lehs-dev, with permission to include
-the vendored Pleiades SDK. No public redistribution license for rs_notes
-or the SDK has been granted. Third-party components retain their licenses.
-See also the accompanying Pleiades license notice.
+rs_notes is distributed by its owner, lehs-dev.
+This distribution includes Pleiades Balanced SDK by T3 Project, licensed
+under Apache-2.0. See the accompanying PLEIADES license for its terms.
+Third-party components retain their licenses. The SDK license does not
+grant redistribution rights for the rs_notes application itself.

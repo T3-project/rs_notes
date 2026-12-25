@@ -15,7 +15,7 @@ Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/acti
 
 ## Kiểm tra chất lượng
 
-Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Ba tarball Pleiades nằm trong `vendor/pleiades`. Không cần quyền truy cập repo SDK.
+Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Các gói Pleiades được ghim theo tag của GitHub Releases và SHA-512 trong package-lock.json. Trên npm 12, .npmrc chỉ cho phép URL ở dependency trực tiếp. Cài sạch bằng npm ci. Bản sao Apache-2.0 cho SDK nằm ở packaging/PLEIADES-LICENSE.
 
 Có thể chạy tại root sau khi cài [prerequisites Tauri](https://v2.tauri.app/start/prerequisites/), Node 24 và Rust stable với Clippy. Trên Ubuntu dùng danh sách apt trong composite action. Nếu Chromium đã có sẵn trên Arch có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` và bỏ lệnh tải trình duyệt.
 
@@ -69,7 +69,7 @@ bash .github/scripts/test-versions.sh
 
 ## Thông báo cho kho T3
 
-Sau khi workflow Release của push lên main kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable, PR, bản build thử và lần phát hành lỗi không gửi thông báo.
+Sau khi workflow Release của push lên main hoặc tag phiên bản kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable làm mới danh mục trên web. PR, bản build thử và lần phát hành lỗi không gửi thông báo.
 
 Cài GitHub App riêng thuộc tổ chức T3-project với quyền Actions write trên packages. Dùng workload federation của GitHub Actions, giới hạn tin cậy theo repo rs_notes, workflow notify-packages.yml trên refs/heads/main và sự kiện workflow_run. Đặt biến T3_APP_CLIENT_ID trong rs_notes sau khi thiết lập xong. Job yêu cầu token ngắn hạn chỉ cho packages. Khi biến chưa có, workflow ghi cảnh báo và kho vẫn kiểm tra theo lịch. Nếu API báo lỗi sau ba lần thử, kiểm tra Actions và kích hoạt lại sau khi sửa cấu hình.
 
