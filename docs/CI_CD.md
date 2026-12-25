@@ -72,3 +72,11 @@ bash .github/scripts/test-versions.sh
 Sau khi workflow Release của push lên main kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable, PR, bản build thử và lần phát hành lỗi không gửi thông báo.
 
 Cài GitHub App riêng thuộc tổ chức T3-project với quyền Actions write trên packages. Dùng workload federation của GitHub Actions, giới hạn tin cậy theo repo rs_notes, workflow notify-packages.yml trên refs/heads/main và sự kiện workflow_run. Đặt biến T3_APP_CLIENT_ID trong rs_notes sau khi thiết lập xong. Job yêu cầu token ngắn hạn chỉ cho packages. Khi biến chưa có, workflow ghi cảnh báo và kho vẫn kiểm tra theo lịch. Nếu API báo lỗi sau ba lần thử, kiểm tra Actions và kích hoạt lại sau khi sửa cấu hình.
+
+## Nâng cấp Balanced SDK
+
+Workflow Update Balanced SDK nhận workflow_dispatch từ SDK và chạy dự phòng hai lần mỗi ngày. Kiểm tra đăng ký đang bật, ID repo SDK, tag, commit cha, nguồn phát hành thành công, manifest, SHA-256 và SHA-512 trong npm lockfile. Tải và xử lý các dependency ở job chỉ đọc với npm --ignore-scripts. Từ chối hạ phiên bản và thay đổi digest ngoài các gói SDK đang có.
+
+Đặt T3_UPDATER_CLIENT_ID cho GitHub App của bot cập nhật. Giới hạn cài đặt vào rs_notes và cấu hình OIDC chỉ cho update-sdk.yml từ main. Cần Contents write và Pull requests write tại rs_notes để tạo nhánh, mở PR và merge. Không cấp quyền ghi mã ở packages cho bot này. T3_APP_CLIENT_ID dùng riêng cho việc thông báo kho.
+
+Job ghi chỉ nhận bản vá hai manifest. Nó chờ Quality của đúng SHA và kiểm tra lại main cùng tag SDK trước khi merge. Khi CI lỗi, xem PR và giữ ứng dụng hiện hành. Khi có thay đổi mới, chạy lại workflow từ main. Nếu ứng dụng cần tạm dừng, đặt paused trong registry của packages.
