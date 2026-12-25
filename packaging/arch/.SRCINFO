@@ -21,6 +21,6 @@ pkgbase = rs-notes
 	options = !debug
 	options = !lto
 	source = rs-notes-0.1.7.tar
-	sha256sums = a76a0700e43b8bb4d3871674154e333a62c21a5fa1eb761d5329eb073cb0452a
+	sha256sums = a2bf5861f39dc689b73cad148cac59ed24ac10643e4cff12bfc4d1d6e510dfad
 
 pkgname = rs-notes
