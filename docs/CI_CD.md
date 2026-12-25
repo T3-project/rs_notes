@@ -76,3 +76,9 @@ bash .github/scripts/test-versions.sh
 ## T3 Packages
 
 Job publish thêm metadata nguồn và SHA256 Arch vào GitHub Release. Kho trung tâm kiểm tra tag, commit, run Release thành công và checksum theo lịch. Không cần token ghi chéo repo. Gate, ma trận build, Pages và signing hiện hành tiếp tục chạy. Sau cutover, giữ nguyên tên workflow `release.yml`, tên release `Rolling X.Y.Z+N`, định dạng notes và asset để [bộ đồng bộ](https://github.com/T3-project/packages) đọc được.
+
+## Thông báo cho kho T3
+
+Sau khi workflow Release của push lên main kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable, PR, bản build thử và lần phát hành lỗi không gửi thông báo.
+
+Cài GitHub App riêng thuộc tổ chức T3-project với quyền Actions write trên packages. Dùng workload federation của GitHub Actions, giới hạn tin cậy theo repo rs_notes, workflow notify-packages.yml trên refs/heads/main và sự kiện workflow_run. Đặt biến T3_APP_CLIENT_ID trong rs_notes sau khi thiết lập xong. Job yêu cầu token ngắn hạn chỉ cho packages. Khi biến chưa có, workflow ghi cảnh báo và kho vẫn kiểm tra theo lịch. Nếu API báo lỗi sau ba lần thử, kiểm tra Actions và kích hoạt lại sau khi sửa cấu hình.
