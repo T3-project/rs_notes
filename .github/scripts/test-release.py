@@ -32,43 +32,66 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     release.state()
 
-    def test_central_metadata_and_unsigned_retry(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "gh") as gh:
-            out = Path(tmp)
-            (out / release.arch).write_bytes(b"package")
-            (out / "SHA256SUMS").touch()
-            digest = release.hashlib.sha256(b"package").hexdigest()
-            with patch.object(release, "out", out):
-                release.publish(None)
-                args = gh.call_args.args
-                notes = args[args.index("--notes") + 1]
-                self.assertIn("Source repository https://github.com/example/test", notes)
-                self.assertIn("Arch SHA256 " + digest, notes)
-                gh.reset_mock()
-                record = previous(release.version)
-                record["assets"].append({"name": release.arch, "digest": "sha256:" + digest})
-                release.publish(record)
-                (out / release.arch).write_bytes(b"changed")
-                with self.assertRaises(SystemExit):
-                    release.publish(record)
-                gh.assert_not_called()
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+        self.enterContext(patch.object(release, "out", self.out))
+        for name in [release.arch, "app.deb", "app.rpm", "app-setup.exe"]:
+            (self.out / name).write_bytes(name.encode())
+        release.manifest()
+        (self.out / "SHA256SUMS").write_text("fixture")
+        self.assets = [{"name": p.name, "state": "uploaded", "digest": "sha256:" + release.digest(p)}
+                       for p in self.out.iterdir()]
 
-    def test_signed_history_and_retry(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(release, "gh") as gh:
-            out = Path(tmp) / "out"
-            out.mkdir()
-            for name in [release.arch, release.arch + ".sig", "rs-notes.asc", "SHA256SUMS"]:
-                (out / name).touch()
-            with patch.object(release, "out", out), patch.object(release, "site", Path(tmp) / "site/x86_64"):
-                release.history(previous())
-                self.assertEqual(gh.call_count, 3)
-                self.assertFalse(any(".9-1-" in str(call) for call in gh.call_args_list))
-                self.assertTrue((release.site / release.arch).exists())
-                gh.reset_mock()
-                published = previous(release.version)
-                published["assets"].append({"name": release.arch + ".sig"})
-                release.publish(published)
-                gh.assert_not_called()
+    def test_manifest_and_retry(self):
+        manifest = json.loads((self.out / "release-manifest.json").read_text())
+        self.assertEqual(set(manifest["artifacts"]), {"arch", "deb", "rpm", "windows"})
+        self.assertEqual(manifest["commit"], release.sha)
+        self.assertEqual(manifest["version"], release.version)
+        self.assertEqual(manifest["channel"], "rolling")
+        record = previous(release.version)
+        record["assets"] = self.assets
+        def request(*args):
+            if args[:2] == ("release", "create"):
+                record["body"] = args[args.index("--notes") + 1]
+                self.assertIn("Source repository https://github.com/example/test", record["body"])
+                self.assertIn("Arch SHA256 " + release.digest(self.out / release.arch), record["body"])
+            else:
+                return json.dumps(record)
+        with patch.object(release, "gh", side_effect=request) as gh:
+            release.publish(None)
+            gh.reset_mock()
+            release.publish(record)
+            (self.out / release.arch).write_bytes(b"changed")
+            with self.assertRaises(SystemExit):
+                release.publish(record)
+            gh.assert_not_called()
+
+    def test_reject_incomplete_and_extra_assets(self):
+        with self.assertRaises(SystemExit):
+            release.verify_assets({"assets": []}, {"app.deb": "sha256:123"})
+        (self.out / "extra.sig").touch()
+        with self.assertRaises(SystemExit):
+            release.publish(None)
+        (self.out / "app.rpm").unlink()
+        with self.assertRaises(SystemExit):
+            release.manifest()
+
+    def test_rolling_keeps_signed_history(self):
+        signed = "rs-notes-0.1.7.41-1-x86_64.pkg.tar.zst"
+        old = previous()
+        old["assets"].extend({"name": n} for n in [signed, "rs-notes.asc", "old.deb", "old.pkg.tar.zst"])
+        current = dict(name="Rolling " + release.version, assets=self.assets)
+        def request(*args):
+            if args[:2] == ("release", "edit"):
+                current["body"] = args[args.index("--notes") + 1]
+            if args[0] == "api":
+                return json.dumps(current)
+        with patch.object(release, "gh", side_effect=request) as gh, patch.object(release, "check_head"):
+            release.publish(old)
+            removed = {call.args[3] for call in gh.call_args_list if call.args[:2] == ("release", "delete-asset")}
+            self.assertEqual(removed, {"old.deb", "old.pkg.tar.zst"})
 
 
 if __name__ == "__main__":

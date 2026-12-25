@@ -1,4 +1,4 @@
-"""Publish only validated artifacts. The rolling release also stores Pages history."""
+"""Publish application binaries. T3 Packages signs and distributes Arch packages."""
 import hashlib
 import json
 import os
@@ -14,8 +14,6 @@ rolling = os.environ["GITHUB_REF"] == "refs/heads/main"
 tag = "rolling" if rolling else "v" + version
 out = Path("out")
 arch = f"rs-notes-{version.replace('+', '.')}-1-x86_64.pkg.tar.zst"
-site = Path("site/x86_64")
-signature = re.compile(r"rs-notes-(\d+\.\d+\.\d+\.\d+)-1-x86_64\.pkg\.tar\.zst\.sig")
 
 
 def gh(*args):
@@ -52,63 +50,79 @@ def state():
     return release
 
 
-def history(release):
-    site.mkdir(parents=True)
-    (site.parent / "rs-notes.asc").write_bytes((out / "rs-notes.asc").read_bytes())
-    names = [a["name"] for a in release["assets"]] if release else []
-    signed = sorted((s for s in names if signature.fullmatch(s)),
-                    key=lambda s: number(signature.fullmatch(s)[1]), reverse=True)
-    # Reuse the exact bytes of a previously published package on retry.
-    retry = arch + ".sig" in signed
-    if not retry:
-        for name in (arch, arch + ".sig"):
-            (site / name).write_bytes((out / name).read_bytes())
-    for sig in signed[:4 if retry else 3]:
-        gh("release", "download", tag, "-D", site, "-p", sig, "-p", sig[:-4])
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def artifacts():
+    files = {}
+    for platform, pattern in {"arch": arch, "deb": "*.deb", "rpm": "*.rpm",
+                              "windows": "*-setup.exe"}.items():
+        candidates = list(out.glob(pattern))
+        require(len(candidates) == 1, f"Expected one {platform} package")
+        path = candidates[0]
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0 and
+                re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]+", path.name), "Invalid artifact")
+        files[platform] = {"name": path.name, "sha256": digest(path), "bytes": path.stat().st_size}
+    return files
+
+
+def manifest():
+    data = {"schema": 1, "repository": repo, "commit": sha, "version": version,
+            "channel": tag if rolling else "stable", "artifacts": artifacts()}
+    (out / "release-manifest.json").write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
+
+
+def verify_assets(release, expected):
+    remote = {a["name"]: a["digest"] for a in release["assets"] if a["state"] == "uploaded"}
+    require(all(remote.get(name) == value for name, value in expected.items()),
+            "Release assets differ from validated build")
 
 
 def publish(release):
-    signed = (out / (arch + ".sig")).exists()
-    notes = f"Source commit {sha}\n\nBuild version {version}\n\n"
-    digest = hashlib.sha256((out / arch).read_bytes()).hexdigest()
-    notes += f"Source repository https://github.com/{repo}\n\nArch SHA256 {digest}\n\n"
-    notes += "Arch package signed with OpenPGP." if signed else "Unsigned build. Pages unchanged."
+    files = artifacts()
+    expected = {a["name"]: "sha256:" + a["sha256"] for a in files.values()}
+    for name in ("release-manifest.json", "SHA256SUMS"):
+        expected[name] = "sha256:" + digest(out / name)
+    require({p.name for p in out.iterdir()} == expected.keys(), "Unexpected release assets")
+    title = "Rolling " + version if rolling else tag
+    notes = (f"Source commit {sha}\n\nBuild version {version}\n\n"
+             f"Source repository https://github.com/{repo}\n\nArch SHA256 {files['arch']['sha256']}\n\n"
+             "For signed Arch rolling packages use https://t3-project.github.io/packages/.")
     assets = sorted(out.iterdir())
-    require((out / "SHA256SUMS").is_file(), "Missing checksums")
     if not release:
         flags = ["--prerelease", "--latest=false", "--target", sha] if rolling else ["--verify-tag"]
-        title = "Rolling " + version if rolling else tag
         gh("release", "create", tag, *assets, "--title", title, "--notes", notes, *flags)
+    elif release["name"] == title:
+        verify_assets(release, expected)
+        require(release["body"].replace("\r\n", "\n").strip() == notes, "Release metadata mismatch")
         return
-
-    names = {a["name"] for a in release["assets"]}
-    if release["name"] == "Rolling " + version and arch + ".sig" in names:
-        print("Signed rolling release already published.")
-        return
-    if release["name"] == "Rolling " + version and arch in names:
-        current = next(a for a in release["assets"] if a["name"] == arch)
-        require(current["digest"] == "sha256:" + digest, "Rolling binary changed at same version")
-        if not signed:
-            return
-    gh("release", "upload", tag, *assets, "--clobber")
-    gh("api", "--method", "PATCH", f"repos/{repo}/git/refs/tags/rolling",
-       "-f", "sha=" + sha, "-F", "force=true")
-    gh("release", "edit", tag, "--title", "Rolling " + version,
-       "--notes", notes, "--prerelease", "--latest=false")
-    keep = {p.name for p in assets}
-    for name in names:
-        if signature.fullmatch(name):
-            if not signed or (site / name).exists():
-                keep.update([name, name[:-4], "rs-notes.asc"])
-    for name in sorted(names - keep):
-        if name.endswith((".deb", ".rpm", ".exe", ".pkg.tar.zst", ".pkg.tar.zst.sig")):
-            gh("release", "delete-asset", tag, name, "--yes")
+    else:
+        require(rolling, "Cannot replace stable release")
+        gh("release", "upload", tag, *assets, "--clobber")
+        check_head()
+        gh("api", "--method", "PATCH", f"repos/{repo}/git/refs/tags/rolling",
+           "-f", "sha=" + sha, "-F", "force=true")
+        gh("release", "edit", tag, "--title", title, "--notes", notes,
+           "--prerelease", "--latest=false")
+    current = json.loads(gh("api", f"repos/{repo}/releases/tags/{tag}"))
+    require(current["name"] == title and current["body"].replace("\r\n", "\n").strip() == notes,
+            "Release metadata mismatch")
+    verify_assets(current, expected)
+    if release:
+        names = {a["name"] for a in release["assets"]}
+        for name in sorted(names - expected.keys()):
+            # Preserve previously signed pairs and the public key for rollback.
+            if name.endswith((".deb", ".rpm", "-setup.exe")) or (
+                    name.endswith(".pkg.tar.zst") and name + ".sig" not in names):
+                gh("release", "delete-asset", tag, name, "--yes")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "history":
-        history(state())
-    elif sys.argv[1] == "publish":
+    if sys.argv[1:] == ["manifest"]:
+        manifest()
+    elif sys.argv[1:] == ["publish"]:
         publish(state())
     else:
-        raise SystemExit("Expected history or publish")
+        raise SystemExit("Expected manifest or publish")

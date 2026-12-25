@@ -1,27 +1,10 @@
 # Vận hành release
 
-## Kích hoạt trên GitHub
+Bảo vệ main, workflow và tag v*. Chỉ cấp quyền push tag cho maintainer. Cho phép cập nhật tag rolling. Mỗi push main chạy Quality và ma trận đóng gói trước khi thay thế bản rolling. Luồng thủ công chỉ tạo artifact thử, không công bố.
 
-1. Merge migration #13 trước thay đổi CI. Bật Actions và cho phép các action chính thức của GitHub được pin theo SHA. Bảo vệ `main`, file workflow và tag `v*`. Chỉ cho người được tin cậy push tag, vì workflow trên commit được tag có thể đọc signing secrets. Để tag `rolling` di chuyển được. Rolling cần release có thể cập nhật.
-2. Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Giới hạn environment `github-pages` ở nhánh `main`. Không chọn thư mục từ branch. Xem [hướng dẫn Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
-3. Cấu hình khóa như dưới đây trước push muốn phát hành có chữ ký. Nếu thiếu một trong hai secret, Releases vẫn có bốn gói và SHA256SUMS, Pages giữ nguyên. Nếu có khóa nhưng import, ký hoặc kiểm tra thất bại, job dừng.
-4. Kiểm tra lần chạy **Release** cho `main`. Xác nhận bốn định dạng, SHA256SUMS, file .sig và .asc. Kiểm tra URL từ output `page_url` của deploy. Với tên repo hiện tại, địa chỉ dự kiến là [kho x86_64](https://t3-project.github.io/rs_notes/x86_64/). Thử tải file `rs-notes.db` thay vì chờ danh sách thư mục. Kho chỉ sẵn sàng sau deploy thành công.
-5. Công bố fingerprint đã kiểm tra qua kênh riêng. Thử [cài trên Arch](ARCH_INSTALL.md). Có thể dùng **Run workflow** để build thử sau khi workflow vào nhánh mặc định, không phát hành.
+Release có NSIS, DEB, RPM, Arch chưa ký, release-manifest.json và SHA256SUMS. Kiểm tra digest sau upload. Không ghi đè stable hoặc thay byte khi phát hành lại cùng phiên bản. Các cặp gói cũ có chữ ký và khóa công khai được giữ để khôi phục.
 
-## Khóa GPG cho Arch
-
-Giữ khóa hiện tại có fingerprint `EB2A222EDC43DDBF276A0DAF99BBEA16A5241423`. Giữ hai secret tại đây đến khi chủ dự án xác nhận chuyển kho. Không gửi khóa hoặc passphrase qua chat. Quản lý bản sao lưu và chứng chỉ thu hồi ngoại tuyến.
-
-| Tên | Giá trị |
-| --- | --- |
-| `ARCH_GPG_PRIVATE_KEY` | Khóa bí mật ASCII-armored đúng một khóa chính, gồm dòng BEGIN/END, không bọc base64 thêm |
-| `ARCH_GPG_PASSPHRASE` | Passphrase một dòng của khóa ký |
-
-## Đồng bộ với T3 Packages
-
-Bản rolling công bố commit, version, URL nguồn và SHA256 của gói Arch trong release notes cùng `SHA256SUMS`. Sau khi run thành công, [T3 Packages](https://github.com/T3-project/packages) tự đọc Release công khai. Nếu cần đồng bộ ngay sau khi kích hoạt kho, chạy **T3 Arch repository** trên main của packages. Kiểm tra lịch sử ở Releases của packages và thử cài từ Pages trước khi đề nghị cutover. Chỉ sau phê duyệt mới dừng ký và deploy cũ, gỡ secrets ở rs_notes và giữ việc phát hành bốn định dạng cùng checksum. Khi đó bản Arch của ứng dụng được ký ở kho trung tâm.
-
-Job ký import vào GNUPGHOME tạm, truyền passphrase qua stdin, kiểm tra chữ ký rồi xóa keyring. Public key nằm ở `rs-notes.asc` trên Releases đã ký và gốc Pages. GPG chỉ ký gói Arch. Windows chưa có Authenticode. SHA256SUMS giúp kiểm tra byte đã tải, không xác thực danh tính người ký.
+[T3 Packages](https://github.com/T3-project/packages) xác minh bản rolling thành công, ký gói Arch và tạo database. Không cấu hình signing secrets hoặc Pages trong rs_notes. Xem [CI/CD](CI_CD.md) để kiểm tra thông báo và [hướng dẫn cài đặt](ARCH_INSTALL.md) để chuyển kho.
 
 ## Phiên bản và hai kênh
 
@@ -35,7 +18,7 @@ Job ký import vào GNUPGHOME tạm, truyền passphrase qua stdin, kiểm tra c
 
 `N` là `github.run_number` của Release. Số có thể nhảy do tag, build thủ công hoặc run lỗi. Rerun giữ nguyên N. Windows dùng thành phần thứ tư kiểu 16 bit. Workflow từ chối N vượt 65535. Trước giới hạn đó phải tăng version gốc và chuyển sang workflow mới có bộ đếm mới, kiểm tra lại thứ tự. Không tự reset bộ đếm khi giữ nguyên version gốc.
 
-SemVer bỏ qua metadata `+N` khi so độ ưu tiên. Pacman so phần số thứ tư bằng vercmp, dpkg và RPM so hậu tố số sau dấu cộng. Rolling lớn hơn stable cùng gốc và nhỏ hơn stable có patch kế tiếp. Chỉ rolling cập nhật Pages. Muốn chuyển từ rolling sang stable mà không hạ phiên bản, chọn stable có version gốc cao hơn và bỏ kho rolling. Xem [cách Tauri tạo phiên bản NSIS](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-bundler/src/bundle/windows/nsis/mod.rs).
+SemVer bỏ qua metadata `+N` khi so độ ưu tiên. Pacman so phần số thứ tư bằng vercmp, dpkg và RPM so hậu tố số sau dấu cộng. Rolling lớn hơn stable cùng gốc và nhỏ hơn stable có patch kế tiếp. Kho [t3] theo kênh rolling. Muốn chuyển từ rolling sang stable mà không hạ phiên bản, chọn stable có version gốc cao hơn và bỏ kho rolling. Xem [cách Tauri tạo phiên bản NSIS](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-bundler/src/bundle/windows/nsis/mod.rs).
 
 ### Chuẩn bị stable
 
@@ -53,10 +36,7 @@ git diff
 
 Sau review và merge, trên đúng commit đã kiểm tra, ví dụ bản 0.2.0, chủ dự án có thể chạy `git tag -a v0.2.0 -m 'rs_notes 0.2.0'` và `git push origin v0.2.0`. Workflow chỉ chấp nhận tag khớp tuyệt đối. Stable đã phát hành được giữ nguyên. Nếu có lỗi, phát hành patch mới.
 
-## Snapshot, khôi phục và chẩn đoán
+## Khôi phục
 
-- Rolling giữ gói Arch hiện hành và tối đa ba gói đã ký trước đó cho client cache cũ. Lịch sử lấy từ asset Releases, không phụ thuộc CDN. Mỗi snapshot kiểm tra từng cặp chữ ký, tên và phiên bản, chạy `repo-add --include-sigs` với đúng gói mới nhất, so SHA256 và chữ ký nhúng trong cả hai database. Các tệp .db và .files là bản sao thường của .tar.gz. Xem [repo-add](https://man.archlinux.org/man/repo-add.8.en).
-- Nếu Pages lỗi sau khi Release thành công, sửa Source hoặc quyền environment rồi rerun khi SHA vẫn là HEAD. Nếu artifact hết hạn, rerun toàn bộ. Khi thiếu secrets lúc phát hành rolling, bổ sung cả hai rồi rerun HEAD. Khi có commit mới hơn, dùng run mới nhất. Đừng ép cập nhật tag thủ công.
-- Lỗi xác minh lịch sử có thể do thiếu asset hoặc đổi khóa. Khôi phục đúng cặp gói và chữ ký trước đó. Không thay khóa tùy tiện. Khi cần luân chuyển, dừng deploy, công bố fingerprint mới độc lập và chuẩn bị chuyển tiếp keyring cho các gói cũ trước khi bật lại. Workflow hiện chỉ tin một khóa chính.
-- Nếu cần hoàn tác code trên main, revert thay đổi ứng dụng qua PR và giữ version gốc không giảm. Run mới có N lớn hơn. Xem [rollback phía người dùng](ARCH_INSTALL.md). Không thay gói đã ký bằng file khác cùng phiên bản.
-- Nếu build Linux lỗi, kiểm tra `pkg-config --modversion webkit2gtk-4.1`, lockfile, `ldd`, package metadata và log cài trong container. Nếu lỗi checksum source, tạo lại từ checkout sạch thay vì bỏ kiểm tra.
+- Nếu GitHub Release đã đúng nhưng kho chưa cập nhật, đối chiếu SHA của main và tag rolling, run Release, release-manifest.json và SHA256SUMS. Chạy đồng bộ trên main của packages. Xem [hướng dẫn vận hành](https://github.com/T3-project/packages/blob/main/docs/CI_CD.md).
+- Nếu cùng version có digest khác, không ghi đè. Kiểm tra nguồn và phát hành run mới có số lớn hơn. Dùng revert qua PR cho thay đổi mã lỗi.
