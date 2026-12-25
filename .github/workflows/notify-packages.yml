@@ -1,0 +1,47 @@
+name: Notify T3 Packages
+on:
+  workflow_run:
+    workflows: [Release]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      github.repository == 'T3-project/rs_notes' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Report missing automation configuration
+        if: vars.T3_APP_CLIENT_ID == ''
+        run: echo "::warning::T3_APP_CLIENT_ID is unset. The scheduled reconciliation remains active."
+      - name: Request an installation token restricted to the distribution workflow
+        if: vars.T3_APP_CLIENT_ID != ''
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.T3_APP_CLIENT_ID }}
+          owner: T3-project
+          repositories: packages
+          permission-actions: write
+      - name: Notify the central repository without checking out application code
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SOURCE_ID: ${{ github.repository_id }}
+        run: |
+          for delay in 0 5 20; do
+            sleep "$delay"
+            if gh workflow run publish.yml --repo T3-project/packages --ref main -f "source_id=$SOURCE_ID"; then
+              exit 0
+            fi
+          done
+          exit 1
