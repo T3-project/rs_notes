@@ -57,9 +57,11 @@ test('search stays centered and controls stay in their corners across layout and
   };
   await expect(settings(page)).toBeVisible();
   await check();
-  const minimize = (await button(page, 'Minimize window').boundingBox())!;
+  const controls = (await page.getByRole('group', { name: 'Window controls' }).boundingBox())!;
   const toggle = (await button(page, 'Show folders').boundingBox())!;
-  expect(toggle.x - minimize.x - minimize.width).toBeLessThan(10);
+  const gap = toggle.x - controls.x - controls.width;
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(10);
   await button(page, 'Show folders').click();
   await check();
   const toolbar = page.locator('.rich-editor .editor-toolbar');
