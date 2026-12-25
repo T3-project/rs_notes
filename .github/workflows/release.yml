@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# Hold the same lock through both Release and Pages. Don't drop pending tags.
+# Serialize writes to rolling and keep pending version tags.
 concurrency:
   group: ${{ github.event_name == 'push' && 'rs-notes-publication' || github.run_id }}
   queue: max
@@ -46,8 +46,6 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.build.outputs.version }}
-    outputs:
-      snapshot: ${{ steps.snapshot.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,65 +64,14 @@ jobs:
           test -s out/*.rpm
           test -s out/*-setup.exe
           test "$(find out -type f | wc -l)" = 4
-      - name: Sign the Arch package if configured
-        id: sign
-        env:
-          ARCH_GPG_PRIVATE_KEY: ${{ secrets.ARCH_GPG_PRIVATE_KEY }}
-          ARCH_GPG_PASSPHRASE: ${{ secrets.ARCH_GPG_PASSPHRASE }}
-        run: bash .github/scripts/sign.sh
-      - name: Retrieve signed package history
-        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release.py history
-      - name: Verify signatures and generate Pacman databases
-        id: snapshot
-        if: github.ref == 'refs/heads/main' && steps.sign.outputs.signed == 'true'
-        shell: bash
-        run: |
-          docker run --rm -v "$PWD/site:/site" -v "$PWD/.github/scripts:/scripts:ro" \
-            archlinux:base bash -ec '
-              pacman -Syu --noconfirm --needed diffutils
-              bash /scripts/snapshot.sh /site "$1"
-            ' _ "${VERSION/+/.}"
-          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Stage complete Pages snapshot
-        id: pages
-        if: steps.snapshot.outputs.name
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          name: ${{ steps.snapshot.outputs.name }}
-          path: site
+      - name: Record checksums and release metadata
+        run: python3 -B .github/scripts/release.py manifest
       - name: Checksum release files
         working-directory: out
         run: |
           sha256sum ./* > SHA256SUMS
           sha256sum -c SHA256SUMS
-      - name: Publish GitHub Release and Arch metadata for T3 synchronization
+      - name: Publish GitHub Release and verify all uploaded digests
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release.py publish
-
-  pages:
-    needs: [publish, build]
-    if: needs.publish.outputs.snapshot && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-      contents: read
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Reject superseded deployments including partial reruns
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/rolling" --jq .name)" = "Rolling $VERSION"
-      - id: deploy
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: ${{ needs.publish.outputs.snapshot }}
+        run: python3 -B .github/scripts/release.py publish

@@ -5,13 +5,13 @@
 | Sự kiện | Workflow | Kết quả |
 | --- | --- | --- |
 | PR vào `main` | `ci.yml` | Quality gate, quyền đọc, không ký |
-| Push hoặc merge vào `main` | `release.yml` gọi `ci.yml` rồi `build.yml` | Cập nhật prerelease `rolling`. Deploy Pages khi có chữ ký |
-| Push tag `v*` | Cùng luồng, kiểm tra tag | Stable riêng cho `vX.Y.Z` khớp mã nguồn, giữ nguyên Pages |
+| Push hoặc merge vào `main` | `release.yml` gọi `ci.yml` rồi `build.yml` | Cập nhật prerelease `rolling`, manifest và SHA256SUMS |
+| Push tag `v*` | Cùng luồng, kiểm tra tag | Stable riêng cho `vX.Y.Z` khớp mã nguồn |
 | Actions → Release → Run workflow | Cùng gate và build | Artifact thử nghiệm và SHA256SUMS, không ký hoặc phát hành |
 
-Mỗi push build HEAD một lần. Workflow thủ công xuất hiện sau khi file có trên nhánh mặc định. Các job build chỉ ghi artifact trung gian vào Actions. Job publish chờ toàn bộ ma trận thành công. Chỉ job này có `contents: write`. Job Pages có `pages: write`, `id-token: write` và quyền đọc để đối chiếu HEAD cùng bản rolling trước khi deploy.
+Mỗi push build HEAD một lần. Workflow thủ công xuất hiện sau khi file có trên nhánh mặc định. Các job build chỉ ghi artifact trung gian vào Actions. Job publish chờ toàn bộ ma trận thành công. Chỉ job này có `contents: write`. Job publish đối chiếu digest của cả sáu asset trên Releases. Kho [t3] ký và triển khai riêng.
 
-Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) với `queue: max`, giữ khóa qua cả bước deploy. Một run đã bị thay thế có thể build xong nhưng sẽ từ chối publish nếu SHA khác HEAD hoặc phiên bản lùi. Khi rerun sau khi đã phát hành gói ký, dùng lại đúng byte của gói cũ để client còn cache database tải đúng hash. Stable đã có sẽ bị chặn.
+Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) với `queue: max`, giữ khóa qua bước kiểm tra sau upload. Một run đã bị thay thế có thể build xong nhưng sẽ từ chối publish nếu SHA khác HEAD hoặc phiên bản lùi. Khi rerun cùng phiên bản, digest của mọi tệp phải khớp bản đã phát hành. Stable đã có sẽ bị chặn.
 
 ## Kiểm tra chất lượng
 
@@ -66,16 +66,6 @@ bash .github/scripts/test-versions.sh
 ```
 
 `prepare.sh` tạo tar từ các file đầu vào Git theo thứ tự cố định, chuẩn hóa mtime, quyền và owner. Chạy trên checkout sạch vì script đọc nội dung working tree, kể cả version vừa được đóng dấu. Tar không chứa .git, cache, target hoặc bản thân PKGBUILD. SHA256 kiểm tra tar, npm và Cargo dùng lockfile. Cần mạng cho các dependency chưa cache. Không cam kết binary giống từng byte giữa toolchain khác nhau. Mỗi lần build tạo lại PKGBUILD và .SRCINFO trong thư mục tạm. Xem [PKGBUILD](https://man.archlinux.org/man/PKGBUILD.5.en).
-
-## Phạm vi xác minh ban đầu
-
-- Trên Arch Linux x86_64 đã chạy npm ci, check, build, Vitest, Chromium, cargo test và Clippy. Đã build gói Arch bằng makepkg trong Bubblewrap, kiểm tra bằng namcap, pacman, repo-add, GPG thử nghiệm và nâng cấp trong root pacman tách biệt.
-- Đã dùng Tauri CLI 2.13.0 tạo DEB và RPM từ binary release trên Arch và kiểm tra bằng dpkg-deb/rpm. Các gói thử trên Arch có thể đòi glibc mới hơn gói CI.
-- Còn cần xác minh trên runner Ubuntu 22.04, container Arch/Fedora và Windows, thử GUI trên từng hệ, chạy với secrets thật và kiểm tra tải từ Pages sau deploy. Xem [vận hành release](RELEASE.md).
-
-## T3 Packages
-
-Job publish thêm metadata nguồn và SHA256 Arch vào GitHub Release. Kho trung tâm kiểm tra tag, commit, run Release thành công và checksum theo lịch. Không cần token ghi chéo repo. Gate, ma trận build, Pages và signing hiện hành tiếp tục chạy. Sau cutover, giữ nguyên tên workflow `release.yml`, tên release `Rolling X.Y.Z+N`, định dạng notes và asset để [bộ đồng bộ](https://github.com/T3-project/packages) đọc được.
 
 ## Thông báo cho kho T3
 

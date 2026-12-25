@@ -8,11 +8,11 @@
 
 ## Tải và cập nhật trên x86_64
 
-Tải bộ cài Windows NSIS, DEB, RPM hoặc gói Arch từ [GitHub Releases](https://github.com/T3-project/rs_notes/releases). Chọn tag phiên bản cho stable hoặc prerelease `rolling` cho bản từ `main`. Đối chiếu `SHA256SUMS` trước khi cài.
+Tải bộ cài Windows NSIS, DEB hoặc RPM từ [GitHub Releases](https://github.com/T3-project/rs_notes/releases). Chọn tag phiên bản cho stable hoặc prerelease `rolling` cho bản từ `main`. Đối chiếu `SHA256SUMS` trước khi cài.
 
 Trên Arch, làm theo [hướng dẫn kiểm tra khóa và thêm kho Pacman](docs/ARCH_INSTALL.md) một lần. Sau đó `sudo pacman -Syu` cập nhật ứng dụng cùng hệ thống.
 
-[Kho T3](https://github.com/T3-project/packages) đang được triển khai. Chỉ chuyển từ `[rs-notes]` sang `[t3]` sau thông báo của dự án.
+Nếu vẫn sử dụng `[rs-notes]`, hãy [chuyển sang kho chung [t3]](https://github.com/T3-project/packages/blob/main/docs/MIGRATION.md) để tiếp tục nhận bản cập nhật.
 
 Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát hành và ký gói](docs/RELEASE.md) và [build Windows](docs/WINDOWS_BUILD.md). Các bước build bên dưới dành cho người phát triển.
 
