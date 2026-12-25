@@ -84,7 +84,7 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
         if (state.fullscreen !== undefined) mock.fullscreen = state.fullscreen;
         if (state.tiled !== undefined) {
           mock.tiled = state.tiled;
-          await emit('moc:window-state', { tiled: mock.tiled });
+          await emit('pleiades:window-state', { tiled: mock.tiled, decorationLayout: 'close,minimize:' });
         }
         if (state.maximized !== undefined || state.fullscreen !== undefined) {
           await emit('tauri://resize', { width: innerWidth, height: innerHeight });
@@ -113,6 +113,8 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
             case 'plugin:event|unlisten':
               listeners.delete(args.eventId as number);
               return;
+            case 'plugin:window|is_focused': return true;
+            case 'plugin:pleiades-desktop|close_ready': return;
             case 'plugin:window|is_maximized': return mock.maximized;
             case 'plugin:window|is_fullscreen': return mock.fullscreen;
             case 'plugin:webview|set_webview_zoom': {
@@ -139,9 +141,11 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
               return;
             case 'plugin:window|close':
               mock.trace.push('close:requested');
-              await emit('tauri://close-requested', null);
+              await emit('pleiades:close-request', { requestId: 42 });
               return;
-            case 'plugin:window|destroy':
+            case 'plugin:pleiades-desktop|close_response':
+              if (args.requestId !== 42) throw new Error('Mismatched close request');
+              if (!args.allow) { mock.trace.push('close:blocked'); return; }
               mock.trace.push('destroy');
               mock.destroyed = true;
               return;
@@ -149,8 +153,8 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
             case 'set_language': return null;
             case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
             case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
-            case 'window_frame_state': {
-              const snapshot = { tiled: mock.tiled };
+            case 'plugin:pleiades-desktop|frame_state': {
+              const snapshot = { tiled: mock.tiled, decorationLayout: 'close,minimize:' };
               if (mock.holdFrameQuery) {
                 mock.waitingFrameQueries++;
                 await new Promise<void>(resolve => frameQueryGates.push(resolve));
@@ -200,8 +204,8 @@ test('browser preview shows the rounded frame with unavailable native controls',
   await expect(page.locator('.window-frame')).toHaveCSS('border-radius', '8px');
   await expect(page.locator('.window-startup-toolbar')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' })).toHaveCount(1);
-  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' }).getByRole('button')).toHaveCount(2);
-  for (const name of ['Đóng cửa sổ', 'Thu nhỏ cửa sổ']) {
+  await expect(page.getByRole('group', { name: 'Điều khiển cửa sổ' }).getByRole('button')).toHaveCount(1);
+  for (const name of ['Đóng cửa sổ']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('title', 'Chỉ dùng trong ứng dụng desktop');
   }
@@ -223,22 +227,22 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
 
   await header.click();
   expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'plugin:window|start_dragging'))).toBe(true);
-  await page.locator('.window-resize-handle[data-direction="SouthEast"]').click();
+  await page.locator('.p-window-resize-handle[data-direction="SouthEast"]').click();
   expect(await page.evaluate(() => window.__mocWindowMock.calls.find(call => call.command === 'plugin:window|start_resize_dragging')?.args))
     .toEqual({ label: 'main', value: 'SouthEast' });
 
   await header.dblclick();
-  await expect(frame).toHaveClass(/is-maximized/);
+  await expect(frame).toHaveAttribute('data-window-state', 'maximized');
   await expect(frame).toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
   await header.dblclick();
-  await expect(frame).not.toHaveClass(/is-maximized/);
+  await expect(frame).not.toHaveAttribute('data-window-state', 'maximized');
   await expect(frame).toHaveCSS('border-radius', '8px');
 
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ fullscreen: true }));
-  await expect(frame).toHaveClass(/is-fullscreen/);
+  await expect(frame).toHaveAttribute('data-window-state', 'fullscreen');
   await expect(frame).toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ fullscreen: false }));
   await expect(frame).toHaveCSS('border-radius', '8px');
 });
@@ -246,24 +250,24 @@ test('mocked native controls route minimize, drag and resize; maximized/fullscre
 test('restored tiled windows have square edges and update on native tile events', async ({ page }) => {
   await installNativeWindowMock(page, { tiled: true });
   const frame = page.locator('.window-frame');
-  await expect(frame).toHaveClass(/is-tiled/);
+  await expect(frame).toHaveAttribute('data-window-state', 'tiled');
   await expect(frame).toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
 
   const calls = await page.evaluate(() => window.__mocWindowMock.calls);
-  const subscription = calls.findIndex(call => call.command === 'plugin:event|listen' && call.args.event === 'moc:window-state');
-  const query = calls.findIndex(call => call.command === 'window_frame_state');
+  const subscription = calls.findIndex(call => call.command === 'plugin:event|listen' && call.args.event === 'pleiades:window-state');
+  const query = calls.findIndex(call => call.command === 'plugin:pleiades-desktop|frame_state');
   expect(subscription).toBeGreaterThanOrEqual(0);
   expect(query).toBeGreaterThan(subscription);
 
   // Tiling can change without a resize; the GTK event alone updates the frame.
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: false }));
-  await expect(frame).not.toHaveClass(/is-tiled/);
+  await expect(frame).not.toHaveAttribute('data-window-state', 'tiled');
   await expect(frame).toHaveCSS('border-radius', '8px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(8);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(8);
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: true }));
   await expect(frame).toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
 });
 
 test('a delayed initial native frame snapshot cannot overwrite a newer tile event', async ({ page }) => {
@@ -274,12 +278,12 @@ test('a delayed initial native frame snapshot cannot overwrite a newer tile even
   // The initial query captured tiled=false. Deliver a newer event first, then
   // release that stale response to reproduce IPC delivery in the opposite order.
   await page.evaluate(() => window.__mocWindowMock.setWindowState({ tiled: true }));
-  await expect(frame).toHaveClass(/is-tiled/);
+  await expect(frame).toHaveAttribute('data-window-state', 'tiled');
   await page.evaluate(() => window.__mocWindowMock.releaseFrameQueries());
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.waitingFrameQueries)).toBe(0);
-  await expect(frame).toHaveClass(/is-tiled/);
+  await expect(frame).toHaveAttribute('data-window-state', 'tiled');
   await expect(frame).toHaveCSS('border-radius', '0px');
-  await expect(page.locator('.window-resize-handle')).toHaveCount(0);
+  await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
 });
 
 test('one fixed controls group remains available across folder and focus modes', async ({ page }) => {
@@ -366,7 +370,7 @@ test('custom close waits for an in-flight save and the newest pending edit befor
   expect(result.note?.plainText).toBe('Bản cuối cùng phải được giữ lại.');
   expect(result.trace.filter(event => event === 'save:complete')).toHaveLength(2);
   expect(result.trace.indexOf('destroy')).toBeGreaterThan(result.trace.lastIndexOf('save:complete'));
-  expect(result.trace.filter(event => event === 'close:requested')).toHaveLength(2);
+  expect(result.trace.filter(event => event === 'close:requested')).toHaveLength(1);
 });
 
 test('a failed close-time save keeps the window open and can be retried', async ({ page }) => {
@@ -374,6 +378,7 @@ test('a failed close-time save keeps the window open and can be retried', async 
   await page.evaluate(() => { window.__mocWindowMock.failWrites = true; });
   await documentInput(page).fill('Nội dung chưa được phép mất.');
   await page.getByRole('button', { name: 'Đóng cửa sổ', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.trace.includes('close:blocked'))).toBe(true);
   await expect(page.getByRole('alert')).toContainText('Chưa lưu được');
   await expect(page.getByRole('status')).toContainText('Hãy thử lưu lại trước khi đóng');
   expect(await page.evaluate(() => window.__mocWindowMock.destroyed)).toBe(false);
@@ -399,7 +404,7 @@ test('native zoom shortcuts use the webview API, preserve input and restore the 
   // Native execution must not also apply browser CSS zoom. The IPC mock tests
   // routing and state; the real WebKit rendering is exercised on the desktop.
   expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('');
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-css-zoom').trim())).toBe('1');
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--p-css-zoom').trim())).toBe('1');
 
   await page.evaluate(() => {
     document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '-', code: 'Minus', ctrlKey: true, isComposing: true }));

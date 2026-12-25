@@ -14,7 +14,7 @@
         ],
         "files": {
           "/usr/share/doc/rs-notes/copyright": "../packaging/NOTICE",
-          "/usr/share/doc/rs-notes/PLEIADES": "../vendor/pleiades/LICENSE"
+          "/usr/share/doc/rs-notes/PLEIADES": "../packaging/PLEIADES-LICENSE"
         }
       },
       "rpm": {
@@ -24,7 +24,7 @@
         ],
         "files": {
           "/usr/share/licenses/rs-notes/NOTICE": "../packaging/NOTICE",
-          "/usr/share/licenses/rs-notes/PLEIADES": "../vendor/pleiades/LICENSE"
+          "/usr/share/licenses/rs-notes/PLEIADES": "../packaging/PLEIADES-LICENSE"
         }
       }
     }

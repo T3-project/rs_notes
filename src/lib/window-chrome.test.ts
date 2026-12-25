@@ -1,31 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-const source = readFileSync(new URL('../../src-tauri/src/window_chrome.css', import.meta.url), 'utf8')
-  .replace(/\/\*[\s\S]*?\*\//g, '');
+const read = (file: string) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
 
-function declaration(selector: string, property: string): string | undefined {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-  const rule = source.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
-  expect(rule, `Missing GTK rule: ${selector}`).not.toBeNull();
-  return rule![1].match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
-}
+// The active/backdrop geometry itself is tested by the SDK in tests/window-shadow.test.ts.
+test('Notes pins the matching native window frame and desktop frontend', () => {
+  const lock = JSON.parse(read('package-lock.json'));
+  const desktop = lock.packages['node_modules/@pleiades/desktop'];
+  expect(desktop.resolved).toBe('https://github.com/T3-project/pleiadesUIKit/releases/download/v'
+    + desktop.version + '/pleiades-desktop-' + desktop.version + '.tgz');
+  const cargo = read('src-tauri/Cargo.toml');
+  const revision = cargo.match(/pleiades-desktop = \{ git = "https:\/\/github.com\/T3-project\/pleiadesUIKit", rev = "([a-f0-9]{40})"/)?.[1];
+  expect(revision).toBeDefined();
+  expect(cargo).toContain('version = "=' + desktop.version + '"');
+  expect(read('src-tauri/Cargo.lock')).toContain('?rev=' + revision + '#' + revision);
+  expect(read('src-tauri/src/lib.rs')).toContain('.plugin(pleiades_desktop::with_options(');
+});
 
-function shadowGeometry(value: string | undefined): string[] {
-  expect(value).toBeDefined();
-  expect(value).not.toBe('none');
-  // Remove colors before splitting layers, including commas inside rgba().
-  // Layer geometry and order must match, while active/backdrop alpha may vary.
-  return value!.replace(/rgba?\([^)]*\)|#[\da-f]{3,8}\b|\btransparent\b/gi, '')
-    .split(',').map(layer => layer.trim().replace(/\s+/g, ' '));
-}
-
-test('focus changes preserve GTK shadow extents and do not animate native frame geometry', () => {
-  const active = 'window.moc-notes-csd > decoration';
-  const backdrop = 'window.moc-notes-csd:backdrop > decoration';
-  const geometry = shadowGeometry(declaration(active, 'box-shadow'));
-  expect(geometry.every(layer => /\d/.test(layer))).toBe(true);
-  expect(shadowGeometry(declaration(backdrop, 'box-shadow'))).toEqual(geometry);
-  expect(declaration(active, 'transition')).toBe('none');
-  expect(declaration(backdrop, 'transition') ?? declaration(active, 'transition')).toBe('none');
+test('only main may answer close requests and cannot bypass the save guard', () => {
+  const capability = JSON.parse(read('src-tauri/capabilities/default.json'));
+  expect(capability.windows).toEqual(['main']);
+  expect(capability.permissions).toEqual(expect.arrayContaining([
+    'pleiades-desktop:allow-close-ready', 'pleiades-desktop:allow-close-response',
+    'pleiades-desktop:allow-frame-state', 'core:window:allow-close',
+  ]));
+  expect(capability.permissions).not.toContain('core:window:allow-destroy');
 });

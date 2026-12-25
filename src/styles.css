@@ -6,7 +6,7 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --chrome-height: var(--p-header-height);
+  --chrome-height: var(--p-titlebar-height, var(--p-header-height));
   --control-height: var(--p-control-height);
   --control-radius: var(--p-control-radius);
   --panel-radius: var(--p-panel-radius);
@@ -236,7 +236,7 @@ svg { vertical-align: middle; }
 
 
 /* Keep the client header available while modal content is open. */
-.app-shell:has(.dialog-backdrop) .window-drag-region .p-icon-button,
+.app-shell:has(.dialog-backdrop) .p-window-drag-region .p-icon-button,
 .app-shell:has(.dialog-backdrop) .search-field { pointer-events: none; opacity: .45; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

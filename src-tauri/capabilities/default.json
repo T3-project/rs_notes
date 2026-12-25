@@ -1,16 +1,25 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window events, custom frame controls and graceful close after saving. The onCloseRequested JS wrapper requires destroy after the handler allows closure. Native exports are mediated by Rust and a user-selected file dialog.",
-  "windows": ["main"],
+  "description": "Local main window controls, zoom and coordinated close after saving notes.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
-    "core:default",
-    "core:window:allow-close",
-    "core:window:allow-destroy",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-is-maximized",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-is-focused",
+    "core:window:allow-is-resizable",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
-    "core:webview:allow-set-webview-zoom"
+    "core:window:allow-close",
+    "core:webview:allow-set-webview-zoom",
+    "pleiades-desktop:allow-frame-state",
+    "pleiades-desktop:allow-close-ready",
+    "pleiades-desktop:allow-close-response"
   ]
 }

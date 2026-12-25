@@ -2,7 +2,6 @@ name: Notify T3 Packages
 on:
   workflow_run:
     workflows: [Release]
-    branches: [main]
     types: [completed]
 
 permissions: {}
@@ -13,6 +12,7 @@ jobs:
       github.repository == 'T3-project/rs_notes' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id &&
       github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'v')) &&
       github.event.workflow_run.path == '.github/workflows/release.yml' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04

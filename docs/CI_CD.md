@@ -15,7 +15,7 @@ Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/acti
 
 ## Kiểm tra chất lượng
 
-Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Ba tarball Pleiades nằm trong `vendor/pleiades`. Không cần quyền truy cập repo SDK.
+Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Các gói Pleiades được ghim theo tag của GitHub Releases và SHA-512 trong package-lock.json. Trên npm 12, .npmrc chỉ cho phép URL ở dependency trực tiếp. Cài sạch bằng npm ci. Bản sao Apache-2.0 cho SDK nằm ở packaging/PLEIADES-LICENSE.
 
 Có thể chạy tại root sau khi cài [prerequisites Tauri](https://v2.tauri.app/start/prerequisites/), Node 24 và Rust stable với Clippy. Trên Ubuntu dùng danh sách apt trong composite action. Nếu Chromium đã có sẵn trên Arch có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` và bỏ lệnh tải trình duyệt.
 
@@ -69,6 +69,14 @@ bash .github/scripts/test-versions.sh
 
 ## Thông báo cho kho T3
 
-Sau khi workflow Release của push lên main kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable, PR, bản build thử và lần phát hành lỗi không gửi thông báo.
+Sau khi workflow Release của push lên main hoặc tag phiên bản kết thúc thành công, notify-packages.yml yêu cầu đồng bộ kho. Job không checkout hoặc chạy mã ứng dụng, không tải artifact và không giữ khóa ký. Thông báo chỉ gửi ID repo. Kho T3 tự đọc lại GitHub Releases và xác minh nguồn. Tag stable làm mới danh mục trên web. PR, bản build thử và lần phát hành lỗi không gửi thông báo.
 
 Cài GitHub App riêng thuộc tổ chức T3-project với quyền Actions write trên packages. Dùng workload federation của GitHub Actions, giới hạn tin cậy theo repo rs_notes, workflow notify-packages.yml trên refs/heads/main và sự kiện workflow_run. Đặt biến T3_APP_CLIENT_ID trong rs_notes sau khi thiết lập xong. Job yêu cầu token ngắn hạn chỉ cho packages. Khi biến chưa có, workflow ghi cảnh báo và kho vẫn kiểm tra theo lịch. Nếu API báo lỗi sau ba lần thử, kiểm tra Actions và kích hoạt lại sau khi sửa cấu hình.
+
+## Nâng cấp Balanced SDK
+
+Workflow Update Balanced SDK nhận workflow_dispatch từ SDK và chạy dự phòng hai lần mỗi ngày. Kiểm tra đăng ký đang bật, ID repo SDK, tag, commit cha, nguồn phát hành thành công, manifest, SHA-256 và SHA-512 trong npm lockfile. Tải và xử lý các dependency ở job chỉ đọc với npm --ignore-scripts. Từ chối hạ phiên bản và thay đổi digest ngoài các gói SDK đang có.
+
+Đặt T3_UPDATER_CLIENT_ID cho GitHub App của bot cập nhật. Giới hạn cài đặt vào rs_notes và cấu hình OIDC chỉ cho update-sdk.yml từ main. Cần Contents write và Pull requests write tại rs_notes để tạo nhánh, mở PR và merge. Không cấp quyền ghi mã ở packages cho bot này. T3_APP_CLIENT_ID dùng riêng cho việc thông báo kho.
+
+Plugin Rust ghim theo commit của crate công khai cùng phiên bản. Mỗi lần nâng cấp kiểm tra SHA-256, .cargo_vcs_info.json và giấy phép của crate. Job ghi chỉ nhận bản vá đúng sáu tệp gồm hai manifest npm, Cargo.toml, Cargo.lock, PKGBUILD và .SRCINFO. Nó chờ Quality của đúng SHA và kiểm tra lại main cùng tag SDK trước khi merge. Khi CI lỗi, xem PR và giữ ứng dụng hiện hành. Khi có thay đổi mới, chạy lại workflow từ main. Nếu ứng dụng cần tạm dừng, đặt paused trong registry của packages.

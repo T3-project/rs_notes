@@ -167,7 +167,7 @@ export function RichEditor({
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
     window.addEventListener('resize', fitMenu);
-    window.addEventListener('moc:app-zoom', fitMenu);
+    window.addEventListener('pleiades:app-zoom', fitMenu);
     const resize = new ResizeObserver(fitMenu);
     if (toolbarRef.current) resize.observe(toolbarRef.current);
     if (menuRef.current) resize.observe(menuRef.current);
@@ -177,7 +177,7 @@ export function RichEditor({
       document.removeEventListener('pointerdown', dismiss);
       document.removeEventListener('keydown', escape);
       window.removeEventListener('resize', fitMenu);
-      window.removeEventListener('moc:app-zoom', fitMenu);
+      window.removeEventListener('pleiades:app-zoom', fitMenu);
       resize.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
     };
