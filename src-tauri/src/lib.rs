@@ -2,9 +2,6 @@ use crate::i18n::t;
 mod i18n;
 mod storage;
 mod vault;
-mod window_chrome;
-#[cfg(target_os = "linux")]
-mod linux_ime;
 
 use serde::Deserialize;
 use std::{io::Write, path::Path};
@@ -120,12 +117,14 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(pleiades_desktop::with_options(pleiades_desktop::Options {
+            shared_theme: false,
+            persist_window_size: false,
+            ..Default::default()
+        }))
         .setup(|app| {
             let documents = app.path().document_dir().or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))?;
             app.manage(vault::Vault::new(app.path().app_data_dir()?, documents.join("rs_notes")));
-            #[cfg(target_os = "linux")]
-            linux_ime::configure(app)?;
-            window_chrome::configure(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -134,8 +133,7 @@ pub fn run() {
             vault::choose_vault,
             vault::load_workspace,
             vault::save_workspace,
-            export_document,
-            window_chrome::window_frame_state
+            export_document
         ])
         .run(tauri::generate_context!())
         .expect("rs_notes could not start");

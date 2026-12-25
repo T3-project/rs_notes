@@ -1,30 +1,3 @@
-.window-frame {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  isolation: isolate;
-  border: calc(1px / var(--app-zoom, 1)) solid var(--border);
-  border-radius: calc(var(--p-window-radius) / var(--app-zoom, 1));
-  background: var(--shell);
-}
-
-.window-drag-region {
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-}
-
-.window-drag-region :is(input, textarea, [contenteditable='true']) {
-  user-select: text;
-  -webkit-user-select: text;
-  touch-action: auto;
-}
-
 .window-startup-toolbar {
   position: relative;
   display: flex;
@@ -35,41 +8,6 @@
   padding: 0 8px;
   background: var(--shell);
 }
-
-.window-controls {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-}
-
-.window-control {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 var(--p-window-control-size);
-  width: var(--p-window-control-size);
-  height: var(--p-window-control-size);
-  margin: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: var(--pressed);
-  color: var(--text);
-  cursor: default;
-  transition: color 100ms ease, background 100ms ease;
-}
-
-.window-control > svg { pointer-events: none; width: var(--p-window-control-icon-size); height: var(--p-window-control-icon-size); }
-.window-control:hover:not(:disabled) { background: var(--border); }
-.window-control:active:not(:disabled) { background: var(--p-control-border); }
-.window-control.window-close:hover:not(:disabled) { border-color: transparent; background: #c75049; color: #fff; }
-.window-control.window-close:active:not(:disabled) { background: #b23d36; }
-.window-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.window-control:disabled { opacity: .35; }
 
 .window-startup-title {
   position: absolute;
@@ -84,44 +22,4 @@
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
-}
-
-.window-content {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.window-frame.is-maximized,
-.window-frame.is-fullscreen,
-.window-frame.is-tiled {
-  border: 0;
-  border-radius: 0;
-}
-
-/* GTK undecorated windows may not receive edge hits beneath the webview.
-   These narrow regions initiate the compositor's native resize operation. */
-.window-resize-handle {
-  position: absolute;
-  z-index: 120;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-}
-
-.window-resize-handle[data-direction='North'] { top: 0; left: 9px; right: 9px; height: 4px; cursor: ns-resize; }
-.window-resize-handle[data-direction='South'] { bottom: 0; left: 9px; right: 9px; height: 4px; cursor: ns-resize; }
-.window-resize-handle[data-direction='East'] { right: 0; top: 9px; bottom: 9px; width: 4px; cursor: ew-resize; }
-.window-resize-handle[data-direction='West'] { left: 0; top: 9px; bottom: 9px; width: 4px; cursor: ew-resize; }
-.window-resize-handle[data-direction='NorthEast'] { right: 0; top: 0; width: 9px; height: 9px; cursor: nesw-resize; }
-.window-resize-handle[data-direction='NorthWest'] { left: 0; top: 0; width: 9px; height: 9px; cursor: nwse-resize; }
-.window-resize-handle[data-direction='SouthEast'] { right: 0; bottom: 0; width: 9px; height: 9px; cursor: nwse-resize; }
-.window-resize-handle[data-direction='SouthWest'] { left: 0; bottom: 0; width: 9px; height: 9px; cursor: nesw-resize; }
-
-@media (prefers-reduced-motion: reduce) {
-  .window-control { transition: none; }
 }

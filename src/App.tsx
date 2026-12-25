@@ -13,12 +13,11 @@ import {
   Minus, Plus, Search, Settings2, SquarePen, Sun, Trash2, X,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { RichEditor } from './components/RichEditor';
 import { WindowControls, WindowDragRegion, WindowFrame } from './components/WindowFrame';
 import { ColumnResizer } from './components/ColumnResizer';
 import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, type ColumnWidths } from './lib/column-layout';
-import { normalizeZoom, useAppZoom } from './lib/use-app-zoom';
+import { normalizeZoom, useAppZoom } from '@pleiades/desktop';
 import { docToMarkdown, docToPlainText } from './lib/export';
 import { ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
@@ -118,7 +117,10 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const [modal, setModal] = useState<Modal>(null);
   const [folderName, setFolderName] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
-  const { zoom, ready: zoomReady, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useAppZoom(preferences.zoom, message => setToast({ message }));
+  const { zoom, ready: zoomReady, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut } = useAppZoom({
+    initialZoom: preferences.zoom,
+    onError: message => setToast({ message: t(message, 'Không thể đổi mức thu phóng.') }),
+  });
   const [vault, setVault] = useState<{ active: string | null; suggested: string; legacy: boolean }>();
   const [choosing, setChoosing] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
@@ -194,21 +196,17 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       } else event.preventDefault();
     };
     window.addEventListener('beforeunload', beforeUnload);
-    let cleanUp: (() => void) | undefined;
-    let disposed = false;
-    let closing = false;
-    if (native) {
-      void getCurrentWindow().onCloseRequested(async event => {
-        if (closing && !queueRef.current!.hasPending) return;
-        closing = false;
-        event.preventDefault();
-        try { await queueRef.current!.flush(); closing = true; await getCurrentWindow().close(); }
-        catch { closing = false; setToast({ message: t('Your changes could not be saved. Try saving again before closing.', 'Chưa lưu được ghi chú. Hãy thử lưu lại trước khi đóng.') }); }
-      }).then(unlisten => { if (disposed) unlisten(); else cleanUp = unlisten; }).catch(() => {
-        setToast({ message: t('Close protection is unavailable. Wait for the Saved status before quitting.', 'Không thể bật bảo vệ khi đóng cửa sổ. Hãy chờ trạng thái Đã lưu trước khi thoát.') });
-      });
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
+
+  const beforeClose = useCallback(async () => {
+    try {
+      await queueRef.current!.flush();
+      return !queueRef.current!.hasPending;
+    } catch {
+      setToast({ message: t('Your changes could not be saved. Try saving again before closing.', 'Chưa lưu được ghi chú. Hãy thử lưu lại trước khi đóng.') });
+      return false;
     }
-    return () => { disposed = true; cleanUp?.(); window.removeEventListener('beforeunload', beforeUnload); };
   }, []);
 
   const commit = useCallback((transform: (current: Workspace) => Workspace) => {
@@ -393,7 +391,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     } finally { setChoosing(false); }
   };
 
-  if (!workspace) return <WindowFrame onError={onWindowError} fallbackTitlebar>
+  if (!workspace) return <WindowFrame onError={onWindowError} beforeClose={beforeClose} fallbackTitlebar>
     <div className="startup-screen">
       <Leaf className="startup-mark" size={36} /><h1>rs_notes</h1>
       {(loadingError || (vault && !vault.active)) && languagePicker}
@@ -506,9 +504,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const newNoteButton = <IconButton label={t('New note (Ctrl+N)', 'Ghi chú mới (Ctrl+N)')} className="new-note-icon" onClick={createNote}><SquarePen size={21} /></IconButton>;
   const saveLabel = saveStatus === 'saved' ? t('Saved', 'Đã lưu') : saveStatus === 'saving' ? t('Saving…', 'Đang lưu…') : t('Unsaved', 'Chưa lưu');
 
-  return <WindowFrame onError={onWindowError}><div ref={setShell}
+  return <WindowFrame onError={onWindowError} beforeClose={beforeClose}><div ref={setShell}
     onContextMenu={event => {
-      if (modal || (event.target as Element).closest('input, textarea, [contenteditable], [role="menu"], .window-controls')) return;
+      if (modal || (event.target as Element).closest('input, textarea, [contenteditable], [role="menu"], .p-window-controls')) return;
       const target = event.target as Element;
       if (target.closest('.notes-panel')) return openActions(event, t('Note list', 'Danh sách ghi chú'), listActions);
       const editor = target.closest('.editor-panel');

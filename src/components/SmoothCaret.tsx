@@ -254,7 +254,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     win.addEventListener('blur', windowBlur);
     win.addEventListener('focus', focus);
     win.addEventListener('resize', schedule);
-    win.addEventListener('moc:app-zoom', schedule);
+    win.addEventListener('pleiades:app-zoom', schedule);
     reducedMotion.addEventListener('change', motion);
     const resize = new ResizeObserver(schedule);
     resize.observe(scroller);
@@ -282,7 +282,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
       win.removeEventListener('blur', windowBlur);
       win.removeEventListener('focus', focus);
       win.removeEventListener('resize', schedule);
-      win.removeEventListener('moc:app-zoom', schedule);
+      win.removeEventListener('pleiades:app-zoom', schedule);
       reducedMotion.removeEventListener('change', motion);
       resize.disconnect();
     };

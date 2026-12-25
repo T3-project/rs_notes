@@ -10,12 +10,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-cc = "1"
-pkg-config = "0.3"
 
 [dependencies]
-# with_webview exposes native types. Keep this minor version aligned with
-# the Linux webkit2gtk dependency below when upgrading Tauri.
+pleiades-desktop = { git = "https://github.com/T3-project/pleiadesUIKit", rev = "f15636ecd411939c66a7f5608fa43f23162ea3fc", version = "=0.2.0" }
 tauri = { version = "~2.13.0", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
@@ -23,10 +20,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 tempfile = "3"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "3", features = ["v2_40"] }
-gtk = "0.19"
 
 [profile.release]
 codegen-units = 1
