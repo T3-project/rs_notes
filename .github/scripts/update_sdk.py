@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import subprocess
 import tarfile
+import tempfile
+import tomllib
 
 SDK = "T3-project/pleiadesUIKit"
 SDK_ID = 1488792601
@@ -83,6 +85,53 @@ def number(version):
     return tuple(map(int, match.groups()))
 
 
+def update_native(release, manifest, current):
+    """Pin Rust to the exact commit attested by the packaged crate."""
+    version, commit = manifest["version"], manifest["commit"]
+    require(re.fullmatch(r"[0-9a-f]{40}", commit), "Unexpected SDK revision")
+    name = f"pleiades-desktop-{version}"
+    asset = manifest["artifacts"]["pleiades-desktop"]
+    require(asset["name"] == name + ".crate", "Unexpected crate name")
+    data = download(release, asset["name"])
+    require(len(data) == asset["bytes"] and hashlib.sha256(data).hexdigest() == asset["sha256"],
+            "Crate digest mismatch")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        source = json.load(archive.extractfile(name + "/.cargo_vcs_info.json"))
+        require(source["git"]["sha1"] == commit, "Crate revision mismatch")
+        require(archive.extractfile(name + "/LICENSE").read() == Path("packaging/PLEIADES-LICENSE").read_bytes(),
+                "Review changed SDK license before upgrading")
+    path = Path("src-tauri/Cargo.toml")
+    old = path.read_text()
+    url = "https://github.com/" + SDK
+    def entry(rev, ver):
+        return f'pleiades-desktop = {{ git = "{url}", rev = "{rev}", version = "={ver}" }}'
+    previous = tomllib.loads(old)["dependencies"]["pleiades-desktop"]
+    marker = entry(previous["rev"], current)
+    require(old.count(marker) == 1, "Unexpected Cargo SDK dependency")
+    path.write_text(old.replace(marker, entry(commit, version)))
+    subprocess.run(["cargo", "update", "-p", "rs_notes"], cwd="src-tauri", check=True)
+    lock = tomllib.loads(Path("src-tauri/Cargo.lock").read_text())
+    native, = [p for p in lock["package"] if p["name"] == "pleiades-desktop"]
+    require(native["version"] == version and native["source"] == f"git+{url}?rev={commit}#{commit}",
+            "Incorrect Rust revision")
+
+
+def refresh_arch():
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run(["bash", "packaging/arch/prepare.sh", directory], check=True)
+        generated = Path(directory, "PKGBUILD").read_text()
+    build = Path("packaging/arch/PKGBUILD")
+    info = Path("packaging/arch/.SRCINFO")
+    def checksum(text):
+        return re.search(r"sha256sums=\('([a-f0-9]{64})'\)", text)[1]
+    old = checksum(build.read_text())
+    new = checksum(generated)
+    require(build.read_text().replace(old, new) == generated and info.read_text().count(old) == 1,
+            "Refresh Arch packaging metadata before upgrading")
+    build.write_text(generated)
+    info.write_text(info.read_text().replace(old, new))
+
+
 def update():
     catalog = subprocess.check_output(["gh", "api", "-H", "Accept: application/vnd.github.raw+json",
         "repos/T3-project/packages/contents/config/applications.json"], timeout=60)
@@ -122,6 +171,8 @@ def update():
         if path and not path.startswith("node_modules/@pleiades/"):
             require(before[path].get("integrity") == after[path].get("integrity"),
                     "Unexpected unrelated dependency change")
+    update_native(release, manifest, current)
+    refresh_arch()
     return version
 
 

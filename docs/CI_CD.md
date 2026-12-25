@@ -79,4 +79,4 @@ Workflow Update Balanced SDK nhận workflow_dispatch từ SDK và chạy dự p
 
 Đặt T3_UPDATER_CLIENT_ID cho GitHub App của bot cập nhật. Giới hạn cài đặt vào rs_notes và cấu hình OIDC chỉ cho update-sdk.yml từ main. Cần Contents write và Pull requests write tại rs_notes để tạo nhánh, mở PR và merge. Không cấp quyền ghi mã ở packages cho bot này. T3_APP_CLIENT_ID dùng riêng cho việc thông báo kho.
 
-Job ghi chỉ nhận bản vá hai manifest. Nó chờ Quality của đúng SHA và kiểm tra lại main cùng tag SDK trước khi merge. Khi CI lỗi, xem PR và giữ ứng dụng hiện hành. Khi có thay đổi mới, chạy lại workflow từ main. Nếu ứng dụng cần tạm dừng, đặt paused trong registry của packages.
+Plugin Rust ghim theo commit của crate công khai cùng phiên bản. Mỗi lần nâng cấp kiểm tra SHA-256, .cargo_vcs_info.json và giấy phép của crate. Job ghi chỉ nhận bản vá đúng sáu tệp gồm hai manifest npm, Cargo.toml, Cargo.lock, PKGBUILD và .SRCINFO. Nó chờ Quality của đúng SHA và kiểm tra lại main cùng tag SDK trước khi merge. Khi CI lỗi, xem PR và giữ ứng dụng hiện hành. Khi có thay đổi mới, chạy lại workflow từ main. Nếu ứng dụng cần tạm dừng, đặt paused trong registry của packages.
