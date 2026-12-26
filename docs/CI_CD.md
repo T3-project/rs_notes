@@ -5,17 +5,17 @@
 | Sự kiện | Workflow | Kết quả |
 | --- | --- | --- |
 | PR vào `main` | `ci.yml` | Quality gate, quyền đọc, không ký |
-| Push hoặc merge vào `main` | `release.yml` gọi `ci.yml` rồi `build.yml` | Cập nhật prerelease `rolling`, manifest và SHA256SUMS |
+| Push hoặc merge vào `main` | `release.yml` gọi song song `ci.yml` và `build.yml` | Cập nhật prerelease `rolling`, manifest và SHA256SUMS |
 | Push tag `v*` | Cùng luồng, kiểm tra tag | Stable riêng cho `vX.Y.Z` khớp mã nguồn |
 | Actions → Release → Run workflow | Cùng gate và build | Artifact thử nghiệm và SHA256SUMS, không ký hoặc phát hành |
 
-Mỗi push build HEAD một lần. Workflow thủ công xuất hiện sau khi file có trên nhánh mặc định. Các job build chỉ ghi artifact trung gian vào Actions. Job publish chờ toàn bộ ma trận thành công. Chỉ job này có `contents: write`. Job publish đối chiếu digest của cả sáu asset trên Releases. Kho [t3] ký và triển khai riêng.
+Mỗi push build HEAD một lần. Workflow thủ công xuất hiện sau khi file có trên nhánh mặc định. Các job build chỉ ghi artifact trung gian vào Actions. Cả publish và manual-checksums đều chờ Quality và toàn bộ ma trận thành công. Nếu Quality lỗi, build có thể vẫn tiêu tốn phút chạy. Chỉ job này có `contents: write`. Job publish đối chiếu digest của cả sáu asset trên Releases. Kho [t3] ký và triển khai riêng.
 
 Các push dùng chung [hàng đợi concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) với `queue: max`, giữ khóa qua bước kiểm tra sau upload. Một run đã bị thay thế có thể build xong nhưng sẽ từ chối publish nếu SHA khác HEAD hoặc phiên bản lùi. Khi rerun cùng phiên bản, digest của mọi tệp phải khớp bản đã phát hành. Stable đã có sẽ bị chặn.
 
 ## Kiểm tra chất lượng
 
-Ubuntu 24.04, Node 24, Rust stable. Composite action trong `.github/actions/setup` cài dependency Linux, cache npm và cache registry Cargo theo lockfile. Các gói Pleiades được ghim theo tag của GitHub Releases và SHA-512 trong package-lock.json. Trên npm 12, .npmrc chỉ cho phép URL ở dependency trực tiếp. Cài sạch bằng npm ci. Bản sao Apache-2.0 cho SDK nằm ở packaging/PLEIADES-LICENSE.
+Ubuntu 24.04, Node 24, Rust stable. Quality chạy frontend và Rust song song. Frontend chỉ cần Node và Chromium. Job Rust và build Linux/Windows dùng `.github/actions/setup` để cài công cụ, cache npm và tái sử dụng dependency đã biên dịch theo job, hệ điều hành, toolchain và dependency Rust. Chỉ main ghi cache Rust. Build Arch vẫn chạy trong container sạch. Các gói Pleiades được ghim theo tag của GitHub Releases và SHA-512 trong package-lock.json. Trên npm 12, .npmrc chỉ cho phép URL ở dependency trực tiếp. Cài sạch bằng npm ci. Bản sao Apache-2.0 cho SDK nằm ở packaging/PLEIADES-LICENSE.
 
 Có thể chạy tại root sau khi cài [prerequisites Tauri](https://v2.tauri.app/start/prerequisites/), Node 24 và Rust stable với Clippy. Trên Ubuntu dùng danh sách apt trong composite action. Nếu Chromium đã có sẵn trên Arch có thể đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` và bỏ lệnh tải trình duyệt.
 
