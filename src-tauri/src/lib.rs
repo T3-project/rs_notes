@@ -132,6 +132,9 @@ pub fn run() {
             vault::vault_status,
             vault::choose_vault,
             vault::load_workspace,
+            vault::confirm_workspace,
+            vault::finish_open,
+            vault::restore_backup,
             vault::save_workspace,
             export_document
         ])

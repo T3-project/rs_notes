@@ -22,7 +22,7 @@ import { docToMarkdown, docToPlainText } from './lib/export';
 import { ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
 import { installSmoothScroll } from './lib/smooth-scroll';
-import { exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
+import { type BackupInfo, exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
 import { initialWorkspace } from './seed';
 import type { Note, SaveStatus, View, Workspace } from './types';
 
@@ -121,7 +121,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     initialZoom: preferences.zoom,
     onError: message => setToast({ message: t(message, 'Không thể đổi mức thu phóng.') }),
   });
-  const [vault, setVault] = useState<{ active: string | null; suggested: string; legacy: boolean }>();
+  const [vault, setVault] = useState<{ active: string | null; suggested: string; legacy: boolean; backup?: BackupInfo | null }>();
+  const [restoreMessage, setRestoreMessage] = useState('');
   const [choosing, setChoosing] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -164,7 +165,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         setVault(status);
         if (!status.active) return;
       }
-      const data = await loadWorkspace();
+      const data = await loadWorkspace(backup => {
+        if (!cancelled) setVault(previous => previous && { ...previous, backup });
+      });
       if (cancelled) return;
       const next = data ?? initialWorkspace();
       next.notes = next.notes.map(note => ({ ...note, plainText: docToPlainText(note.content) }));
@@ -176,8 +179,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   }, [loadAttempt]);
 
   useEffect(() => {
+    if (native && !workspaceRef.current) return;
     try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, accent, folders: foldersOpen, zoom: zoomReady ? zoom : preferences.zoom, columnWidths })); } catch { /* Appearance is optional. */ }
-  }, [theme, accent, foldersOpen, zoom, zoomReady, preferences.zoom, columnWidths]);
+  }, [theme, accent, foldersOpen, zoom, zoomReady, preferences.zoom, columnWidths, !!workspace]);
 
   useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
 
@@ -391,13 +395,35 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     } finally { setChoosing(false); }
   };
 
+  const restoreCopy = async () => {
+    setChoosing(true);
+    setRestoreMessage('');
+    try {
+      const path = await invoke<string | null>('restore_backup');
+      if (path) setRestoreMessage(t(
+        `Restored to ${path}. Open its vault folder to inspect the copy. Your current library is unchanged.`,
+        `Đã khôi phục tại ${path}. Mở thư mục vault bên trong để kiểm tra. Thư viện hiện tại vẫn nguyên vẹn.`,
+      ));
+    } catch (error) { setRestoreMessage(String(error)); }
+    finally { setChoosing(false); }
+  };
+
+  const safetyCopy = vault?.backup && <details>
+    <summary>{t('Snapshot before upgrade', 'Bản sao trước nâng cấp')} · {(vault.backup.bytes / 1048576).toFixed(2)} MiB</summary>
+    <code className="data-path">{vault.backup.path}</code>
+    <p>{t('Choose a destination to create a separate copy. Later edits are not included.', 'Chọn nơi tạo bản riêng. Bản này không chứa các thay đổi sau khi sao lưu.')}</p>
+    <Button disabled={choosing || importBusy} onClick={() => void restoreCopy()}>{t('Restore a copy…', 'Khôi phục bản sao…')}</Button>
+    {restoreMessage && <p role="status" className="data-path">{restoreMessage}</p>}
+  </details>;
+
   if (!workspace) return <WindowFrame onError={onWindowError} beforeClose={beforeClose} fallbackTitlebar>
     <div className="startup-screen">
       <Leaf className="startup-mark" size={36} /><h1>rs_notes</h1>
       {(loadingError || (vault && !vault.active)) && languagePicker}
       {loadingError ? <>
         <p>{t('Could not open your notes.', 'Không mở được dữ liệu ghi chú.')}</p><pre>{loadingError}</pre>
-        <Button onClick={() => setLoadAttempt(n => n + 1)}>{t('Retry', 'Thử lại')}</Button>
+        {safetyCopy}
+        <Button disabled={choosing} onClick={() => setLoadAttempt(n => n + 1)}>{t('Retry', 'Thử lại')}</Button>
         {native && <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>}
       </> : vault && !vault.active ? <>
         <h2>{t('Choose your notes folder', 'Chọn thư mục ghi chú')}</h2>
@@ -699,6 +725,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       <div className="setting-row column-setting"><div><strong>{t('Column widths', 'Độ rộng các cột')}</strong><p>{t('Drag a divider to resize. Double-click to reset.', 'Kéo đường chia cột. Nhấp đúp để đặt lại.')}</p></div><Button variant="secondary" onClick={() => setColumnWidths({ ...DEFAULT_COLUMN_WIDTHS })}>{t('Reset', 'Đặt lại')}</Button></div>
       <div className="settings-section"><h3><HardDrive size={16} />{t('Your notes', 'Ghi chú của bạn')}</h3><p>{native ? t('Notes stay on this device. No account or internet connection is required.', 'Ghi chú lưu cục bộ trên máy. Không cần tài khoản hay kết nối mạng.') : t('This preview stores notes in your browser. Export a JSON backup to move them to the desktop app.', 'Đây là bản dùng thử: dữ liệu lưu riêng trong trình duyệt này. Hãy xuất JSON để chuyển sang ứng dụng desktop.')}</p>{vault?.active && <>
           <code className="data-path">{vault.active}</code>
+          {safetyCopy}
           <div className="backup-actions">
             <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false, true)}>{t('Reload Markdown files', 'Đọc lại tệp Markdown')}</Button>
             <Button disabled={choosing || importBusy} onClick={() => void chooseVault(false)}>{t('Open another folder…', 'Mở thư mục khác…')}</Button>

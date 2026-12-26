@@ -30,9 +30,11 @@ type Workspace = {
 
 ## Lưu trữ desktop
 
-`vault_status` trả vị trí hiện tại và thư mục Documents đề xuất. `choose_vault` lấy đường dẫn từ hộp thoại native hoặc đường dẫn đề xuất. Cấu hình trong `app_data_dir/vault.json` dùng lại identifier `dev.moc.notes`. `load_workspace` đọc chỉ mục và quét tối đa 32 cấp thư mục. Chỉ lần chọn đầu với thư viện rỗng mới đọc `workspace_store` qua kết nối SQLite read-only. Mã khởi tạo và ghi SQLite chỉ biên dịch cho test.
+`vault_status` trả vị trí hiện tại và thư mục Documents đề xuất. `choose_vault` lấy đường dẫn từ hộp thoại native hoặc đường dẫn đề xuất. Lựa chọn mới giữ trong bộ nhớ cho đến khi mở thành công. Cấu hình trong `app_data_dir/vault.json` dùng lại identifier `dev.moc.notes`. `load_workspace` đọc chỉ mục và quét tối đa 32 cấp thư mục. Chỉ lần chọn đầu với thư viện rỗng mới đọc `workspace_store` qua kết nối SQLite read-only. Mã khởi tạo và ghi SQLite chỉ biên dịch cho test.
 
 `src/lib/vault.ts` ghép tệp với ID theo đường dẫn tương đối. Nếu nội dung trùng bản Markdown trong chỉ mục, giữ nguyên tài liệu Tiptap. Tệp mới hoặc thay đổi được phân tích bằng `@tiptap/markdown` với schema chung, kiểm tra trước khi hiển thị và giữ nguyên nguồn đến khi sửa nội dung. Đường dẫn con hiển thị thành tên thư mục dạng `A/B`. Tải lại thủ công hoặc mở lại ứng dụng để đọc thay đổi bên ngoài.
+
+Trước khi lưu, frontend kiểm tra dữ liệu Tiptap rồi gọi `confirm_workspace`. Rust giữ mutex phiên, sao lưu một lần theo đường dẫn kho ra ngoài cây nguồn, đối chiếu SHA-256 và công bố thư mục qua đổi tên. Bước `finish_open` kiểm tra lại tệp sau đối soát ở lần mở đầu hoặc khi đổi kho, sau đó mới chốt cấu hình. Khi khôi phục, `restore_backup` lấy thư mục cha qua hộp thoại native và luôn tạo một thư mục mới. Xem [quy trình khôi phục](RECOVERY.md). Cơ chế này không thay thế nhật ký giao dịch nhiều tệp.
 
 Tệp Markdown trên đĩa là nguồn dữ liệu cho ghi chú đang dùng. Khi tệp thiếu, `readVault()` bỏ cả ghi chú và mục tương ứng trong `documents`. Ghi chú đã xóa trong ứng dụng có `deletedAt` và `path: null` nên vẫn được giữ để khôi phục. `planVault()` chỉ lập kế hoạch cho ghi chú trong workspace sau đối soát. Ngay cả khi xóa tệp cuối cùng, thư viện vẫn có chỉ mục rỗng và không nạp lại dữ liệu mẫu. Nếu bản lưu cũ cố tạo lại đường dẫn còn trong chỉ mục nhưng đã mất khi quét, Rust báo xung đột trước khi ghi.
 
