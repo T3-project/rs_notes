@@ -6,3 +6,4 @@ Exec=rs_notes
 Icon=rs-notes
 Categories=Office;
 Terminal=false
+StartupWMClass=rs_notes
