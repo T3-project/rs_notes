@@ -6,6 +6,8 @@
 
 ![Giao diện rs_notes](.agent-work/ocean/workspace.png)
 
+Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng bản thử 0.2.0.
+
 ## Tải và cập nhật trên x86_64
 
 Tải bộ cài Windows NSIS, DEB hoặc RPM từ [GitHub Releases](https://github.com/T3-project/rs_notes/releases). Chọn tag phiên bản cho stable hoặc prerelease `rolling` cho bản từ `main`. Đối chiếu `SHA256SUMS` trước khi cài.

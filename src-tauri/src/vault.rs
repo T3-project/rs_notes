@@ -1,3 +1,4 @@
+pub(crate) mod backup;
 use crate::i18n::t;
 // Only roots selected by the native dialog or the Documents shortcut are accepted.
 use crate::{
@@ -40,7 +41,7 @@ pub(crate) struct Loaded {
     legacy: Option<Workspace>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Location {
     root: PathBuf,
     migrate: bool,
@@ -51,6 +52,7 @@ pub(crate) struct Status {
     active: Option<PathBuf>,
     suggested: PathBuf,
     legacy: bool,
+    backup: Option<backup::Info>,
 }
 
 pub(crate) struct Vault {
@@ -58,9 +60,12 @@ pub(crate) struct Vault {
     legacy: PathBuf,
     suggested: PathBuf,
     session: Mutex<Option<Session>>,
+    pending: Mutex<Option<Location>>,
 }
 
 struct Session {
+    writable: bool,
+    legacy: Option<Workspace>,
     root: PathBuf,
     files: Files,
     index: Option<String>,
@@ -210,10 +215,14 @@ impl Vault {
             legacy: data.join("moc-notes.sqlite3"),
             suggested,
             session: Mutex::new(None),
+            pending: Mutex::new(None),
         }
     }
 
     fn location(&self) -> Result<Option<Location>> {
+        if let Some(pending) = self.pending.lock().map_err(|e| e.to_string())?.clone() {
+            return Ok(Some(pending));
+        }
         if !self.config.try_exists().map_err(io)? {
             return Ok(None);
         }
@@ -226,18 +235,10 @@ impl Vault {
         let mut session = self.session.lock().map_err(|e| e.to_string())?;
         let root = root.canonicalize().map_err(io)?;
         check_dir(&root)?;
-        let meta = root.join(".rs_notes");
-        ensure_dir(&meta)?;
-        tempfile::NamedTempFile::new_in(&meta).map_err(io)?;
-        let location = Location {
+        *self.pending.lock().map_err(|e| e.to_string())? = Some(Location {
             root,
             migrate: !self.config.try_exists().map_err(io)?,
-        };
-        fs::create_dir_all(self.config.parent().unwrap()).map_err(io)?;
-        write_atomic(
-            &self.config,
-            &serde_json::to_string(&location).map_err(|e| e.to_string())?,
-        )?;
+        });
         *session = None;
         Ok(())
     }
@@ -267,7 +268,18 @@ impl Vault {
         let markdown = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
-        if internal || app_file || (in_vault && markdown && path.try_exists().map_err(io)?) {
+        if internal
+            || app_file
+            || parent.starts_with(
+                self.config
+                    .parent()
+                    .unwrap()
+                    .canonicalize()
+                    .map_err(io)?
+                    .join("upgrade-0.2.0"),
+            )
+            || (in_vault && markdown && path.try_exists().map_err(io)?)
+        {
             return Err(t(
                 "Choose another file. This file is managed by rs_notes.",
                 "Tệp này do rs_notes quản lý. Hãy chọn tệp khác.",
@@ -281,21 +293,81 @@ impl Vault {
         }
     }
 
+    #[cfg(test)]
     fn load(&self) -> Result<Loaded> {
+        let data = self.preview()?;
+        self.confirm("{}")?;
+        self.finish_open()?;
+        Ok(data)
+    }
+
+    fn confirm(&self, preferences: &str) -> Result<backup::Info> {
+        let mut guard = self.session.lock().map_err(|e| e.to_string())?;
+        let session = guard.as_mut().ok_or("No preview")?;
+        let info = self.protect(session, preferences)?;
+        ensure_dir(&session.root.join(".rs_notes"))?;
+        session.writable = true;
+        session.legacy = None;
+        Ok(info)
+    }
+
+    // A failed reconciliation must leave the previous persistent selection intact.
+    fn finish_open(&self) -> Result<()> {
+        let guard = self.session.lock().map_err(|e| e.to_string())?;
+        let session = guard
+            .as_ref()
+            .filter(|s| s.writable)
+            .ok_or("Unconfirmed workspace")?;
+        let mut pending = self.pending.lock().map_err(|e| e.to_string())?;
+        let marker = self.snapshot_path(&session.root)?.join("opened");
+        let first = !marker.try_exists().map_err(io)?;
+        if first || pending.is_some() {
+            session.verify_source()?;
+        }
+        if let Some(location) = pending.as_ref() {
+            write_atomic(
+                &self.config,
+                &serde_json::to_string(location).map_err(|e| e.to_string())?,
+            )?;
+            *pending = None;
+        }
+        if first && session.index.is_some() {
+            create_new(&marker, "v1")?;
+        }
+        Ok(())
+    }
+
+    fn preview(&self) -> Result<Loaded> {
         let mut session = self.session.lock().map_err(|e| e.to_string())?;
+        *session = None;
         let location = self
             .location()?
             .ok_or(t("No folder selected.", "Chưa chọn thư mục."))?;
         let root = location.root;
         check_dir(&root)?;
         let meta = root.join(".rs_notes");
-        check_dir(&meta)?;
+        if meta.try_exists().map_err(io)? {
+            check_dir(&meta)?;
+        } else if self.pending.lock().map_err(|e| e.to_string())?.is_none() {
+            return Err(t(
+                "Missing library metadata.",
+                "Thiếu thư mục dữ liệu ghi chú.",
+            )
+            .into());
+        }
         let path = meta.join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
             Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
         } else {
             None
         };
+        if raw.is_none() && self.requires_index(&root)? {
+            return Err(t(
+                "The previous index is missing. Restore a copy.",
+                "Thiếu chỉ mục cũ. Hãy khôi phục bản sao.",
+            )
+            .into());
+        }
         let index: Option<Index> = raw
             .as_ref()
             .map(|s| serde_json::from_str(s))
@@ -311,6 +383,13 @@ impl Vault {
             })?;
         if let Some(index) = &index {
             index.workspace.validate()?;
+            if serde_json::to_vec(&index.workspace)
+                .map_err(|e| e.to_string())?
+                .len()
+                > MAX_SNAPSHOT_BYTES
+            {
+                return Err(t("Workspace exceeds 64 MiB.", "Thư viện vượt 64 MiB.").into());
+            }
             validate_documents(&index.workspace, &index.documents)?;
         }
         let mut files = Files::new();
@@ -337,6 +416,8 @@ impl Vault {
             })
             .collect();
         *session = Some(Session {
+            writable: false,
+            legacy: legacy.clone(),
             tracked,
             external,
             root,
@@ -366,6 +447,17 @@ fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<(
             return Err(t("Invalid file index.", "Chỉ mục tệp không hợp lệ.").into());
         }
         if let Some(path) = &doc.path {
+            if path
+                .split('/')
+                .any(|part| part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']))
+                || !path.to_lowercase().ends_with(".md")
+            {
+                return Err(t(
+                    "Invalid index path.",
+                    "Đường dẫn trong chỉ mục không hợp lệ.",
+                )
+                .into());
+            }
             if !paths.insert(path) {
                 return Err(t("Duplicate file path.", "Trùng đường dẫn.").into());
             }
@@ -383,7 +475,30 @@ fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<(
 }
 
 impl Session {
+    fn verify_source(&self) -> Result<()> {
+        let path = self.root.join(".rs_notes").join(INDEX);
+        let raw = if path.try_exists().map_err(io)? {
+            Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
+        } else {
+            None
+        };
+        let mut files = Files::new();
+        let mut remaining = MAX_SNAPSHOT_BYTES;
+        scan(&self.root, "", &mut files, &mut remaining, 0)?;
+        if raw != self.index || files != self.files {
+            return Err(t(
+                "The library changed. Retry opening.",
+                "Thư viện vừa thay đổi. Hãy mở lại.",
+            )
+            .into());
+        }
+        Ok(())
+    }
+
     fn save(&mut self, workspace: Workspace, documents: Vec<Document>) -> Result<()> {
+        if !self.writable {
+            return Err("Unconfirmed workspace".into());
+        }
         workspace.validate()?;
         if serde_json::to_vec(&workspace)
             .map_err(|e| e.to_string())?
@@ -542,8 +657,12 @@ impl Session {
 
 #[tauri::command]
 pub(crate) fn vault_status(vault: State<'_, Vault>) -> Result<Status> {
+    let active = vault.location()?.map(|l| l.root);
     Ok(Status {
-        active: vault.location()?.map(|l| l.root),
+        backup: active
+            .as_deref()
+            .and_then(|root| vault.snapshot_info(root).ok().flatten()),
+        active,
         suggested: vault.suggested.clone(),
         legacy: vault.legacy.is_file(),
     })
@@ -578,9 +697,51 @@ pub(crate) async fn choose_vault(app: tauri::AppHandle, suggested: bool) -> Resu
 
 #[tauri::command]
 pub(crate) async fn load_workspace(app: tauri::AppHandle) -> Result<Loaded> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().load())
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().preview())
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn confirm_workspace(
+    app: tauri::AppHandle,
+    preferences: String,
+) -> Result<backup::Info> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().confirm(&preferences))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn finish_open(app: tauri::AppHandle) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Vault>().finish_open())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn restore_backup(app: tauri::AppHandle) -> Result<Option<PathBuf>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = app
+            .dialog()
+            .file()
+            .set_title(t("Restore a copy inside…", "Tạo bản khôi phục trong…"))
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        let vault = app.state::<Vault>();
+        let _guard = vault.session.lock().map_err(|e| e.to_string())?;
+        let location = vault.location()?.ok_or("No library")?;
+        vault
+            .restore_copy(
+                &location.root,
+                &folder.into_path().map_err(|e| e.to_string())?,
+            )
+            .map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

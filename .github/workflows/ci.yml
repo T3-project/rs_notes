@@ -1,7 +1,7 @@
 name: Quality
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/0.2.0]
   workflow_call:
 
 permissions:
@@ -23,6 +23,7 @@ jobs:
       - run: node .github/scripts/version.mjs
       - run: python3 -B .github/scripts/test-release.py
       - run: python3 -B .github/scripts/test_update_sdk.py
+      - run: python3 -B bench/test_compare.py
       - run: npm run check
       - run: npm run test
       - run: npm run build
