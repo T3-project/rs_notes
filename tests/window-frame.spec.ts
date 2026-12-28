@@ -167,8 +167,14 @@ async function installNativeWindowMock(page: Page, options: { failBackup?: boole
               }
               return snapshot;
             }
+            case 'external_changes': return false;
+            case 'save_changes':
             case 'save_workspace': {
-              const workspace = structuredClone(args.workspace) as Workspace;
+              const workspace = structuredClone(args.workspace ?? mock.savedWorkspace) as Workspace;
+              if (args.notes) {
+                const changes = args.notes as Workspace['notes'];
+                workspace.notes = workspace.notes.map(n => changes.find(other => other.id === n.id) ?? n);
+              }
               mock.trace.push('save:start');
               if (mock.holdWrites) {
                 mock.waitingWrites++;
@@ -374,6 +380,14 @@ test('custom close waits for an in-flight save and the newest pending edit befor
   }));
   expect(result.note?.plainText).toBe('Bản cuối cùng phải được giữ lại.');
   expect(result.trace.filter(event => event === 'save:complete')).toHaveLength(2);
+  const batches = await page.evaluate(() => window.__mocWindowMock.calls
+    .filter(call => call.command === 'save_changes').map(call => call.args));
+  expect(batches).toHaveLength(2);
+  for (const batch of batches) {
+    expect(batch.notes).toHaveLength(1);
+    expect(batch.documents).toHaveLength(1);
+    expect(batch.workspace).toBeUndefined();
+  }
   expect(result.trace.indexOf('destroy')).toBeGreaterThan(result.trace.lastIndexOf('save:complete'));
   expect(result.trace.filter(event => event === 'close:requested')).toHaveLength(1);
 });

@@ -113,7 +113,7 @@ fn inventory(root: &Path, target: Option<&Path>) -> Result<Inventory> {
     Ok(entries)
 }
 
-fn sync_dir(dir: &Path) -> Result<()> {
+pub(super) fn sync_dir(dir: &Path) -> Result<()> {
     #[cfg(unix)]
     fs::File::open(dir).and_then(|f| f.sync_all()).map_err(io)?;
     #[cfg(not(unix))]

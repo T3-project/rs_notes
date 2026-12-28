@@ -1,5 +1,12 @@
 # Thay đổi
 
+## 0.2.0
+
+- Sao lưu trước nâng cấp, kiểm tra SHA-256 và khôi phục vào thư mục riêng. Giữ Markdown và chỉ mục v1.
+- Ghi nhật ký trước khi thay tệp, phục hồi khi mở lại và cảnh báo khi phát hiện chỉnh sửa từ bên ngoài.
+- Gửi các ghi chú đã đổi khi lưu nội dung, dùng lại văn bản tìm kiếm và chỉ dựng phần danh sách gần vùng nhìn thấy.
+- Thêm SmoothCaret cho tiêu đề, trả về con trỏ hệ thống khi ghép chữ hoặc giảm chuyển động. Giữ bản sửa nhận diện cửa sổ GNOME từ rolling 0.1.7+10.
+
 ## 0.1.5
 
 - Wayland: bật phần decoration/shadow CSD của GTK trên custom titlebar ẩn do Tao đã tạo; giữ các nút trong frontend và không tái tạo WebKit/input context. GTK sở hữu shadow extents/input region/DPI; không thêm gutter HTML.

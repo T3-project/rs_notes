@@ -6,7 +6,7 @@
 
 ![Giao diện rs_notes](.agent-work/ocean/workspace.png)
 
-Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng bản thử 0.2.0.
+Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng 0.2.0. Lần mở đầu cần thêm dung lượng cho một bản sao toàn kho. Khi ứng dụng báo tệp đã đổi bên ngoài, hãy xuất bản nháp nếu cần rồi tải lại.
 
 ## Tải và cập nhật trên x86_64
 

@@ -30,7 +30,7 @@
         await frame();
         await frame();
         const elapsed = now() - start;
-        const count = document.querySelectorAll('.note-card').length;
+        const count = Number(get('.notes-scroll')?.dataset.count ?? document.querySelectorAll('.note-card').length);
         send({event:'search', query, count, elapsed});
       }
       await wait(() => get('.ProseMirror[contenteditable=true]'));

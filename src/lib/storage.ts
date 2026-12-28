@@ -41,7 +41,17 @@ export async function saveWorkspace(workspace: Workspace): Promise<void> {
   if (native) {
     const { planVault } = await import('./vault');
     const next = planVault(workspace, current);
-    await invoke('save_workspace', { workspace, documents: next.documents });
+    const base = current?.workspace;
+    // Compare against the last acknowledged snapshot, never the last keystroke.
+    if (base && workspace !== base && base.folders === workspace.folders &&
+        workspace.notes.length === base.notes.length &&
+        workspace.notes.every((note, i) => note.id === base.notes[i].id)) {
+      const notes = workspace.notes.filter((note, i) => note !== base.notes[i]);
+      const ids = new Set(notes.map(note => note.id));
+      await invoke('save_changes', { notes, documents: next.documents.filter(doc => ids.has(doc.id)) });
+    } else {
+      await invoke('save_workspace', { workspace, documents: next.documents });
+    }
     current = next;
     return;
   }

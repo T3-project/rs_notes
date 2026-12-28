@@ -19,6 +19,12 @@ Trong **Cài đặt → Ghi chú của bạn → Bản sao trước nâng cấp*
 4. Chép riêng phần chỉnh sửa phát sinh sau thời điểm sao lưu. Giữ cả hai bản cho tới khi đối chiếu xong. Khi cần quay về 0.1.7, chỉ mở bản sao v1 đã đóng sạch. Không mở trực tiếp thư mục trong `upgrade-0.2.0` để chỉnh sửa.
 5. Nếu thiếu tệp, sai SHA-256 hoặc cấu hình không đọc được, giữ nguyên nguồn và bản sao để kiểm tra. Không xóa chỉ mục để ép ứng dụng mở. Khi hết chỗ, giải phóng dung lượng ngoài kho và thử lại.
 
+## Khi ứng dụng bị ngắt giữa lần lưu
+
+Mở lại bằng 0.2.0 với cùng tài khoản và đường dẫn trước khi dùng bản cũ. Giữ nguyên cả kho và thư mục sao lưu chứa `pending.json`. Ứng dụng đối chiếu chỉ mục và thử hoàn tác giao dịch dở trước khi quét. Các phím chưa kịp lưu có thể mất.
+
+Nếu báo xung đột, đóng các trình sửa, sao chép cả hai thư mục ra nơi khác và giữ riêng tệp sửa ngoài. Không xóa nhật ký hoặc chép đè kho đang dùng. Khôi phục bản sao trước nâng cấp vào thư mục mới, so sánh từng ghi chú rồi chuyển riêng các thay đổi mới hơn. Bản cũ không đọc nhật ký này.
+
 ## Kiểm chứng trên VM Linux
 
 Chạy các lệnh kiểm tra trong Quality. Để thử đầy đĩa, dùng một thư mục tạm riêng mới và binary test thư viện Rust do `cargo test --locked --no-run` tạo. Đặt TMPDIR đến đúng thư mục đó và chạy riêng ca bị bỏ qua mặc định.

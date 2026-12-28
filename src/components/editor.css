@@ -125,12 +125,18 @@
 .editor-page { display: flex; flex-direction: column; width: min(100%, 940px); margin: 0 auto; padding: 24px clamp(24px, 4vw, 60px) 64px; min-height: 100%; box-sizing: border-box; }
 .editor-document-host { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; text-align: left; margin: 0 0 19px; line-height: 1.5; }
+.title-field { position: relative; margin-bottom: 23px; overflow: hidden; }
+.title-measure { position: absolute; visibility: hidden; white-space: pre; pointer-events: none; }
+.title-caret {
+  position: absolute; left: 0; top: 7%; height: 86%; width: 2px; pointer-events: none;
+  background: var(--accent); transition: transform 150ms cubic-bezier(.2,.75,.2,1);
+}
 .editor-title {
   display: block;
   width: 100%;
   border: 0;
   padding: 0;
-  margin: 0 0 23px;
+  margin: 0;
   outline: none;
   background: transparent;
   color: var(--text);

@@ -1,4 +1,5 @@
 pub(crate) mod backup;
+mod journal;
 use crate::i18n::t;
 // Only roots selected by the native dialog or the Documents shortcut are accepted.
 use crate::{
@@ -64,6 +65,7 @@ pub(crate) struct Vault {
 }
 
 struct Session {
+    journal: PathBuf,
     writable: bool,
     legacy: Option<Workspace>,
     root: PathBuf,
@@ -355,6 +357,8 @@ impl Vault {
             )
             .into());
         }
+        let journal = self.snapshot_path(&root)?.join("pending.json");
+        journal::recover(&root, &journal)?;
         let path = meta.join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
             Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
@@ -416,6 +420,7 @@ impl Vault {
             })
             .collect();
         *session = Some(Session {
+            journal,
             writable: false,
             legacy: legacy.clone(),
             tracked,
@@ -474,7 +479,45 @@ fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<(
     Ok(())
 }
 
+fn sync_parents(root: &Path, file: &Path) -> Result<()> {
+    for dir in file.ancestors().skip(1) {
+        backup::sync_dir(dir)?;
+        if dir == root {
+            break;
+        }
+    }
+    Ok(())
+}
+
 impl Session {
+    fn apply_changes(&mut self, notes: Vec<storage::Note>, documents: Vec<Document>) -> Result<()> {
+        let mut data: Index = serde_json::from_str(self.index.as_deref().ok_or("No index")?)
+            .map_err(|e| e.to_string())?;
+        let count = notes.len();
+        if documents.len() != count {
+            return Err("Missing or duplicate document".into());
+        }
+        let mut edits: BTreeMap<_, _> = notes.into_iter().map(|n| (n.id.clone(), n)).collect();
+        let mut docs: BTreeMap<_, _> = documents.into_iter().map(|d| (d.id.clone(), d)).collect();
+        if edits.len() != count || !edits.keys().eq(docs.keys()) {
+            return Err("Invalid change set".into());
+        }
+        for note in &mut data.workspace.notes {
+            if let Some(edit) = edits.remove(&note.id) {
+                *note = edit;
+            }
+        }
+        for doc in &mut data.documents {
+            if let Some(edit) = docs.remove(&doc.id) {
+                *doc = edit;
+            }
+        }
+        if !edits.is_empty() || !docs.is_empty() {
+            return Err("Unknown change target".into());
+        }
+        self.save(data.workspace, data.documents)
+    }
+
     fn verify_source(&self) -> Result<()> {
         let path = self.root.join(".rs_notes").join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
@@ -592,9 +635,10 @@ impl Session {
             backup.write_all(old.as_bytes()).map_err(io)?;
             backup.as_file().sync_all().map_err(io)?;
             backup.keep().map_err(|e| io(e.error))?;
+            backup::sync_dir(&originals)?;
+            backup::sync_dir(&meta)?;
         }
-        let mut created = Vec::new();
-        let mut replaced = Vec::new();
+        journal::prepare(self, &next, &encoded)?;
         let result = (|| {
             for (name, text) in &next {
                 if self.files.contains_key(name) {
@@ -602,7 +646,7 @@ impl Session {
                 }
                 let path = note_path(&self.root, name, true)?;
                 create_new(&path, text)?;
-                created.push((path, text));
+                sync_parents(&self.root, &path)?;
             }
             for (name, old) in &self.files {
                 if next.get(name) == Some(old) {
@@ -617,7 +661,7 @@ impl Session {
                 } else {
                     fs::remove_file(&path).map_err(io)?;
                 }
-                replaced.push((path, old, next.get(name)));
+                sync_parents(&self.root, &path)?;
             }
             if let Some(old) = &self.index {
                 if read(&index_path, MAX_SNAPSHOT_BYTES * 3).as_ref() != Ok(old) {
@@ -629,24 +673,11 @@ impl Session {
             }
         })();
         if let Err(error) = result {
-            // Do not overwrite an intervening external edit during rollback.
-            for (path, old, expected) in replaced {
-                if let Some(text) = expected {
-                    if read(&path, MAX_SNAPSHOT_BYTES).as_ref() != Ok(text) {
-                        return Err(conflict(&path.to_string_lossy()));
-                    }
-                    write_atomic(&path, old)?;
-                } else {
-                    create_new(&path, old)?;
-                }
-            }
-            for (path, text) in created {
-                if read(&path, MAX_SNAPSHOT_BYTES).as_ref() == Ok(text) {
-                    fs::remove_file(path).map_err(io)?;
-                }
-            }
+            journal::recover(&self.root, &self.journal)?;
             return Err(error);
         }
+        backup::sync_dir(&meta)?;
+        journal::clear(&self.journal)?;
         self.tracked = next.keys().cloned().collect();
         self.external = next_external;
         self.files = next;
@@ -739,6 +770,35 @@ pub(crate) async fn restore_backup(app: tauri::AppHandle) -> Result<Option<PathB
                 &folder.into_path().map_err(|e| e.to_string())?,
             )
             .map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn external_changes(app: tauri::AppHandle) -> Result<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<Vault>();
+        let guard = vault.session.lock().map_err(|e| e.to_string())?;
+        Ok(guard
+            .as_ref()
+            .is_some_and(|s| s.writable && s.verify_source().is_err()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn save_changes(
+    app: tauri::AppHandle,
+    notes: Vec<storage::Note>,
+    documents: Vec<Document>,
+) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = app.state::<Vault>();
+        let mut guard = vault.session.lock().map_err(|e| e.to_string())?;
+        let s = guard.as_mut().ok_or("Missing session")?;
+        s.apply_changes(notes, documents)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -885,6 +945,33 @@ mod tests {
         let index = vault.load().unwrap().index.unwrap();
         assert!(index.workspace.notes.is_empty());
         assert!(index.documents.is_empty());
+    }
+
+    #[test]
+    fn changed_ids_and_external_replacements() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let mut guard = vault.session.lock().unwrap();
+        let s = guard.as_mut().unwrap();
+        let file = s.root.join("a.md");
+        s.save(sample(), vec![doc("a.md", "old")]).unwrap();
+        assert!(s.apply_changes(sample().notes, vec![]).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "old");
+        s.apply_changes(sample().notes, vec![doc("a.md", "new")])
+            .unwrap();
+        s.verify_source().unwrap();
+        let tmp = s.root.join("tmp");
+        fs::write(&tmp, "outside").unwrap();
+        fs::rename(&tmp, &file).unwrap();
+        assert!(s.verify_source().is_err());
+        assert!(s
+            .apply_changes(sample().notes, vec![doc("a.md", "stale")])
+            .is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "outside");
+        fs::rename(&file, s.root.join("b.md")).unwrap();
+        assert!(s.verify_source().is_err());
+        fs::remove_file(s.root.join("b.md")).unwrap();
+        assert!(s.verify_source().is_err());
     }
 
     #[test]

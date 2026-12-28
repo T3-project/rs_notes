@@ -262,3 +262,21 @@ test('scrolling clips the caret and trash documents keep native rendering', asyn
   await expect(body(page)).toHaveAttribute('contenteditable', 'false');
   await expectNativeCaret(page);
 });
+
+test('title caret yields to selection and IME', async ({page}) => {
+  await page.goto('/');
+  const title = page.locator('.editor-title');
+  const caret = page.locator('.title-caret');
+  await title.fill('Thử nghiệm');
+  await expect(caret).toBeVisible();
+  await title.press('Control+a');
+  await expect(caret).toBeHidden();
+  await title.press('End');
+  await expect(caret).toBeVisible();
+  await title.dispatchEvent('compositionstart');
+  await expect(caret).toBeHidden();
+  await title.dispatchEvent('compositionend');
+  await expect(caret).toBeVisible();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(caret).toBeHidden();
+});
