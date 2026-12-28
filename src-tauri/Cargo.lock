@@ -2813,12 +2813,13 @@ dependencies = [
 
 [[package]]
 name = "rs_notes"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "pleiades-desktop",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

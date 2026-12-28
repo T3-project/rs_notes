@@ -15,13 +15,20 @@ export function newNote(folderId: string, now = new Date().toISOString()): Note 
 
 export const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLocaleLowerCase('vi').trim();
 
+const searchText = new WeakMap<Note, string>();
+
 export function visibleNotes(workspace: Workspace, view: View, query: string, sort: 'updated' | 'title' = 'updated'): Note[] {
   const words = normalizeSearch(query).split(/\s+/).filter(Boolean);
   return workspace.notes.filter(note => {
     if (view === 'trash' ? !note.deletedAt : !!note.deletedAt) return false;
     if (view === 'pinned' && !note.pinned) return false;
     if (view.startsWith('folder:') && note.folderId !== view.slice(7)) return false;
-    const haystack = normalizeSearch(note.title + ' ' + note.plainText);
+    if (!words.length) return true;
+    let haystack = searchText.get(note);
+    if (haystack === undefined) {
+      haystack = normalizeSearch(note.title + ' ' + note.plainText);
+      searchText.set(note, haystack);
+    }
     return words.every(word => haystack.includes(word));
   }).sort((a, b) => {
     if (view !== 'trash' && a.pinned !== b.pinned) return Number(b.pinned) - Number(a.pinned);
@@ -29,6 +36,8 @@ export function visibleNotes(workspace: Workspace, view: View, query: string, so
     return Date.parse(view === 'trash' ? b.deletedAt! : b.updatedAt) - Date.parse(view === 'trash' ? a.deletedAt! : a.updatedAt);
   });
 }
+
+const monthLabels = new Map<string, Intl.DateTimeFormat>();
 
 export function noteGroup(note: Note, view: View, now = new Date()): string {
   if (note.pinned && view !== 'trash') return t('Pinned', 'Đã ghim');
@@ -40,7 +49,13 @@ export function noteGroup(note: Note, view: View, now = new Date()): string {
   if (diff === 1) return t('Yesterday', 'Hôm qua');
   if (diff < 7) return t('Previous 7 days', '7 ngày qua');
   if (diff < 30) return t('Previous 30 days', '30 ngày qua');
-  return date.toLocaleDateString(t('en-US', 'vi-VN'), { month: 'long', year: 'numeric' });
+  const locale = t('en-US', 'vi-VN');
+  let formatter = monthLabels.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+    monthLabels.set(locale, formatter);
+  }
+  return formatter.format(date);
 }
 
 function object(value: unknown): value is Record<string, unknown> {

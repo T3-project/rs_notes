@@ -1,6 +1,6 @@
 pkgbase = rs-notes
 	pkgdesc = Local-first Markdown notes with rich text editing and search
-	pkgver = 0.1.7
+	pkgver = 0.2.0
 	pkgrel = 1
 	url = https://github.com/T3-project/rs_notes
 	arch = x86_64
@@ -20,7 +20,7 @@ pkgbase = rs-notes
 	depends = webkit2gtk-4.1>=2.40
 	options = !debug
 	options = !lto
-	source = rs-notes-0.1.7.tar
-	sha256sums = a2bf5861f39dc689b73cad148cac59ed24ac10643e4cff12bfc4d1d6e510dfad
+	source = rs-notes-0.2.0.tar
+	sha256sums = 977bae3ce1e5df04439f51231523ab8e78f8134102a7c02616ad7cbfa3e0f5aa
 
 pkgname = rs-notes

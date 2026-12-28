@@ -37,8 +37,8 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
 
 /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
  * This is not a substitute for testing window movement/transparency in GNOME. */
-async function installNativeWindowMock(page: Page, options: { firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
-  await page.addInitScript(({ firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
+async function installNativeWindowMock(page: Page, options: { failBackup?: boolean; firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
+  await page.addInitScript(({ failBackup = false, firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
@@ -152,6 +152,11 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
             case 'choose_vault': firstRun = !args.suggested; return !firstRun;
             case 'set_language': return null;
             case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
+            case 'confirm_workspace':
+              if (failBackup) throw new Error('No space for backup');
+              return { path: '/test/upgrade', bytes: 4096 };
+            case 'finish_open': return null;
+            case 'restore_backup': return '/test/recovered';
             case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
             case 'plugin:pleiades-desktop|frame_state': {
               const snapshot = { tiled: mock.tiled, decorationLayout: 'close,minimize:' };
@@ -162,8 +167,14 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
               }
               return snapshot;
             }
+            case 'external_changes': return false;
+            case 'save_changes':
             case 'save_workspace': {
-              const workspace = structuredClone(args.workspace) as Workspace;
+              const workspace = structuredClone(args.workspace ?? mock.savedWorkspace) as Workspace;
+              if (args.notes) {
+                const changes = args.notes as Workspace['notes'];
+                workspace.notes = workspace.notes.map(n => changes.find(other => other.id === n.id) ?? n);
+              }
               mock.trace.push('save:start');
               if (mock.holdWrites) {
                 mock.waitingWrites++;
@@ -192,7 +203,7 @@ async function installNativeWindowMock(page: Page, options: { firstRun?: boolean
     });
   }, options);
   await page.goto('/');
-  if (options.firstRun) return;
+  if (options.firstRun || options.failBackup) return;
   await expect(titleInput(page)).toBeVisible();
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
 }
@@ -369,6 +380,14 @@ test('custom close waits for an in-flight save and the newest pending edit befor
   }));
   expect(result.note?.plainText).toBe('Bản cuối cùng phải được giữ lại.');
   expect(result.trace.filter(event => event === 'save:complete')).toHaveLength(2);
+  const batches = await page.evaluate(() => window.__mocWindowMock.calls
+    .filter(call => call.command === 'save_changes').map(call => call.args));
+  expect(batches).toHaveLength(2);
+  for (const batch of batches) {
+    expect(batch.notes).toHaveLength(1);
+    expect(batch.documents).toHaveLength(1);
+    expect(batch.workspace).toBeUndefined();
+  }
   expect(result.trace.indexOf('destroy')).toBeGreaterThan(result.trace.lastIndexOf('save:complete'));
   expect(result.trace.filter(event => event === 'close:requested')).toHaveLength(1);
 });
@@ -478,4 +497,26 @@ freshInstall('first launch waits for a vault choice, and cancelling the picker w
   const files = await page.evaluate(() => window.__mocWindowMock.calls.find(c => c.command === 'save_workspace')?.args.documents);
   expect(files).toHaveLength(4);
   expect(files).toContainEqual(expect.objectContaining({ path: 'Ghi chú/Một khoảng yên cho ý tưởng.md' }));
+});
+
+
+test('a failed snapshot blocks initial saves and sample notes', async ({ page }) => {
+  await installNativeWindowMock(page, { failBackup: true });
+  await expect(page.getByText(/No space for backup/)).toBeVisible();
+  await expect(titleInput(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'save_workspace'))).toBe(false);
+});
+
+test('restore creates a separate copy without switching libraries', async ({ page }) => {
+  await installNativeWindowMock(page);
+  const title = await titleInput(page).inputValue();
+  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  await page.getByText(/Bản sao trước nâng cấp/).click();
+  await page.getByRole('button', { name: 'Khôi phục bản sao…' }).click();
+  await expect(page.getByText(/Đã khôi phục tại/)).toContainText('/test/recovered');
+  await page.keyboard.press('Escape');
+  await expect(titleInput(page)).toHaveValue(title);
+  const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c => c.command));
+  expect(commands.indexOf('confirm_workspace')).toBeLessThan(commands.indexOf('save_workspace'));
+  expect(commands).not.toContain('choose_vault');
 });

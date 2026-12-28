@@ -1,3 +1,4 @@
+import { TitleInput } from './TitleInput';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
@@ -303,7 +304,7 @@ export function RichEditor({
         <div className="editor-page">
           {meta && <div className="editor-meta">{meta}</div>}
           {title !== undefined && (
-            <input
+            <TitleInput
               className="editor-title" value={title} onChange={(event) => onTitleChange?.(event.target.value)}
               placeholder={t('New note', 'Ghi chú mới')} aria-label={t('Note title', 'Tiêu đề ghi chú')} readOnly={!editable}
               maxLength={300} spellCheck

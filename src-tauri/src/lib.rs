@@ -132,7 +132,12 @@ pub fn run() {
             vault::vault_status,
             vault::choose_vault,
             vault::load_workspace,
+            vault::confirm_workspace,
+            vault::finish_open,
+            vault::restore_backup,
             vault::save_workspace,
+            vault::save_changes,
+            vault::external_changes,
             export_document
         ])
         .run(tauri::generate_context!())
