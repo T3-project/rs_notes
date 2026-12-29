@@ -1,3 +1,4 @@
+import { deleteFolder, ROOT_FOLDER } from './model';
 import { expect, test } from 'vitest';
 import { initialWorkspace } from '../seed';
 import { readVault, planVault, type VaultData } from './vault';
@@ -94,4 +95,28 @@ test('deleting the last Markdown file leaves an empty library on autosave and re
   const saved = planVault(loaded.workspace, loaded);
   expect(saved.documents).toEqual([]);
   expect(readVault({ ...empty, index: saved })).toEqual(saved);
+});
+
+test('folder deletion preserves Markdown, resolves path collisions and retains restore targets', () => {
+  const before = readVault({ ...empty, files: {
+    'SWA/Example.md': '# Keep me', 'Other/Example.md': 'Untouched',
+  } })!;
+  const original = before.workspace;
+  const from = original.folders.find(f => f.name === 'SWA')!.id;
+  const to = original.folders.find(f => f.name === 'Other')!.id;
+  const source = original.notes.find(note => note.folderId === from)!;
+  for (const target of [from, 'missing']) expect(deleteFolder(original, from, target, false)).toBe(original);
+  const moved = planVault(deleteFolder(original, from, to, false), before);
+  expect(moved.documents.find(d => d.id === source.id)).toMatchObject({ path: 'Other/Example (2).md', markdown: '# Keep me' });
+  const trashed = planVault(deleteFolder(original, from, to, true), before);
+  expect(trashed.documents.find(d => d.id === source.id)).toMatchObject({ path: null, markdown: '# Keep me' });
+  const loaded = readVault({ ...empty, index: trashed, files: { 'Other/Example.md': 'Untouched' } })!;
+  const next = deleteFolder(loaded.workspace, to, ROOT_FOLDER, false);
+  expect(next.folders.map(f => f.id)).toEqual([ROOT_FOLDER]);
+  expect(deleteFolder(next, ROOT_FOLDER, 'missing', true)).toBe(next);
+  expect(next.notes.find(n => n.id === source.id)?.deletedAt).toEqual(trashed.workspace.notes.find(n => n.id === source.id)?.deletedAt);
+  const restored = planVault({ ...next, notes: next.notes.map(n => ({ ...n, deletedAt: null })) }, loaded);
+  expect(restored.documents.find(d => d.id === source.id)).toMatchObject({ markdown: '# Keep me' });
+  expect(restored.documents.every(d => d.path && !d.path.includes('/'))).toBe(true);
+  expect(new Set(restored.documents.map(d => d.path)).size).toBe(2);
 });

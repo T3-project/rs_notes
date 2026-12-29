@@ -28,6 +28,27 @@
   background: transparent;
   color: var(--text);
 }
+/* Modern uses the SDK's compact controls and separate, inset panels. */
+:root[data-pleiades-palette="modern"] {
+  --p-ink: var(--p-text);
+  --p-icon: var(--p-muted);
+  --p-selection: color-mix(in srgb, var(--p-accent-text) 12%, var(--p-surface));
+  --p-current: var(--p-selection);
+  --p-font-item: 14px;
+  --p-font-preview: 12px;
+  --p-font-section: 16px;
+  --p-font-subheading: 18px;
+  --p-font-title-min: 20px;
+  --p-font-title-max: 28px;
+  --p-nav-row-height: 30px;
+  --p-dialog-radius: var(--p-panel-radius);
+  --p-popup-radius: var(--p-panel-radius);
+  --p-image-radius: var(--p-panel-radius);
+  --p-resize-hit: 8px;
+  --p-panel-duration: var(--p-duration);
+  --p-popover-duration: var(--p-duration);
+  --sidebar-surface: var(--p-surface);
+}
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 body { min-width: 0; }
@@ -403,3 +424,37 @@ svg { vertical-align: middle; }
 .panel-diagram [data-panel=list] { flex: 1.4; }
 .panel-diagram [data-panel=editor] { flex: 2.3; background: color-mix(in srgb, currentColor 20%, transparent); }
 .panel-description { display: block; font-size: 11px; line-height: 16px; padding-right: 15px; }
+
+:root[data-pleiades-palette="modern"] .document-topbar { border-bottom: 0; }
+:root[data-pleiades-palette="modern"] .folder-surface { padding-top: var(--p-space-8); }
+:root[data-pleiades-palette="modern"] .app-shell > [data-side] > :is(.panel-surface, .rich-editor, .empty-editor) {
+  margin: 0 calc(var(--p-workspace-gap) / 2) var(--p-workspace-inset);
+  border: var(--p-border-width) solid var(--border);
+  border-radius: var(--panel-radius);
+  box-shadow: none;
+}
+:root[data-pleiades-palette="modern"] .app-shell > [data-side][data-first=true] > :is(.panel-surface, .rich-editor, .empty-editor) {
+  margin-left: var(--p-workspace-inset);
+}
+:root[data-pleiades-palette="modern"] .app-shell > [data-side][data-last=true] > :is(.panel-surface, .rich-editor, .empty-editor) {
+  margin-right: var(--p-workspace-inset);
+}
+
+.dialog:has(.delete-folder) h2 { overflow-wrap: anywhere; margin-right: 32px; }
+.delete-folder fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.delete-folder legend { margin-bottom: 10px; padding: 0; }
+.delete-folder fieldset label {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 10px; border-radius: var(--panel-radius); border: 1px solid var(--border);
+}
+.delete-folder fieldset label + label { margin-top: 6px; }
+.delete-folder fieldset label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.delete-folder input { margin: 0; accent-color: var(--p-accent-ui); }
+.delete-folder svg { flex-shrink: 0; }
+.folder-destination { display: grid; gap: 6px; font-weight: 550; margin-top: 16px; }
+.folder-destination select {
+  width: 100%; min-width: 0; padding: 8px; background: var(--panel); color: var(--text);
+  font-weight: var(--p-font-weight); border: 1px solid var(--border); border-radius: var(--control-radius);
+}
+.delete-folder p { color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+.delete-folder .dialog-actions { flex-wrap: wrap; margin-top: 20px; }

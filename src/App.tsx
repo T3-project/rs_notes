@@ -8,7 +8,7 @@ import { changeLanguage, currentLanguage, t } from './lib/i18n';
 import { linksTo } from './lib/rich-nodes';
 import { ActionMenu, type Action, type Popup } from './components/ActionMenu';
 import { AccentPicker, accentColor } from './components/AccentPicker';
-import { pleiadesThemeDefaults, ThemeProvider } from '@pleiades/theme';
+import { modernThemeDefaults, pleiadesThemeDefaults, ThemeProvider } from '@pleiades/theme';
 import { Button, IconButton, Input, ToggleButton } from '@pleiades/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
@@ -26,22 +26,23 @@ import { ColumnResizer } from './components/ColumnResizer';
 import { FOLDERS_BREAKPOINT, LIST_BREAKPOINT, automaticWidths, DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, panelPositions, readPanelOrder, type ColumnWidths, type PanelOrder } from './lib/column-layout';
 import { normalizeZoom, useAppZoom } from '@pleiades/desktop';
 import { docToMarkdown, docToPlainText } from './lib/export';
-import { ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, isBlankNote, noteGroup, validateWorkspace, matchesTag, updateTags, visibleNotes } from './lib/model';
+import { deleteFolder, folderDestinations, ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, isBlankNote, noteGroup, validateWorkspace, matchesTag, updateTags, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
 import { installSmoothScroll } from './lib/smooth-scroll';
 import { type BackupInfo, exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
 import { initialWorkspace } from './seed';
 import type { Note, SaveStatus, Tag, View, Workspace } from './types';
 
-type Modal = { type:'tag'; draft: Tag; targets?: Set<string>; replace?: string } | {type:'removeTag'; tag:Tag} | { type: 'recover' | 'settings' } | { type: 'folder'; id?: string }
+type UIStyle = 'pleiades' | 'modern';
+type Modal = { type: 'deleteFolder'; id: string } | { type:'tag'; draft: Tag; targets?: Set<string>; replace?: string } | {type:'removeTag'; tag:Tag} | { type: 'recover' | 'settings' } | { type: 'folder'; id?: string }
   | { type: 'export' | 'move' | 'delete'; ids: Set<string> } | null;
 type Toast = { message: string; actionLabel?: string; action?: () => void };
 
-function getPreferences(): { accent: string; theme: 'dark' | 'light'; folders: boolean; zoom: number; panelOrder: PanelOrder; columnWidths: ColumnWidths } {
+function getPreferences(): { uiStyle: UIStyle; accent: string; theme: 'dark' | 'light'; folders: boolean; zoom: number; panelOrder: PanelOrder; columnWidths: ColumnWidths } {
   try {
     const p = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}');
-    return { accent: accentColor(p.accent, 'light') ? p.accent : 'pleiades', theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders !== false, zoom: normalizeZoom(p.zoom), panelOrder: readPanelOrder(p.panelOrder), columnWidths: normalizeColumnWidths(p.columnWidths) };
-  } catch { return { accent: 'pleiades', theme: 'dark', folders: true, zoom: 1, panelOrder: 'folder-list-editor', columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
+    return { uiStyle: p.uiStyle === 'modern' ? 'modern' : 'pleiades', accent: accentColor(p.accent, 'light') ? p.accent : 'pleiades', theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders !== false, zoom: normalizeZoom(p.zoom), panelOrder: readPanelOrder(p.panelOrder), columnWidths: normalizeColumnWidths(p.columnWidths) };
+  } catch { return { uiStyle: 'pleiades', accent: 'pleiades', theme: 'dark', folders: true, zoom: 1, panelOrder: 'folder-list-editor', columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
 }
 
 function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
@@ -75,23 +76,69 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
   </div>;
 }
 
+function DeleteFolderDialog({ workspace, id, onCancel, onConfirm }: {
+  workspace: Workspace;
+  id: string;
+  onCancel: () => void;
+  onConfirm: (destination: string, trash: boolean) => void;
+}) {
+  const folder = workspace.folders.find(item => item.id === id);
+  const destinations = folderDestinations(workspace, id);
+  const [destination, setDestination] = useState(destinations[0].id);
+  const [trash, setTrash] = useState(false);
+  if (!folder || id === ROOT_FOLDER) return null;
+  const members = workspace.notes.filter(note => note.folderId === id);
+  const active = members.filter(note => !note.deletedAt).length;
+  const inTrash = members.length - active;
+  const restoreOnly = trash || !active;
+  return <Dialog title={t('Delete folder', 'Xoá thư mục') + ' “' + folder.name + '”?'} onClose={onCancel}>
+    <div className="delete-folder">
+      {active > 0 && <fieldset>
+        <legend>{t(active === 1 ? 'What should happen to this note?' : `What should happen to these ${active} notes?`,
+          `Xử lý ${active} ghi chú trong thư mục này thế nào?`)}</legend>
+        <label><input type="radio" name="folder-action" checked={!trash} onChange={() => setTrash(false)} />
+          <FolderInput size={17} />{t('Move to another folder', 'Chuyển sang thư mục khác')}</label>
+        <label><input type="radio" name="folder-action" checked={trash} onChange={() => setTrash(true)} />
+          <Trash2 size={17} />{t('Move to Trash', 'Chuyển vào thùng rác')}</label>
+      </fieldset>}
+      {members.length > 0 && <label className="folder-destination">
+        {restoreOnly ? t('Restore notes to', 'Khi khôi phục, đưa ghi chú vào') : t('Destination folder', 'Thư mục đích')}
+        <select value={destination} onChange={event => setDestination(event.target.value)}>
+          {destinations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>}
+      {!members.length && <p>{t('This folder is empty.', 'Thư mục này trống.')}</p>}
+      {inTrash > 0 && <p>{t(inTrash === 1 ? 'One note already in Trash will stay there.' : `${inTrash} notes already in Trash will stay there.`,
+        `${inTrash} ghi chú đã xoá vẫn ở trong thùng rác.`)}</p>}
+      {native && <p>{t('Notes keeps empty folders on disk.', 'Ứng dụng giữ lại thư mục trống trên ổ đĩa.')}</p>}
+      <div className="dialog-actions">
+        <Button variant="secondary" onClick={onCancel}>{t('Cancel', 'Huỷ')}</Button>
+        <Button variant="danger" onClick={() => onConfirm(destination, trash)}>{t('Delete folder', 'Xoá thư mục')}</Button>
+      </div>
+    </div>
+  </Dialog>;
+}
+
 export default function App() {
   const [preferences] = useState(getPreferences);
+  const [uiStyle, setUIStyle] = useState(preferences.uiStyle);
   const [theme, setTheme] = useState(preferences.theme);
   const [accent, setAccent] = useState(preferences.accent);
   const overrides = useMemo(() => {
-    const color = accentColor(accent, theme);
+    const color = accentColor(accent, theme, uiStyle);
     return { appearance: { mode: theme, ...(color && { accent: color }) } };
-  }, [theme, accent]);
+  }, [theme, accent, uiStyle]);
 
-  return <ThemeProvider defaults={pleiadesThemeDefaults} overrides={overrides}>
-    <NotesWorkspace preferences={preferences} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} />
+  return <ThemeProvider defaults={uiStyle === 'modern' ? modernThemeDefaults : pleiadesThemeDefaults} overrides={overrides}>
+    <NotesWorkspace uiStyle={uiStyle} setUIStyle={setUIStyle} preferences={preferences} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} />
   </ThemeProvider>;
 }
 
 type Preferences = ReturnType<typeof getPreferences>;
 
-function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
+function NotesWorkspace({ preferences, uiStyle, setUIStyle, theme, setTheme, accent, setAccent }: {
+  uiStyle: UIStyle;
+  setUIStyle: (style: UIStyle) => void;
   accent: string;
   setAccent: (accent: string) => void;
   preferences: Preferences;
@@ -203,8 +250,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
 
   useEffect(() => {
     if (native && !workspaceRef.current) return;
-    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, accent, folders: foldersOpen, zoom: zoomReady ? zoom : preferences.zoom, panelOrder, columnWidths })); } catch { /* Appearance is optional. */ }
-  }, [theme, accent, foldersOpen, zoom, zoomReady, preferences.zoom, panelOrder, columnWidths, !!workspace]);
+    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ uiStyle, theme, accent, folders: foldersOpen, zoom: zoomReady ? zoom : preferences.zoom, panelOrder, columnWidths })); } catch { /* Appearance is optional. */ }
+  }, [uiStyle, theme, accent, foldersOpen, zoom, zoomReady, preferences.zoom, panelOrder, columnWidths, !!workspace]);
 
   useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
 
@@ -555,12 +602,10 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       label: t('Rename folder', 'Đổi tên thư mục'), run: () => { setFolderName(folder.name); setModal({ type: 'folder', id: folder.id }); },
     }]),
     { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
-    ...(folder.id !== ROOT_FOLDER && workspace.folders.length > 1 && !workspace.notes.some(n => n.folderId === folder.id) ? [{
-      label: t('Remove empty folder from list', 'Bỏ thư mục trống khỏi danh sách'), danger: true, run: () => {
-        commit(data => ({ ...data, folders: data.folders.filter(f => f.id !== folder.id) }));
-        if (view === `folder:${folder.id}`) changeView('all');
-      },
-    }] : []),
+    ...(folder.id === ROOT_FOLDER ? [] : [{
+      label: t('Delete folder', 'Xoá thư mục'), icon: Trash2, danger: true, group: true,
+      run: () => setModal({ type: 'deleteFolder', id: folder.id }),
+    }]),
   ];
   const tags = workspace.tags ?? [];
   const tagsById = new Map(tags.map(tag => [tag.id, tag]));
@@ -853,6 +898,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
             <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />{t('Pinned', 'Đã ghim')}</button>
             <button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />{t('Trash', 'Thùng rác')}</button>
             <hr /><button role="menuitem" onClick={() => { setMenu(null); setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={16} />{t('Add folder', 'Thêm thư mục')}</button>
+            {folder && folder.id !== ROOT_FOLDER && <button role="menuitem" className="danger"
+              onClick={() => { setMenu(null); setModal({ type: 'deleteFolder', id: folder.id }); }}>
+              <Trash2 size={16} />{t('Delete folder', 'Xoá thư mục')}</button>}
           </div>}
         </div>
         {newNoteButton}
@@ -977,6 +1025,16 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           setModal(null);
         }}>{t('Delete tag','Xoá thẻ')}</Button></div>
     </Dialog>}
+    {modal?.type === 'deleteFolder' && <DeleteFolderDialog workspace={workspace} id={modal.id}
+      onCancel={() => setModal(null)}
+      onConfirm={(destination, trash) => {
+        commit(current => deleteFolder(current, modal.id, destination, trash));
+        setModal(null);
+        clearSelection();
+        if (view === `folder:${modal.id}`) changeView('all');
+        setToast({ message: t('Folder deleted.', 'Đã xoá thư mục.') });
+      }} />}
+
     {modal?.type === 'folder' && <Dialog title={modal.id ? t('Rename folder', 'Đổi tên thư mục') : t('New folder', 'Một thư mục mới')} onClose={() => setModal(null)}><form onSubmit={event => {
       event.preventDefault(); const name = folderName.trim(); if (!name) return;
       if (!modal.id && workspace.folders.length >= MAX_FOLDERS) { setToast({ message: t('You have reached the limit of 1,000 folders.', 'Đã đạt giới hạn 1.000 thư mục của bản này.') }); return; }
@@ -1018,6 +1076,13 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         <ToggleButton variant="ghost" pressed={theme === 'light'} aria-label={t('Light theme', 'Giao diện sáng')} onClick={() => setTheme('light')}><Sun size={16} />{t('Light', 'Sáng')}</ToggleButton>
         <ToggleButton variant="ghost" pressed={theme === 'dark'} aria-label={t('Dark theme', 'Giao diện tối')} onClick={() => setTheme('dark')}><Moon size={16} />{t('Dark', 'Tối')}</ToggleButton>
       </div></div>
+      <div className="setting-row">
+        <strong>{t('Interface style', 'Kiểu giao diện')}</strong>
+        <div className="theme-switch" role="group" aria-label={t('Interface style', 'Kiểu giao diện')}>
+          <ToggleButton variant="ghost" pressed={uiStyle === 'pleiades'} onClick={() => setUIStyle('pleiades')}>Pleiades</ToggleButton>
+          <ToggleButton variant="ghost" pressed={uiStyle === 'modern'} onClick={() => setUIStyle('modern')}>Modern</ToggleButton>
+        </div>
+      </div>
       <AccentPicker value={accent} onChange={setAccent} theme={theme} />
       <div className="setting-row zoom-setting"><div><strong>{t('App zoom', 'Thu phóng ứng dụng')}</strong><p>{t('Applies to all three columns.', 'Áp dụng cho cả ba cột.')}</p></div><div className="zoom-controls" role="group" aria-label={t('App zoom', 'Thu phóng ứng dụng')}>
         <IconButton label={t('Zoom out (Ctrl+-)', 'Thu nhỏ giao diện (Ctrl+-)')} disabled={!canZoomOut} onClick={zoomOut}><Minus size={16} /></IconButton>
