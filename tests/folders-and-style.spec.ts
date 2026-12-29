@@ -47,6 +47,19 @@ test('Modern switches the live SDK preset and persists independently of appearan
   await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
 });
 
+test('WebKitGTK reverse Tab stays in the confirmation dialog', async ({ page }) => {
+  await page.goto('/');
+  await openDeletion(page, 'Personal');
+  const close = button(page, 'Close dialog');
+  await close.focus();
+  await close.dispatchEvent('keydown', { key: 'Unidentified', code: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+  await expect(confirm(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(folder(page, 'Personal')).toBeVisible();
+});
+
 test('cancel leaves the folder intact and move preserves all its notes after reload', async ({ page }) => {
   await page.goto('/');
   await folder(page, 'Personal').locator('.nav-item').click();
