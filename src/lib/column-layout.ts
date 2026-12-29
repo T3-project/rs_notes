@@ -76,3 +76,37 @@ export function fitColumnWidths(
     notesMax: Math.max(NOTES_MIN, Math.min(NOTES_MAX, availableWidth - folderWidth - editorMin)),
   };
 }
+
+export const panelOrders = {
+  'folder-list-editor': ['folder', 'list', 'editor'],
+  'folder-editor-list': ['folder', 'editor', 'list'],
+  'list-editor-folder': ['list', 'editor', 'folder'],
+  'editor-list-folder': ['editor', 'list', 'folder'],
+} as const;
+
+export type PanelOrder = keyof typeof panelOrders;
+export type Panel = (typeof panelOrders)[PanelOrder][number];
+
+export function readPanelOrder(value: unknown): PanelOrder {
+  return typeof value === 'string' && Object.hasOwn(panelOrders, value)
+    ? value as PanelOrder : 'folder-list-editor';
+}
+
+/** Keep the editor mounted while changing the visual order or collapsing navigation. */
+export function panelPositions(order: PanelOrder, withFolders: boolean, withList: boolean) {
+  const panels = panelOrders[order];
+  const visible = panels.filter(panel => panel === 'editor' || (panel === 'folder' ? withFolders : withList));
+  const right = (panel: Panel) => panels.indexOf(panel) > panels.indexOf('editor');
+  const attributes = (panel: Panel) => ({
+    'data-side': right(panel) ? 'right' : 'left',
+    'data-first': visible[0] === panel,
+    'data-last': visible.at(-1) === panel,
+  });
+  return {
+    attributes,
+    folderRight: right('folder'),
+    listRight: right('list'),
+    gearRight: withList && right(withFolders ? 'folder' : 'list'),
+    order: (panel: Panel) => panels.indexOf(panel),
+  };
+}

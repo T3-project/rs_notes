@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths } from './column-layout';
+import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, panelPositions, readPanelOrder } from './column-layout';
 
 describe('resizable columns', () => {
   it('validates persisted widths without accepting invalid numeric data', () => {
@@ -49,4 +49,13 @@ describe('resizable columns', () => {
       foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
   });
+});
+
+
+it('validates stored orders and puts the settings button by the visible navigation', () => {
+  for (const invalid of ['bad', '__proto__', undefined, null]) {
+    expect(readPanelOrder(invalid)).toBe('folder-list-editor');
+  }
+  expect(panelPositions('folder-editor-list', false, true).gearRight).toBe(true);
+  expect(panelPositions('list-editor-folder', false, true).gearRight).toBe(false);
 });

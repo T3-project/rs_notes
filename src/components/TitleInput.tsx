@@ -1,68 +1,96 @@
-import { useEffect, useRef, type ComponentProps } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { Node } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { SmoothCaret } from './SmoothCaret';
+import { currentLanguage, t } from '../lib/i18n';
 
-export function TitleInput(props: ComponentProps<'input'>) {
-  const input = useRef<HTMLInputElement>(null);
-  const mirror = useRef<HTMLSpanElement>(null);
-  const caret = useRef<HTMLSpanElement>(null);
+const titleDoc = Node.create({ name: 'doc', topNode: true, content: 'text*', marks: '' });
+const doc = (title: string) => ({ type: 'doc', content: title ? [{ type: 'text', text: title }] : [] });
 
+export function TitleInput(props: {
+  title: string;
+  editable: boolean;
+  onChange?: (title: string) => void;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  enter: () => void;
+}) {
+  const latest = useRef(props);
+  latest.current = props;
+  const language = currentLanguage();
+  const editor = useEditor({
+    extensions: [
+      titleDoc,
+      StarterKit.configure({
+        bold: false,
+        italic: false,
+        code: false,
+        strike: false,
+        underline: false,
+        document: false,
+        paragraph: false,
+        heading: false,
+        blockquote: false,
+        horizontalRule: false,
+        codeBlock: false,
+        hardBreak: false,
+        bulletList: false,
+        orderedList: false,
+        listItem: false,
+        listKeymap: false,
+        trailingNode: false,
+        link: false,
+        dropcursor: false,
+        gapcursor: false,
+      }),
+    ],
+    content: doc(props.title),
+    editable: props.editable,
+    enableInputRules: false,
+    enablePasteRules: false,
+    shouldRerenderOnTransaction: false,
+    editorProps: {
+      attributes: () => ({
+        class: 'editor-title',
+        role: 'textbox',
+        spellcheck: 'true',
+        'aria-label': t('Note title', 'Tiêu đề ghi chú'),
+        'data-hint': t('New note', 'Ghi chú mới'),
+      }),
+      handleKeyDown(view, event) {
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || view.composing) return false;
+        latest.current.enter();
+        return true;
+      },
+      handleDrop: () => true,
+      handlePaste(view, event) {
+        const text = event.clipboardData?.getData('text/plain');
+        if (text) view.dispatch(view.state.tr.insertText(text.replace(/[\r\n]+/g, ' ')));
+        return true;
+      },
+    },
+    onUpdate: ({ editor }) => {
+      const text = editor.state.doc.textContent;
+      if (text.length > 1000 || /[\r\n]/.test(text)) {
+        editor.commands.setContent(doc(latest.current.title), { emitUpdate: false });
+        return;
+      }
+      latest.current.onChange?.(text);
+    },
+  });
   useEffect(() => {
-    const field = input.current!;
-    const measure = mirror.current!;
-    const line = caret.current!;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let composing = false;
-    let frame = 0;
-    const hide = () => {
-      field.style.removeProperty('caret-color');
-      line.hidden = true;
-    };
-    const draw = () => {
-      const end = field.selectionStart;
-      if (composing || field.readOnly || reduced.matches || !document.hasFocus() ||
-          document.activeElement !== field || end === null || end !== field.selectionEnd ||
-          /[\u0590-\u08ff]/.test(field.value)) return hide();
-      const style = getComputedStyle(field);
-      if (style.direction !== 'ltr') return hide();
-      Object.assign(measure.style, {font: style.font, fontSize: style.fontSize,
-        fontWeight: style.fontWeight, fontFamily: style.fontFamily, letterSpacing: style.letterSpacing});
-      measure.textContent = field.value.slice(0, end);
-      const x = measure.getBoundingClientRect().width - field.scrollLeft;
-      if (x < 0 || x >= field.clientWidth || (end && x === 0)) return hide();
-      line.style.transform = 'translateX(' + x + 'px)';
-      line.hidden = false;
-      field.style.caretColor = 'transparent';
-    };
-    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
-    const begin = () => { composing = true; hide(); };
-    const finish = () => { composing = false; schedule(); };
-    const events = ['focus', 'input', 'keyup', 'scroll', 'click', 'select'];
-    for (const event of events) field.addEventListener(event, schedule);
-    document.addEventListener('selectionchange', schedule);
-    window.addEventListener('blur', hide);
-    window.addEventListener('focus', schedule);
-    field.addEventListener('blur', hide);
-    field.addEventListener('compositionstart', begin);
-    field.addEventListener('compositionend', finish);
-    reduced.addEventListener('change', schedule);
-    const observer = new ResizeObserver(schedule);
-    observer.observe(field);
-    return () => {
-      observer.disconnect();
-      for (const event of events) field.removeEventListener(event, schedule);
-      document.removeEventListener('selectionchange', schedule);
-      window.removeEventListener('blur', hide);
-      window.removeEventListener('focus', schedule);
-      field.removeEventListener('blur', hide);
-      field.removeEventListener('compositionstart', begin);
-      field.removeEventListener('compositionend', finish);
-      reduced.removeEventListener('change', schedule);
-      cancelAnimationFrame(frame);
-      hide();
-    };
-  }, []);
-  return <div className="title-field">
-    <input {...props} ref={input} />
-    <span aria-hidden className="title-measure" ref={mirror} />
-    <span aria-hidden className="title-caret" hidden ref={caret} />
-  </div>;
+    if (!editor) return;
+    editor.setEditable(props.editable, false);
+    editor.view.updateState(editor.state);
+  }, [editor, props.editable, language]);
+  useEffect(() => {
+    if (editor && !editor.view.composing && editor.state.doc.textContent !== props.title)
+      editor.commands.setContent(doc(props.title), { emitUpdate: false });
+  }, [editor, props.title]);
+  return (
+    <>
+      <EditorContent className="title-field" editor={editor} />
+      <SmoothCaret editor={editor} scrollRef={props.scrollRef} enabled={props.editable} title />
+    </>
+  );
 }

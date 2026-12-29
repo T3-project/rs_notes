@@ -9,11 +9,12 @@ interface SmoothCaretProps {
   editor: Editor | null;
   scrollRef: RefObject<HTMLDivElement | null>;
   enabled: boolean;
+  title?: boolean;
 }
 
 /** A visual companion to the native selection. Never writes to the document,
  * selection, focus or IME; native rendering takes over whenever it is safer. */
-export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
+export function SmoothCaret({ editor, scrollRef, enabled, title }: SmoothCaretProps) {
   const caretRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -22,6 +23,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     if (!editor || editor.isDestroyed || !enabled || !scroller || !caret) return;
 
     const dom = editor.view.dom;
+    const active = title ? 'title-caret-active' : 'smooth-caret-active';
     const doc = dom.ownerDocument;
     const win = doc.defaultView;
     if (!win) return;
@@ -44,7 +46,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
     const hide = () => {
       // Remove the native-caret override synchronously on focus loss or when
       // geometry is unavailable. A hidden overlay cannot enlarge the scroll area.
-      scroller.classList.remove('smooth-caret-active');
+      scroller.classList.remove(active);
       caret.hidden = true;
       visible = false;
       caret.dataset.blinking = 'false';
@@ -159,7 +161,7 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
       caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       caret.style.height = `${height}px`;
       caret.hidden = false;
-      scroller.classList.add('smooth-caret-active');
+      scroller.classList.add(active);
       if (resumeFrom) {
         interruptedPosition = null;
         resumeAnimation?.cancel();
@@ -286,9 +288,9 @@ export function SmoothCaret({ editor, scrollRef, enabled }: SmoothCaretProps) {
       reducedMotion.removeEventListener('change', motion);
       resize.disconnect();
     };
-  }, [editor, enabled, scrollRef]);
+  }, [editor, enabled, scrollRef, title]);
 
-  return <span ref={caretRef} className="editor-smooth-caret" aria-hidden="true" hidden style={{
+  return <span ref={caretRef} className={title ? 'title-caret' : 'editor-smooth-caret'} aria-hidden="true" hidden style={{
     '--caret-motion-duration': `${CARET_MOTION_DURATION}ms`,
     '--caret-motion-easing': CARET_MOTION_EASING,
   } as CSSProperties} />;

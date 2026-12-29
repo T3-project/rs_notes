@@ -43,7 +43,7 @@ export async function saveWorkspace(workspace: Workspace): Promise<void> {
     const next = planVault(workspace, current);
     const base = current?.workspace;
     // Compare against the last acknowledged snapshot, never the last keystroke.
-    if (base && workspace !== base && base.folders === workspace.folders &&
+    if (base && workspace !== base && base.tags === workspace.tags && base.folders === workspace.folders &&
         workspace.notes.length === base.notes.length &&
         workspace.notes.every((note, i) => note.id === base.notes[i].id)) {
       const notes = workspace.notes.filter((note, i) => note !== base.notes[i]);

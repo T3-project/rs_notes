@@ -30,13 +30,25 @@ pub(crate) struct Note {
     pub plain_text: String,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tag_ids: Vec<String>,
     pub pinned: bool,
     pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct Tag {
+    pub id: String,
+    pub name: String,
+    pub color: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Workspace {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<Tag>,
     pub version: u32,
     pub folders: Vec<Folder>,
     pub notes: Vec<Note>,
@@ -62,9 +74,19 @@ impl Workspace {
             }
         }
 
+        let mut tags = HashSet::new();
+        for tag in &self.tags {
+            validate_id(&tag.id)?;
+            if !tags.insert(&tag.id) || tag.color >= 8 || tag.name.trim().is_empty() || tag.name.chars().count() > 64 {
+                return Err(t("Invalid tag.", "Thẻ không hợp lệ.").into());
+            }
+        }
         let mut notes = HashSet::new();
         for note in &self.notes {
             validate_id(&note.id)?;
+            if note.tag_ids.iter().any(|id| !tags.contains(id)) {
+                return Err(t("Missing tag.", "Thẻ bị thiếu.").into());
+            }
             if !notes.insert(note.id.as_str()) {
                 return Err(t("Duplicate note ID.", "Dữ liệu có mã ghi chú bị trùng.").into());
             }
@@ -271,15 +293,29 @@ mod tests {
 
     fn sample() -> Workspace {
         Workspace {
-            version: 1,
+            version: 1, tags: vec![],
             folders: vec![Folder { id: "inbox".into(), name: "Ghi chú".into() }],
             notes: vec![Note {
                 id: "note-1".into(), folder_id: "inbox".into(), title: "Xin chào".into(),
                 content: json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Nội dung"}]}]}),
                 plain_text: "Nội dung".into(), created_at: "2026-12-08T00:00:00.000Z".into(),
-                updated_at: "2026-12-08T00:00:00.000Z".into(), pinned: false, deleted_at: None,
+                updated_at: "2026-12-08T00:00:00.000Z".into(), tag_ids: vec![], pinned: false, deleted_at: None,
             }],
         }
+    }
+
+    #[test]
+    fn tags_round_trip_and_require_existing_references() {
+        let mut data = sample();
+        data.notes[0].tag_ids.push("done".into());
+        assert!(data.validate().is_err());
+        data.tags.push(Tag { id: "done".into(), name: "Xong".into(), color: 3 });
+        data.validate().unwrap();
+        let json = serde_json::to_string(&data).unwrap();
+        assert!(json.contains("tagIds"));
+        assert_eq!(serde_json::from_str::<Workspace>(&json).unwrap(), data);
+        data.tags[0].color = 8;
+        assert!(data.validate().is_err());
     }
 
     fn memory_connection() -> Connection {

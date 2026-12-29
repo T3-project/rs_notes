@@ -13,13 +13,13 @@
     }
   };
   try {
-    await wait(() => get('.ProseMirror[contenteditable=true]') && get('.editor-title'));
-    const editor = get('.ProseMirror');
+    await wait(() => get('.moc-document[contenteditable=true]') && get('.editor-title'));
+    const editor = get('.moc-document');
     editor.focus();
     await frame();
     await frame();
     if (document.activeElement !== editor) throw Error('editor focus');
-    send({event:'ready', title:get('.editor-title').value});
+    send({event:'ready', title:get('.editor-title').textContent});
     const input = get('.search-field input');
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     for (let i = 0; i < Math.abs(window.cycles); i++) {
@@ -30,11 +30,11 @@
         await frame();
         await frame();
         const elapsed = now() - start;
-        const count = Number(get('.notes-scroll')?.dataset.count ?? document.querySelectorAll('.note-card').length);
+        const count = Number(get('.matches')?.dataset.count ?? get('.notes-scroll')?.dataset.count ?? document.querySelectorAll('.note-card').length);
         send({event:'search', query, count, elapsed});
       }
-      await wait(() => get('.ProseMirror[contenteditable=true]'));
-      const body = get('.ProseMirror');
+      await wait(() => get('.moc-document[contenteditable=true]'));
+      const body = get('.moc-document');
       body.focus();
       const start = now();
       if (!document.execCommand('insertText', false, 'x')) throw Error('insert');

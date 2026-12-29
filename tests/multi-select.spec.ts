@@ -20,7 +20,7 @@ test('Ctrl toggles cards, Shift extends, and selecting all is scoped to the list
   await expect(selected(page)).toHaveCount(2);
   await toggle(page, 0);
   await expect(selected(page)).toHaveCount(1);
-  await expect(page.getByLabel('Note title')).toHaveValue('New desk setup');
+  await expect(page.getByLabel('Note title')).toHaveText('New desk setup');
   await cards(page).nth(1).click({ modifiers: ['Shift'] });
   await expect(selected(page)).toHaveCount(3);
   await page.keyboard.press('Control+a');
@@ -31,9 +31,13 @@ test('Ctrl toggles cards, Shift extends, and selecting all is scoped to the list
   await page.keyboard.press('Control+a');
   await expect(selected(page)).toHaveCount(1);
   await toggle(page, 1);
+  const prior = await selected(page).count();
   await page.getByLabel('Search notes').fill('desk');
+  await expect(cards(page)).toHaveCount(4);
+  await expect(selected(page)).toHaveCount(prior);
+  await page.getByRole('option', { name: /Show all results/ }).click();
   await expect(cards(page)).toHaveCount(1);
-  await page.getByLabel('Search notes').clear();
+  await page.getByLabel('Clear search').click();
   await expect(selected(page)).toHaveCount(1);
 });
 

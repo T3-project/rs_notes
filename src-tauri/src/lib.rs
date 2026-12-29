@@ -69,6 +69,27 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_web_link(url: String) -> Result<(), String> {
+    let target = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(target.scheme(), "http" | "https") || target.host().is_none() {
+        return Err("Unsupported URL".into());
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    let mut child = command.arg(target.as_str()).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
+}
+
+#[tauri::command]
 async fn export_document(
     app: tauri::AppHandle,
     suggested_name: String,
@@ -137,7 +158,11 @@ pub fn run() {
             vault::restore_backup,
             vault::save_workspace,
             vault::save_changes,
+            vault::assets::store_image,
+            vault::assets::load_image,
+            vault::assets::export_image,
             vault::external_changes,
+            open_web_link,
             export_document
         ])
         .run(tauri::generate_context!())

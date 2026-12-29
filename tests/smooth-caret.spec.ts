@@ -263,7 +263,7 @@ test('scrolling clips the caret and trash documents keep native rendering', asyn
   await expectNativeCaret(page);
 });
 
-test('title caret yields to selection and IME', async ({page}) => {
+test('title shares the smooth preedit caret and yields to selection', async ({page}) => {
   await page.goto('/');
   const title = page.locator('.editor-title');
   const caret = page.locator('.title-caret');
@@ -274,7 +274,7 @@ test('title caret yields to selection and IME', async ({page}) => {
   await title.press('End');
   await expect(caret).toBeVisible();
   await title.dispatchEvent('compositionstart');
-  await expect(caret).toBeHidden();
+  await expect(caret).toBeVisible();
   await title.dispatchEvent('compositionend');
   await expect(caret).toBeVisible();
   await page.emulateMedia({reducedMotion:'reduce'});
