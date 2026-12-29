@@ -1,6 +1,6 @@
 # rs_notes
 
-Ứng dụng ghi chú cá nhân dùng Tauri 2, React, TypeScript và Tiptap. Bản desktop tự lưu mỗi ghi chú thành tệp Markdown trong thư mục bạn chọn. Có thể làm việc ngoại tuyến. Giao diện Pleiades Modern hỗ trợ chế độ sáng, tối và tám màu nhấn.
+Ứng dụng ghi chú cá nhân dùng Tauri 2, React, TypeScript và Tiptap. Bản desktop tự lưu mỗi ghi chú thành tệp Markdown trong thư mục bạn chọn. Có thể làm việc ngoại tuyến. Giao diện Pleiades hỗ trợ chế độ sáng, tối và chín màu nhấn.
 
 **Lần đầu nâng cấp từ Mộc Notes**, hãy sao lưu JSON trong ứng dụng cũ rồi chọn thư mục trống để sao chép ghi chú từ SQLite. Xem [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu) và [cách chạy ứng dụng](#chạy-trên-arch-linux).
 
@@ -20,9 +20,9 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 ## Ngôn ngữ và giao diện
 
-Bản cài đặt mới mặc định dùng **English** và màu nhấn **Ocean**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào bằng nút ở góc dưới bên trái, trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
+Bản cài đặt mới mặc định dùng **English** và màu nhấn tím **Pleiades**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
 
-Ô tìm kiếm nằm giữa cửa sổ. Nút bên cạnh nút thu nhỏ dùng để mở hoặc đóng cột thư mục. Khi không đủ chiều ngang, nút này mở danh sách thư mục. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
+Ô tìm kiếm nằm giữa thanh tiêu đề. Nút thư mục bên trái đóng hoặc mở cột thư mục. Dưới 960 px, nút này mở trình đơn thư mục và thẻ. Dưới 720 px, dùng nút danh sách để chuyển giữa danh sách và trang viết. Khi chỉ hiện trang viết, nút cài đặt nằm trên thanh tiêu đề. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
 
 ## Lịch sử bản vá 0.1.7 — ổn định góc cửa sổ và caret khi gõ tiếng Việt
 
@@ -101,7 +101,7 @@ Nhấp phải vào một ghi chú đã chọn hoặc bấm nút đếm ở đầ
 | Phím tắt trong ứng dụng desktop | Thao tác |
 | --- | --- |
 | `Ctrl+N` | Tạo ghi chú |
-| `Ctrl+Shift+F` | Tìm ghi chú |
+| `Ctrl+K` hoặc `Ctrl+Shift+F` | Tìm ghi chú |
 | `Ctrl+S` | Lưu ngay |
 | `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú hoặc nhóm đang chọn |
 | `Ctrl+\` | Hiện/ẩn thanh thư mục |
@@ -218,11 +218,11 @@ Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu
 
 Tiêu đề là trường riêng dùng để đặt tên tệp Markdown. Nhấn Enter sau khi gõ tiêu đề để chuyển xuống nội dung. Chọn một ghi chú trong danh sách rồi nhấn F2 để đổi tên.
 
-Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình xem trước. Cũng có thể nhấp chuột phải vào khoảng trống trong danh sách và chọn **Bố cục các cột**. Cửa sổ ghi nhớ bố cục và độ rộng. Kéo mép cột hướng vào vùng soạn thảo để đổi độ rộng. Khi thu nhỏ cửa sổ, ứng dụng tạm ẩn cột thiếu chỗ.
+Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình xem trước. Cũng có thể nhấp chuột phải vào khoảng trống trong danh sách và chọn **Bố cục các cột**. Ở độ rộng 1360 px, bố cục tự động dành 200 px cho thư mục và 320 px cho danh sách. Phần còn lại dành cho trang viết, với dòng chữ rộng tối đa 688 px. Kéo vạch giữa hai cột để đặt độ rộng riêng. Nhấp đúp vào vạch để trả cột đó về chế độ tự động. Cửa sổ ghi nhớ bố cục và độ rộng đã chọn, kể cả khi thu nhỏ rồi mở rộng lại.
 
 Nút **Ghi chú mới** và Ctrl+N đưa con trỏ về tiêu đề nếu ghi chú đang mở còn trống. Ghi chú chỉ có ảnh, bảng hoặc đường phân cách vẫn được tính là có nội dung.
 
-Nhấn Ctrl+Shift+F để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
+Nhấn Ctrl+K hoặc Ctrl+Shift+F để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
 
 - Mở cột thư mục để tạo thẻ và lọc theo thẻ. **Chưa phân loại** luôn hiển thị ghi chú chưa có thẻ. Chọn nhiều ghi chú bằng Ctrl hoặc Shift rồi nhấp chuột phải và chọn **Gắn thẻ**. Chọn lại một thẻ đã đánh dấu để gỡ khỏi cả nhóm.
 - Trỏ vào một ghi chú trong danh sách và nhấn biểu tượng thẻ kèm dấu + để gắn hoặc tạo thẻ ngay tại đó. Nhấn tên thẻ trong danh sách hoặc dưới tiêu đề rồi chọn thẻ thay thế. Nhấp chuột phải để xem ghi chú cùng thẻ, gỡ thẻ, đổi tên hoặc đổi màu. Nút **+N** mở các thẻ còn lại. Đổi tên và xóa thẻ áp dụng cho cả kho. Gỡ hoặc thay thẻ chỉ áp dụng cho ghi chú đó.

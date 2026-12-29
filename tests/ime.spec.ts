@@ -4,7 +4,7 @@ import { test, expect } from './vietnamese';
 // simulate Fcitx, native GTK preedit, or a full browser IME composition session.
 test('folder dialog leaves IME cancellation keys alone but closes on ordinary Escape', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Một thư mục mới', exact: true });
   const input = page.getByRole('textbox', { name: 'Tên thư mục', exact: true });

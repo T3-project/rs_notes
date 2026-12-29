@@ -37,8 +37,8 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
 
 /** Exercises the real Tauri JS API and App save queue through a mocked IPC bridge.
  * This is not a substitute for testing window movement/transparency in GNOME. */
-async function installNativeWindowMock(page: Page, options: { failBackup?: boolean; firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
-  await page.addInitScript(({ failBackup = false, firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
+async function installNativeWindowMock(page: Page, options: { decorationLayout?: string; failBackup?: boolean; firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
+  await page.addInitScript(({ decorationLayout = 'close,minimize:', failBackup = false, firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
@@ -84,7 +84,7 @@ async function installNativeWindowMock(page: Page, options: { failBackup?: boole
         if (state.fullscreen !== undefined) mock.fullscreen = state.fullscreen;
         if (state.tiled !== undefined) {
           mock.tiled = state.tiled;
-          await emit('pleiades:window-state', { tiled: mock.tiled, decorationLayout: 'close,minimize:' });
+          await emit('pleiades:window-state', { tiled: mock.tiled, decorationLayout });
         }
         if (state.maximized !== undefined || state.fullscreen !== undefined) {
           await emit('tauri://resize', { width: innerWidth, height: innerHeight });
@@ -159,7 +159,7 @@ async function installNativeWindowMock(page: Page, options: { failBackup?: boole
             case 'restore_backup': return '/test/recovered';
             case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
             case 'plugin:pleiades-desktop|frame_state': {
-              const snapshot = { tiled: mock.tiled, decorationLayout: 'close,minimize:' };
+              const snapshot = { tiled: mock.tiled, decorationLayout };
               if (mock.holdFrameQuery) {
                 mock.waitingFrameQueries++;
                 await new Promise<void>(resolve => frameQueryGates.push(resolve));
@@ -297,6 +297,29 @@ test('a delayed initial native frame snapshot cannot overwrite a newer tile even
   await expect(page.locator('.p-window-resize-handle')).toHaveCount(0);
 });
 
+test('three left-side desktop controls leave room for navigation, search and suggestions', async ({ page }) => {
+  await installNativeWindowMock(page, { decorationLayout: 'close,minimize,maximize:' });
+  const bar = page.locator('.document-topbar');
+  await expect(bar.locator('.document-navigation .p-window-control')).toHaveCount(3);
+  for (const width of [960, 720, 719, 480, 360, 320]) {
+    await page.setViewportSize({ width, height: 480 });
+    await expect(page.locator('#notes-panel')).toHaveJSProperty('inert', width < 720);
+    const nav = (await bar.locator('.document-navigation').boundingBox())!;
+    const search = (await bar.locator('.search-field').boundingBox())!;
+    const actions = (await bar.locator('.document-actions').boundingBox())!;
+    expect(nav.x + nav.width).toBeLessThan(search.x);
+    expect(search.x + search.width).toBeLessThan(actions.x);
+    expect(actions.x + actions.width).toBeLessThanOrEqual(width);
+    await bar.locator('input').fill('yen');
+    const results = bar.locator('.matches');
+    await expect(results).toBeVisible();
+    const box = (await results.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('one fixed controls group remains available across folder and focus modes', async ({ page }) => {
   await installNativeWindowMock(page);
   const controls = page.getByRole('group', { name: 'Điều khiển cửa sổ' });
@@ -308,7 +331,7 @@ test('one fixed controls group remains available across folder and focus modes',
   };
 
   await expectControls();
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
   await expectControls();
   await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
@@ -320,7 +343,7 @@ test('one fixed controls group remains available across folder and focus modes',
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
   await page.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).click();
   await expectControls();
-  await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
+  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
   await expectControls();
 
   // Every interaction above was a button; moving/recreating controls must not

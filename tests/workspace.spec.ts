@@ -3,21 +3,21 @@ import { test, expect, type Page } from '@playwright/test';
 const settings = (page: Page) => page.locator('.settings-button');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-test('English and Ocean are defaults, language changes preserve notes and the live editor', async ({ page }) => {
+test('English and Pleiades are defaults, language changes preserve notes and the live editor', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByLabel('Note title')).toHaveText('A quiet space for ideas');
   const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
-  await expect.poll(accent).toBe('#79b9f1');
+  await expect.poll(accent).toBe('#bdabff');
   await button(page, 'New note (Ctrl+N)').click();
   const editor = page.getByRole('textbox', { name: 'Note content' });
   const original = await editor.elementHandle();
   await expect(editor.locator('p')).toHaveAttribute('data-placeholder', 'A new idea starts here…');
   await page.getByLabel('Note title').fill('Giữ nguyên tên');
   await settings(page).click();
-  await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Pleiades' })).toBeChecked();
   await button(page, 'Light theme').click();
-  await expect.poll(accent).toBe('#1d5e91');
+  await expect.poll(accent).toBe('#6146cc');
   await button(page, 'Tiếng Việt').click();
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Cài đặt');
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
@@ -50,19 +50,21 @@ test('search stays centered and controls stay in their corners across layout and
     const search = (await page.locator('.search-field').boundingBox())!;
     expect(Math.abs(search.x + search.width / 2 - frame.width / 2)).toBeLessThan(1);
     const gear = (await settings(page).boundingBox())!;
-    expect(gear.x).toBeLessThan(30);
-    expect(frame.height - gear.y - gear.height).toBeLessThan(30);
+    if (await page.locator('#notes-panel').evaluate(el => el.inert)) {
+      expect(gear.y + gear.height).toBeLessThanOrEqual((await page.locator('.editor-toolbar').boundingBox())!.y);
+    } else {
+      expect(gear.x).toBeLessThan(30);
+      expect(frame.height - gear.y - gear.height).toBeLessThan(30);
+    }
     const navigation = (await page.locator('.document-navigation').boundingBox())!;
     expect(search.x).toBeGreaterThanOrEqual(navigation.x + navigation.width - 1);
   };
   await expect(settings(page)).toBeVisible();
   await check();
   const controls = (await page.getByRole('group', { name: 'Window controls' }).boundingBox())!;
-  const toggle = (await button(page, 'Show folders').boundingBox())!;
-  const gap = toggle.x - controls.x - controls.width;
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThan(10);
-  await button(page, 'Show folders').click();
+  const toggle = (await button(page, 'Hide folders').boundingBox())!;
+  expect(controls.x).toBeGreaterThan(toggle.x + toggle.width);
+  await button(page, 'Hide folders').click();
   await check();
   const toolbar = page.locator('.rich-editor .editor-toolbar');
   await toolbar.getByRole('button', { name: 'Focus mode', exact: true }).click();
@@ -77,6 +79,7 @@ test('search stays centered and controls stay in their corners across layout and
 
 test('both columns slide, become inert when closed, and honor reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => localStorage.setItem('moc-notes.preferences.v1', JSON.stringify({ folders: false })));
   await page.goto('/');
   const folder = page.locator('#folder-panel');
   const list = page.locator('#notes-panel');

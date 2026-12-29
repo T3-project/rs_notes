@@ -59,7 +59,7 @@ for (const [i,order] of orders.entries()) {
       await page.mouse.up();
       await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(before.width+24,0);
       await handle.press('ArrowRight');
-      await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(before.width+24+(right?-10:10),0);
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(before.width+24+(right?-4:4),0);
     }
     await button(page,'Hide folders').click();
     await verifyOrder(page,order.filter(x=>x!=='folder'));
@@ -68,12 +68,16 @@ for (const [i,order] of orders.entries()) {
     await button(page,'Exit focus mode').click();
     await button(page,'Show folders').click();
     await page.setViewportSize({width:720,height:480});
-    await verifyOrder(page,order);
+    await verifyOrder(page,order.filter(x=>x!=='folder'));
     await page.reload();
     await expect(page.getByLabel('Note title')).toBeVisible();
-    await verifyOrder(page,order);
-    await page.setViewportSize({width:480,height:390});
     await verifyOrder(page,order.filter(x=>x!=='folder'));
+    await page.setViewportSize({width:480,height:390});
+    await verifyOrder(page,['editor']);
+    await button(page,'Show note list').click();
+    await verifyOrder(page,['list']);
+    await button(page,'Back to note').click();
+    await verifyOrder(page,['editor']);
     await button(page,'Browse folders').click();
     const menuBox=(await page.locator('.browse-dropdown').boundingBox())!;
     expect(menuBox.x).toBeGreaterThanOrEqual(0);
@@ -153,5 +157,6 @@ test('quick layout action and overflow tag actions on a narrow card', async ({ p
   await menu(page,'Gamma').click();
   await menu(page,'Remove from note').click();
   await expect(card.locator('.tag-overflow')).toHaveText('+1');
+  await page.setViewportSize({width:1260,height:820});
   await expect(page.locator('.tag-list').getByText('Gamma')).toBeVisible();
 });

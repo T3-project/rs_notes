@@ -84,7 +84,7 @@ test('accent-free search keeps the active editor mounted when its match is edite
 
 test('folder move, pin, trash and restore retain the document and its folder', async ({ page }) => {
   await createNote(page, 'Sắp xếp công việc', 'Nội dung cần giữ nguyên sau khi khôi phục.');
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
   await page.getByRole('textbox', { name: 'Tên thư mục', exact: true }).fill('Công việc riêng');
   await page.getByRole('button', { name: 'Tạo thư mục', exact: true }).click();
@@ -185,11 +185,11 @@ test('titlebar search and in-panel toolbar work with the persisted accent', asyn
   await page.keyboard.press('Control+Shift+f');
   await expect(search.locator('input')).toBeFocused();
   await page.getByRole('button', { name: 'Cài đặt và sao lưu' }).click();
-  await expect(page.getByRole('radio')).toHaveCount(8);
+  await expect(page.getByRole('radio')).toHaveCount(9);
   await page.getByText('Tím', { exact: true }).click();
   const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
   await expect.poll(accent).toBe('#c2a1ff');
-  await page.getByRole('button', { name: 'Giao diện sáng' }).click();
+  await page.getByRole('button', { name: 'Giao diện sáng', exact: true }).click();
   await expect.poll(accent).toBe('#6845a5');
   await page.reload();
   await expect.poll(accent).toBe('#6845a5');
@@ -211,7 +211,9 @@ test('note menus target the clicked card, and folder actions accept keyboard and
   await pinned.locator('.note-more').click();
   await menu.getByText('Nhân bản').click();
   await expect(titleInput(page)).toHaveText(name + ' (bản sao)');
-  await page.getByRole('button', { name: 'Hiện thư mục' }).click();
+  await expect(page.getByRole('button', {name: 'Chọn thư mục', exact: true})).toBeVisible();
+  await page.setViewportSize({ width: 1260, height: 820 });
+  await expect(page.locator('.folder-panel')).toBeVisible();
   const row = page.locator('.folder-row').filter({ hasText: 'Cá nhân' });
   await row.click({ button: 'right' });
   await expect(menu).toHaveAccessibleName('Cá nhân');

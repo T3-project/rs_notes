@@ -8,42 +8,57 @@ describe('resizable columns', () => {
     expect(normalizeColumnWidths(null)).toEqual(DEFAULT_COLUMN_WIDTHS);
   });
 
+  it.each([
+    [720, 0, 252], [959, 0, 252], [960, 184, 252], [1260, 184, 296],
+    [1360, 200, 320], [1680, 244, 360],
+  ])('uses automatic column widths at %i CSS pixels', (width, folderWidth, notesWidth) => {
+    expect(fitColumnWidths(width, {}, { foldersOpen: true, focus: false })).toMatchObject({ folderWidth, notesWidth });
+  });
+
+  it('keeps old preferences and resets each column independently', () => {
+    const options = { foldersOpen: true, focus: false };
+    const old = normalizeColumnWidths({ folderWidth: 220, notesWidth: 300 });
+    expect(fitColumnWidths(1360, old, options)).toMatchObject({ folderWidth: 220, notesWidth: 300 });
+    expect(fitColumnWidths(1360, { ...old, notesWidth: undefined }, options))
+      .toMatchObject({ folderWidth: 220, notesWidth: 320 });
+  });
+
   it('fits a smaller window while retaining the preferred sizes for expansion', () => {
     const preferred = { folderWidth: 300, notesWidth: 500 };
     const compact = fitColumnWidths(720, preferred, { foldersOpen: true, focus: false });
-    expect(compact.folderWidth + compact.notesWidth).toBe(440);
-    expect(compact.folderWidth).toBeGreaterThanOrEqual(160);
+    expect(compact.folderWidth).toBe(0);
+    expect(compact.notesWidth).toBe(440);
     expect(compact.notesWidth).toBeGreaterThanOrEqual(200);
     expect(fitColumnWidths(1260, preferred, { foldersOpen: true, focus: false })).toMatchObject(preferred);
     expect(preferred).toEqual({ folderWidth: 300, notesWidth: 500 });
   });
 
   it('exposes resize bounds that leave room for the other columns and editor', () => {
-    const layout = fitColumnWidths(900, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
-    expect(layout.folderMax + layout.notesWidth).toBeLessThanOrEqual(900 - 280);
-    expect(layout.notesMax + layout.folderWidth).toBeLessThanOrEqual(900 - 280);
+    const layout = fitColumnWidths(960, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
+    expect(layout.folderMax + layout.notesWidth).toBeLessThanOrEqual(960 - 280);
+    expect(layout.notesMax + layout.folderWidth).toBeLessThanOrEqual(960 - 280);
     expect(layout.folderWidth).toBeLessThanOrEqual(layout.folderMax);
     expect(layout.notesWidth).toBeLessThanOrEqual(layout.notesMax);
   });
 
   it('temporarily collapses navigation at high zoom instead of pushing the editor off screen', () => {
-    expect(fitColumnWidths(639, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
+    expect(fitColumnWidths(959, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
       foldersVisible: false, notesVisible: true, folderWidth: 0,
     });
-    expect(fitColumnWidths(478, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
-      foldersVisible: false, notesVisible: true, folderWidth: 0, notesWidth: 200,
+    expect(fitColumnWidths(719, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
+      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
     expect(fitColumnWidths(439, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
       foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
-    const restored = fitColumnWidths(900, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
+    const restored = fitColumnWidths(960, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
     expect(restored.foldersVisible).toBe(true);
     expect(restored.notesVisible).toBe(true);
   });
 
   it('honors explicit folder and focus modes without changing stored widths', () => {
     expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: false, focus: false })).toMatchObject({
-      foldersVisible: false, folderWidth: 0, notesVisible: true, notesWidth: 300,
+      foldersVisible: false, folderWidth: 0, notesVisible: true, notesWidth: 296,
     });
     expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: true })).toMatchObject({
       foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
