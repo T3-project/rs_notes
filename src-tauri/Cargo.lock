@@ -2536,8 +2536,8 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pleiades-desktop"
-version = "0.2.1"
-source = "git+https://github.com/T3-project/pleiadesUIKit?rev=fdcae278f238501509f6283ffb2581e378a0af58#fdcae278f238501509f6283ffb2581e378a0af58"
+version = "0.3.0"
+source = "git+https://github.com/T3-project/pleiadesUIKit?rev=2a8c9f5f665e9a26d0051c65c0d12b80aa408339#2a8c9f5f665e9a26d0051c65c0d12b80aa408339"
 dependencies = [
  "cc",
  "gio",

@@ -12,7 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-pleiades-desktop = { git = "https://github.com/T3-project/pleiadesUIKit", rev = "fdcae278f238501509f6283ffb2581e378a0af58", version = "=0.2.1" }
+pleiades-desktop = { git = "https://github.com/T3-project/pleiadesUIKit", rev = "2a8c9f5f665e9a26d0051c65c0d12b80aa408339", version = "=0.3.0" }
 tauri = { version = "~2.13.0", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
