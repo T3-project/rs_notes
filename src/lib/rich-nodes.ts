@@ -53,8 +53,22 @@ export const noteLink = Node.create({
   renderText: ({ node }) => node.attrs.label,
 });
 
+const outgoing = new WeakMap<JSONContent,string[]>();
+export function linkTargets(doc: JSONContent): string[] {
+  const cached = outgoing.get(doc);
+  if (cached) return cached;
+  const result: string[] = [];
+  const visit = (node: JSONContent) => {
+    if (node.type === 'noteLink' && node.attrs) result.push(node.attrs.id);
+    node.content?.forEach(visit);
+  };
+  visit(doc);
+  outgoing.set(doc, result);
+  return result;
+}
+
 export function linksTo(node: JSONContent, id: string): boolean {
-  return (node.type === 'noteLink' && node.attrs?.id === id) || !!node.content?.some((n) => linksTo(n, id));
+  return linkTargets(node).includes(id);
 }
 
 export const noteImage = Node.create({

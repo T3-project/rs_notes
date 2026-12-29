@@ -42,6 +42,8 @@ pub(crate) struct Tag {
     pub id: String,
     pub name: String,
     pub color: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shade: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -77,14 +79,14 @@ impl Workspace {
         let mut tags = HashSet::new();
         for tag in &self.tags {
             validate_id(&tag.id)?;
-            if !tags.insert(&tag.id) || tag.color >= 8 || tag.name.trim().is_empty() || tag.name.chars().count() > 64 {
+            if !tags.insert(&tag.id) || tag.color >= 8 || tag.shade.is_some_and(|n| !(8..24).contains(&n)) || tag.name.trim().is_empty() || tag.name.chars().count() > 64 {
                 return Err(t("Invalid tag.", "Thẻ không hợp lệ.").into());
             }
         }
         let mut notes = HashSet::new();
         for note in &self.notes {
             validate_id(&note.id)?;
-            if note.tag_ids.iter().any(|id| !tags.contains(id)) {
+            if note.tag_ids.iter().collect::<HashSet<_>>().len() != note.tag_ids.len() || note.tag_ids.iter().any(|id| !tags.contains(id)) {
                 return Err(t("Missing tag.", "Thẻ bị thiếu.").into());
             }
             if !notes.insert(note.id.as_str()) {
@@ -309,11 +311,18 @@ mod tests {
         let mut data = sample();
         data.notes[0].tag_ids.push("done".into());
         assert!(data.validate().is_err());
-        data.tags.push(Tag { id: "done".into(), name: "Xong".into(), color: 3 });
+        data.tags.push(Tag { id: "done".into(), name: "Xong".into(), color: 3, shade: None });
         data.validate().unwrap();
         let json = serde_json::to_string(&data).unwrap();
         assert!(json.contains("tagIds"));
         assert_eq!(serde_json::from_str::<Workspace>(&json).unwrap(), data);
+        data.tags[0].shade = Some(23);
+        assert!(data.validate().is_ok());
+        let encoded = serde_json::to_string(&data).unwrap();
+        assert_eq!(serde_json::from_str::<Workspace>(&encoded).unwrap(), data);
+        data.tags[0].shade = Some(24);
+        assert!(data.validate().is_err());
+        data.tags[0].shade = None;
         data.tags[0].color = 8;
         assert!(data.validate().is_err());
     }

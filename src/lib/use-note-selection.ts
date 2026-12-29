@@ -6,7 +6,7 @@ export function useNoteSelection(notes: Note[], active: Note | undefined, open: 
   const [batch, setBatch] = useState<Set<string> | null>(null);
   const targets = useMemo(() => {
     if (batch && active && batch.has(active.id)) {
-      const visible = notes.filter(note => batch.has(note.id));
+      const visible = notes.filter(note => batch.has(note.id) && !!note.deletedAt === !!active.deletedAt);
       if (visible.length > 1 && visible.includes(active)) return visible;
     }
     return active ? [active] : [];
@@ -22,7 +22,7 @@ export function useNoteSelection(notes: Note[], active: Note | undefined, open: 
   }, [batch, ids, multiple]);
 
   const select = (note: Note, event: MouseEvent) => {
-    if (!active || !(event.ctrlKey || event.metaKey || event.shiftKey) || !notes.includes(active)) {
+    if (!active || !!active.deletedAt !== !!note.deletedAt || !(event.ctrlKey || event.metaKey || event.shiftKey) || !notes.includes(active)) {
       clear();
       open(note.id);
       return;

@@ -1,3 +1,4 @@
+import { directory, segment } from './folder-path';
 import { parseRich } from './rich-markdown';
 import { t } from './i18n';
 import { MarkdownManager } from '@tiptap/markdown';
@@ -34,9 +35,29 @@ function parseFile(markdown: string, note: Note) {
   }
 }
 
+export type Relocation = { id: string; previous: string; choices: string[] };
+
+// Offer exact byte matches only. Even a single candidate may actually
+// be a different file with identical content, especially for blank notes.
+export function findRelocations({ index, files }: VaultData): Relocation[] {
+  if (!index) return [];
+  const known = new Set(index.documents.map(d => d.path));
+  const fresh = new Map<string,string[]>();
+  for (const [path, text] of Object.entries(files)) {
+    if (known.has(path)) continue;
+    if (!fresh.has(text)) fresh.set(text, []);
+    fresh.get(text)!.push(path);
+  }
+  return index.documents.flatMap(d => {
+    if (!d.path || Object.hasOwn(files, d.path)) return [];
+    const choices = fresh.get(d.markdown);
+    return choices ? [{ id: d.id, previous: d.path, choices }] : [];
+  });
+}
+
 // Reconcile by relative path. The rich document cache is valid only while the
 // corresponding Markdown still matches exactly, including line endings.
-export function readVault({ index, files, legacy }: VaultData): VaultIndex | null {
+export function readVault({ index, files, legacy }: VaultData, moves = new Map<string,string>()): VaultIndex | null {
   const paths = Object.keys(files).sort();
   if (!index && !paths.length) return legacy ? { workspace: validateWorkspace(legacy), documents: [] } : null;
   const old = index ? validateWorkspace(index.workspace) : null;
@@ -45,6 +66,8 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
   const documents: VaultDocument[] = [];
   const previous = new Map(index?.documents.map(doc => [doc.id, doc]));
   const used = new Set<string>();
+  const moved = new Map(Array.from(moves, ([id,path]) => [path,id]));
+  if (moved.size !== moves.size) throw Error('Duplicate relocation target');
   const now = new Date().toISOString();
   for (const note of old?.notes ?? []) {
     const doc = previous.get(note.id);
@@ -76,6 +99,18 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
       folder = { id: directory ? crypto.randomUUID() : ROOT_FOLDER, name: directory || t('Root folder', 'Thư mục gốc') };
       folders.push(folder);
     }
+    const id = moved.get(path);
+    if (id) {
+      const note = old?.notes.find(n => n.id === id);
+      const prior = previous.get(id);
+      if (!note || note.deletedAt || !prior?.path || Object.hasOwn(files, prior.path) || prior.markdown !== files[path])
+        throw Error('Invalid relocation');
+      const filename = path.slice(slash + 1);
+      const title = prior.path.split('/').pop() === filename ? note.title : filename.slice(0,-3);
+      notes.push({ ...note, folderId: folder.id, title });
+      documents.push({ ...prior, path });
+      continue;
+    }
     const note = newNote(folder.id, now);
     note.title = path.slice(slash + 1, -3);
     note.content = parseFile(files[path], note);
@@ -84,12 +119,6 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
     documents.push({ id: note.id, path, markdown: files[path], external: true });
   }
   return { workspace: validateWorkspace({ version: 1, tags: old?.tags, folders, notes }), documents };
-}
-
-function segment(name: string) {
-  const clean = name.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim().replace(/^\.+|[. ]+$/g, '');
-  const stem = Array.from(clean).slice(0, 60).join('').trim().replace(/\.+$/, '') || t('New note', 'Ghi chú mới');
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem) ? '_' + stem : stem;
 }
 
 // The raw Markdown fallback is a code block containing the entire file.
@@ -121,8 +150,8 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
     let path = prior?.path ?? null;
     if (note.deletedAt) path = null;
     else if (!path || !old || old.title !== note.title || old.folderId !== note.folderId || oldFolders.get(note.folderId) !== folder) {
-      const directory = note.folderId === ROOT_FOLDER ? '' : folder.split('/').map(segment).join('/') + '/';
-      const base = directory + segment(note.title);
+      const prefix = note.folderId === ROOT_FOLDER ? '' : directory(folder) + '/';
+      const base = prefix + segment(note.title);
       path = base + '.md';
       const key = base.toLowerCase();
       let suffix = suffixes.get(key) ?? 2;

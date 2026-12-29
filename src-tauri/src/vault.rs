@@ -519,6 +519,52 @@ impl Session {
         self.save(data.workspace, data.documents)
     }
 
+    // Resolve the exact directory from the acknowledged index, never a path
+    // passed by the webview. Folder names can differ from on-disk names.
+    fn removed_directory(&self, id: &str, next: &Workspace) -> Option<String> {
+        if id == "rs_notes-root" || next.folders.iter().any(|f| f.id == id) {
+            return None;
+        }
+        let index: Index = serde_json::from_str(self.index.as_ref()?).ok()?;
+        let folder = index.workspace.folders.iter().find(|f| f.id == id)?;
+        let members: HashSet<_> = index.workspace.notes.iter()
+            .filter(|n| n.folder_id == id && n.deleted_at.is_none()).map(|n| &n.id).collect();
+        let mut dirs = HashSet::new();
+        for doc in &index.documents {
+            if members.contains(&doc.id) {
+                dirs.insert(doc.path.as_deref()?.rsplit_once('/')?.0);
+            }
+        }
+        if dirs.len() > 1 {
+            return None;
+        }
+        let folder_path = dirs.into_iter().next().unwrap_or(&folder.name);
+        if next.folders.iter().any(|f| f.name.to_lowercase() == folder_path.to_lowercase()) {
+            return None;
+        }
+        Some(folder_path.to_owned())
+    }
+
+    fn remove_empty_directory(&self, dir: &str) -> bool {
+        if check_dir(&self.root).is_err() || dir.is_empty() || dir.matches('/').count() >= 32 {
+            return false;
+        }
+        let mut path = self.root.clone();
+        for part in dir.split('/') {
+            if part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']) || part.ends_with(['.', ' ']) {
+                return false;
+            }
+            path.push(part);
+            match fs::symlink_metadata(&path) {
+                Ok(info) if info.is_dir() => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+                _ => return false,
+            }
+        }
+        // Atomic empty-only removal protects untracked files and subfolders.
+        fs::remove_dir(&path).is_ok() && backup::sync_dir(path.parent().unwrap()).is_ok()
+    }
+
     fn verify_source(&self) -> Result<()> {
         let path = self.root.join(".rs_notes").join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
@@ -810,14 +856,15 @@ pub(crate) async fn save_workspace(
     app: tauri::AppHandle,
     workspace: Workspace,
     documents: Vec<Document>,
-) -> Result<()> {
+    remove_folder_id: Option<String>,
+) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         let vault = app.state::<Vault>();
-        let mut session = vault.session.lock().map_err(|e| e.to_string())?;
-        session
-            .as_mut()
-            .ok_or(t("Reopen the notes folder.", "Hãy mở lại thư mục."))?
-            .save(workspace, documents)
+        let mut guard = vault.session.lock().map_err(|e| e.to_string())?;
+        let session = guard.as_mut().ok_or(t("Reopen the notes folder.", "Hãy mở lại thư mục."))?;
+        let directory = remove_folder_id.as_ref().and_then(|id| session.removed_directory(id, &workspace));
+        session.save(workspace, documents)?;
+        Ok(remove_folder_id.is_none() || directory.is_some_and(|dir| session.remove_empty_directory(&dir)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -853,6 +900,37 @@ mod tests {
         vault.choose(vault.suggested.clone()).unwrap();
         vault.load().unwrap();
         vault
+    }
+
+    #[test]
+    fn directory_cleanup_is_scoped_and_empty_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault_at(dir.path());
+        let mut guard = vault.session.lock().unwrap();
+        let session = guard.as_mut().unwrap();
+        session.save(sample(), vec![doc("Thử/a.md", "hello")]).unwrap();
+        let mut next = sample();
+        next.notes.clear();
+        next.folders[0].id = "rs_notes-root".into();
+        next.folders[0].name = "Root".into();
+        assert!(session.removed_directory("rs_notes-root", &next).is_none());
+        let path = session.removed_directory("a", &next).unwrap();
+        assert!(!session.remove_empty_directory(&path));
+        session.save(next, vec![]).unwrap();
+        let hidden = session.root.join("Thử/.keep");
+        fs::write(&hidden, "preserve").unwrap();
+        assert!(!session.remove_empty_directory(&path));
+        assert!(!session.remove_empty_directory(".rs_notes"));
+        assert!(!session.remove_empty_directory("../notes"));
+        assert!(hidden.exists());
+        fs::remove_file(hidden).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(session.root.join("Thử"), session.root.join("alias")).unwrap();
+            assert!(!session.remove_empty_directory("alias"));
+        }
+        assert!(session.remove_empty_directory(&path));
+        assert!(!session.root.join("Thử").exists());
     }
 
     #[test]

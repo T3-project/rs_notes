@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, Workspace } from '../types';
-import { emptyDocument, isBlankNote, mergeBackup, noteGroup, validateWorkspace, visibleNotes } from './model';
+import { creationTime, emptyDocument, isBlankNote, mergeBackup, noteGroup, validateWorkspace, visibleNotes } from './model';
 
 const createdAt = '2026-12-01T08:00:00.000Z';
 
@@ -150,7 +150,7 @@ describe('non-destructive backup import', () => {
     const current = workspace([makeNote('same-id', { title: 'Bản đang dùng', plainText: 'Giữ nguyên' })]);
     const backup: Workspace = {
       version: 1,
-      folders: [{ id: 'remote-projects', name: 'DU AN' }, { id: 'remote-journal', name: 'Nhật ký' }],
+      folders: [{ id: 'remote-projects', name: 'DỰ ÁN' }, { id: 'remote-journal', name: 'Nhật ký' }],
       notes: [
         makeNote('same-id', { title: 'Bản nhập', folderId: 'remote-projects' }),
         makeNote('remote-deleted', { folderId: 'remote-journal', deletedAt: '2026-12-06T10:00:00.000Z' }),
@@ -176,4 +176,33 @@ describe('non-destructive backup import', () => {
     expect(merged.folders).toHaveLength(3);
     expect(() => validateWorkspace(merged)).not.toThrow();
   });
+});
+
+it('preserves Vietnamese distinctions and the actual root when importing', () => {
+  const incoming = workspace([]);
+  incoming.folders = [{id:'a',name:'Ma'}, {id:'b',name:'Má'}, {id:'rs_notes-root',name:'Root'}];
+  expect(mergeBackup(workspace([]),incoming).folders.slice(-3)).toMatchObject([
+    {name:'Ma'},{name:'Má'},{id:'rs_notes-root'},
+  ]);
+  incoming.folders = [{id:'a',name:'A:B'},{id:'b',name:'A?B'}];
+  expect(()=>mergeBackup(workspace([]),incoming)).toThrow();
+});
+
+it('never binds an out-of-package link to an unrelated local ID', () => {
+  const current = workspace([makeNote('local')]);
+  const note = makeNote('copy');
+  note.content = {type:'doc',content:[{type:'paragraph',content:[{type:'noteLink',attrs:{id:'local',label:'Other'}}]}]};
+  const next = mergeBackup(current, workspace([note]));
+  expect(next.notes[1].content.content![0].content![0].attrs!.id).not.toBe('local');
+});
+
+it('uses local creation time with leading zeros and inclusive date bounds', () => {
+  const stamp = new Date(2027,0,1,0,5).toISOString();
+  const note = makeNote('A',{createdAt:stamp});
+  expect(creationTime(stamp)).toBe('00:05 01/01/27');
+  const state = workspace([note]);
+  const filters = {tags:[],createdFrom:'2027-01-01',createdTo:'2027-01-01'};
+  expect(visibleNotes(state,'all','','created',filters)).toEqual([note]);
+  expect(visibleNotes(state,'all','','created',{...filters,updatedFrom:'2027-01-01'})).toEqual([]);
+  expect(noteGroup(note,'all',new Date(2027,0,2),'created')).toBe('Yesterday');
 });
