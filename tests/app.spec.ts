@@ -1,6 +1,6 @@
 import { test, expect, type Download, type Page } from './vietnamese';
 
-const WORKSPACE_KEY = 'moc-notes.workspace.v1';
+const WORKSPACE_KEY = 'notes.workspace.v2';
 const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
 const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
 const noteCard = (page: Page, title: string) => page.getByRole('button', {
@@ -8,6 +8,7 @@ const noteCard = (page: Page, title: string) => page.getByRole('button', {
 });
 
 async function createNote(page: Page, title: string, body: string) {
+  await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
   await expect(titleInput(page)).toHaveText('');
   await titleInput(page).fill(title);

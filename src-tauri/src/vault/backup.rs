@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 
 const MANIFEST: &str = "manifest.json";
-const VERSION: &str = "upgrade-0.2.0";
+const VERSION: &str = "backups";
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 struct Entry {
     size: u64,
@@ -168,6 +168,24 @@ impl Vault {
         }))
     }
 
+    pub(super) fn resuming_upgrade(&self, root: &Path) -> Result<bool> {
+        let path = self.snapshot_path(root)?;
+        if !path.try_exists().map_err(io)? || path.join("opened").try_exists().map_err(io)? {
+            return Ok(false);
+        }
+        let manifest = self.manifest(root)?;
+        if !manifest
+            .entries
+            .contains_key(Path::new("vault/.rs_notes/workspace.json"))
+        {
+            return Ok(false);
+        }
+        if inventory(&path.join("payload"), None)? != manifest.entries {
+            return Err(mismatch());
+        }
+        Ok(true)
+    }
+
     pub(super) fn requires_index(&self, root: &Path) -> Result<bool> {
         let path = self.snapshot_path(root)?;
         if !path.try_exists().map_err(io)? {
@@ -179,7 +197,7 @@ impl Vault {
         Ok(self
             .manifest(root)?
             .entries
-            .contains_key(Path::new("vault/.rs_notes/workspace.json")))
+            .contains_key(Path::new("vault/.notes/workspace.json")))
     }
 
     pub(super) fn protect(&self, session: &Session, preferences: &str) -> Result<Info> {
@@ -196,6 +214,14 @@ impl Vault {
         }
         if let Some(info) = self.snapshot_info(root)? {
             check_dir(&info.path.join("payload/vault"))?;
+            if session.old_metadata {
+                let payload = info.path.join("payload");
+                if inventory(&payload, None)? != self.manifest(root)?.entries
+                    || inventory(root, None)? != inventory(&payload.join("vault"), None)?
+                {
+                    return Err(mismatch());
+                }
+            }
             return Ok(info);
         }
         let path = self.snapshot_path(root)?;
@@ -219,29 +245,6 @@ impl Vault {
         }
         if self.config.try_exists().map_err(io)? {
             create_new(&payload.join("vault.json"), &read(&self.config, 65536)?)?;
-        }
-        if self.legacy.try_exists().map_err(io)? {
-            if !fs::symlink_metadata(&self.legacy).map_err(io)?.is_file() {
-                return Err(mismatch());
-            }
-            let db = rusqlite::Connection::open_with_flags(
-                &self.legacy,
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )
-            .map_err(|e| e.to_string())?;
-            let dest = payload.join("moc-notes.sqlite3");
-            db.backup(rusqlite::MAIN_DB, &dest, None)
-                .map_err(|e| e.to_string())?;
-            fs::File::open(&dest).map_err(io)?.sync_all().map_err(io)?;
-            if let Some(expected) = &session.legacy {
-                create_new(
-                    &payload.join("legacy-v1.json"),
-                    &serde_json::to_string(expected).map_err(|e| e.to_string())?,
-                )?;
-                if storage::load_legacy(&dest)?.as_ref() != Some(expected) {
-                    return Err(mismatch());
-                }
-            }
         }
         create_new(&payload.join("preferences.json"), preferences)?;
         if read(&payload.join("preferences.json"), MAX_SNAPSHOT_BYTES)? != preferences {
@@ -281,7 +284,8 @@ impl Vault {
 
     pub(super) fn restore_copy(&self, root: &Path, parent: &Path) -> Result<PathBuf> {
         let parent = parent.canonicalize().map_err(io)?;
-        if parent.starts_with(root)
+        if internal(&parent)
+            || parent.starts_with(root)
             || parent.starts_with(self.config.parent().unwrap().canonicalize().map_err(io)?)
         {
             return Err(t(
@@ -293,7 +297,7 @@ impl Vault {
         let manifest = self.manifest(root)?;
         let payload = self.snapshot_path(root)?.join("payload");
         let stage = tempfile::Builder::new()
-            .prefix("rs_notes-restored-")
+            .prefix("Notes-restored-")
             .tempdir_in(parent)
             .map_err(io)?;
         #[cfg(unix)]
@@ -316,18 +320,18 @@ mod tests {
     use serde_json::json;
     fn setup(dir: &Path) -> (Vault, PathBuf) {
         let root = dir.join("notes");
-        fs::create_dir_all(root.join(".rs_notes/originals")).unwrap();
-        fs::create_dir_all(root.join("empty")).unwrap();
-        fs::write(root.join(".rs_notes/originals/a.md"), "raw\r\n").unwrap();
-        fs::write(root.join("Đây.md"), "điện\r\n").unwrap();
+        fs::create_dir_all(root.join(".notes/originals")).unwrap();
+        fs::create_dir_all(root.join("Notes")).unwrap();
+        fs::write(root.join(".notes/originals/a.md"), "raw\r\n").unwrap();
+        fs::write(root.join("Notes/Đây.md"), "điện\r\n").unwrap();
         fs::write(root.join(".attachment"), [0, 255]).unwrap();
         let timestamp = "2026-01-01T00:00:00Z";
         let mut note = json!({"id":"a","folderId":"f","title":"Đây","content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"điện","marks":[{"type":"underline"}]}]}]},"plainText":"điện","createdAt":timestamp,"updatedAt":timestamp,"pinned":true,"deletedAt":null});
         let live = note.clone();
         note["deletedAt"] = json!(timestamp);
         note["id"] = json!("b");
-        let index = json!({"workspace":{"version":1,"folders":[{"name":"Notes","id":"f"},{"name":"Empty","id":"g"}],"notes":[live,note]},"documents":[{"id":"a","path":"Đây.md","markdown":"điện\r\n","external":true},{"id":"b","path":null,"markdown":"trash","external":false}]});
-        fs::write(root.join(".rs_notes/workspace.json"), index.to_string()).unwrap();
+        let index = json!({"workspace":{"version":1,"folders":[{"name":"Notes","id":"f"},{"name":"Empty","id":"g"}],"notes":[live,note]},"documents":[{"id":"a","path":"Notes/Đây.md","markdown":"điện\r\n","external":true},{"id":"b","path":null,"markdown":"trash","external":false}]});
+        fs::write(root.join(".notes/workspace.json"), index.to_string()).unwrap();
         let app = dir.join("app");
         fs::create_dir(&app).unwrap();
         let vault = Vault::new(app, root.clone());
@@ -354,7 +358,7 @@ mod tests {
             fs::read(info.path.join("payload/vault.json")).unwrap(),
             old_config
         );
-        fs::write(root.join("Đây.md"), "later").unwrap();
+        fs::write(root.join("Notes/Đây.md"), "later").unwrap();
         vault.load().unwrap();
         assert_eq!(inventory(&info.path, None).unwrap(), original);
         let out = temp.path().join("restore");
@@ -368,16 +372,19 @@ mod tests {
                 r#"{"language":"vi"}"#
             );
         }
-        fs::remove_file(root.join(".rs_notes/workspace.json")).unwrap();
+        fs::remove_file(root.join(".notes/workspace.json")).unwrap();
         assert!(vault.preview().is_err());
         assert!(vault.session.lock().unwrap().is_none());
         vault.restore_copy(&root, &out).unwrap();
-        let copied = info.path.join("payload/vault/Đây.md");
+        let copied = info.path.join("payload/vault/Notes/Đây.md");
         assert!(vault.export(&copied, "overwrite").is_err());
         fs::write(copied, "tamper").unwrap();
         assert!(vault.restore_copy(&root, &out).is_err());
         assert_eq!(fs::read_dir(&out).unwrap().count(), 3);
-        assert_eq!(fs::read_to_string(root.join("Đây.md")).unwrap(), "later");
+        assert_eq!(
+            fs::read_to_string(root.join("Notes/Đây.md")).unwrap(),
+            "later"
+        );
         assert_eq!(fs::read(&vault.config).unwrap(), old_config);
     }
 
@@ -394,12 +401,15 @@ mod tests {
         fs::write(&blocked, "blocked").unwrap();
         assert!(vault.confirm("{}").is_err());
         fs::remove_file(blocked).unwrap();
-        fs::write(second.join("late.md"), "external").unwrap();
+        fs::create_dir(second.join("New")).unwrap();
+        fs::write(second.join("New/late.md"), "external").unwrap();
         assert!(vault.confirm("{}").is_err());
         assert!(!vault.session.lock().unwrap().as_ref().unwrap().writable);
         assert_eq!(fs::read(&vault.config).unwrap(), previous);
-        assert!(!second.join(".rs_notes").exists());
+        assert!(!second.join(".notes").exists());
         assert!(vault.snapshot_info(&second).unwrap().is_none());
+        assert_eq!(fs::read_to_string(second.join("New/late.md")).unwrap(),"external");
+        fs::remove_file(second.join("New/late.md")).unwrap();
         vault.load().unwrap();
         assert_eq!(vault.location().unwrap().unwrap().root, second);
         assert_eq!(
@@ -412,7 +422,7 @@ mod tests {
             .unwrap(),
             previous
         );
-        assert!(root.join("Đây.md").exists());
+        assert!(root.join("Notes/Đây.md").exists());
     }
 
     #[test]
@@ -425,7 +435,8 @@ mod tests {
         vault.choose(second.clone()).unwrap();
         vault.preview().unwrap();
         vault.confirm("{}").unwrap();
-        fs::write(second.join("late.md"), "outside").unwrap();
+        fs::create_dir(second.join("New")).unwrap();
+        fs::write(second.join("New/late.md"), "outside").unwrap();
         assert!(vault.finish_open().is_err());
         assert_eq!(fs::read(&vault.config).unwrap(), before);
         assert!(!vault
@@ -439,12 +450,12 @@ mod tests {
     fn malformed_or_future_index_is_not_replaced() {
         let temp = tempfile::tempdir().unwrap();
         let (vault, root) = setup(temp.path());
-        let index = root.join(".rs_notes/workspace.json");
+        let index = root.join(".notes/workspace.json");
         let raw = fs::read_to_string(&index).unwrap();
         for bad in [
             "{".into(),
             raw.replace("\"version\":1", "\"version\":2"),
-            raw.replace("Đây.md", "../outside.md"),
+            raw.replace("Notes/Đây.md", "../outside.md"),
         ] {
             fs::write(&index, &bad).unwrap();
             assert!(vault.preview().is_err());
@@ -461,41 +472,9 @@ mod tests {
         std::os::unix::fs::symlink(&vault.config, root.join(".link")).unwrap();
         assert!(vault.load().is_err());
         assert!(vault.snapshot_info(&root).unwrap().is_none());
-        vault.choose(temp.path().to_path_buf()).unwrap();
-        assert!(vault.load().is_err());
+        assert!(vault.choose(temp.path().to_path_buf()).is_err());
     }
 
-    #[test]
-    fn legacy_snapshot_is_standalone_and_original_unchanged() {
-        let temp = tempfile::tempdir().unwrap();
-        let (vault, root) = setup(temp.path());
-        let workspace = vault.preview().unwrap().index.unwrap().workspace;
-        fs::remove_file(&vault.config).unwrap();
-        let db = storage::Database::new(vault.legacy.clone());
-        db.with_connection(|c| storage::save(c, &workspace))
-            .unwrap();
-        drop(db);
-        let bytes = fs::read(&vault.legacy).unwrap();
-        let empty = temp.path().join("empty");
-        fs::create_dir(&empty).unwrap();
-        vault.choose(empty.clone()).unwrap();
-        assert_eq!(vault.load().unwrap().legacy.as_ref(), Some(&workspace));
-        let copy = vault.restore_copy(&empty, temp.path()).unwrap();
-        assert_eq!(
-            storage::load_legacy(&copy.join("moc-notes.sqlite3"))
-                .unwrap()
-                .unwrap(),
-            workspace
-        );
-        assert_eq!(
-            serde_json::from_slice::<Workspace>(&fs::read(copy.join("legacy-v1.json")).unwrap())
-                .unwrap(),
-            workspace
-        );
-        assert_eq!(fs::read(&vault.legacy).unwrap(), bytes);
-        vault.choose(root).unwrap();
-        assert!(vault.load().unwrap().legacy.is_none());
-    }
     #[test]
     fn v1_limits_are_inclusive_without_truncation() {
         let temp = tempfile::tempdir().unwrap();
@@ -514,6 +493,7 @@ mod tests {
         for i in 2..=1_000 {
             let mut item = folder.clone();
             item.id = i.to_string();
+            item.name = i.to_string();
             workspace.folders.push(item);
         }
         assert!(workspace.validate().is_err());
@@ -522,7 +502,7 @@ mod tests {
         drop(workspace);
 
         // Sparse file: check the exact byte boundary without filling the test disk.
-        let path = root.join("limit.md");
+        let path = root.join("Notes/limit.md");
         let file = fs::File::create_new(&path).unwrap();
         file.set_len(MAX_SNAPSHOT_BYTES as u64).unwrap();
         assert_eq!(

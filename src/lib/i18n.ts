@@ -1,10 +1,13 @@
 export type Language = 'en' | 'vi';
-const LANGUAGE_KEY = 'rs_notes.language';
+const LANGUAGE_KEY = 'notes.language.v2';
 
 function readLanguage(): Language {
   if (typeof window === 'undefined') return 'en';
-  try { return localStorage.getItem(LANGUAGE_KEY) === 'vi' ? 'vi' : 'en'; }
-  catch { return 'en'; }
+  try {
+    const stored = localStorage.getItem(LANGUAGE_KEY);
+    if (stored === 'vi' || stored === 'en') return stored;
+  } catch { /* Use the system language. */ }
+  return navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
 }
 
 // One language per window, shared by React and callbacks such as file import.

@@ -22,6 +22,7 @@ async function expectCaretAtSelection(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
+  await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
   await page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true }).fill('Thử con trỏ');
   await body(page).fill('Một trang ghi chú của tôi');

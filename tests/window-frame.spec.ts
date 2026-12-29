@@ -39,6 +39,7 @@ const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội d
  * This is not a substitute for testing window movement/transparency in GNOME. */
 async function installNativeWindowMock(page: Page, options: { decorationLayout?: string; failBackup?: boolean; firstRun?: boolean; tiled?: boolean; holdFrameQuery?: boolean; holdZoom?: boolean } = {}) {
   await page.addInitScript(({ decorationLayout = 'close,minimize:', failBackup = false, firstRun = false, tiled = false, holdFrameQuery = false, holdZoom = false }) => {
+    const initial = firstRun;
     type EventPayload = { event: string; id: number; payload: unknown };
     const callbacks = new Map<number, (event: EventPayload) => unknown>();
     const listeners = new Map<number, { event: string; handler: number }>();
@@ -150,6 +151,8 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
               mock.destroyed = true;
               return;
             case 'choose_vault': firstRun = !args.suggested; return !firstRun;
+            case 'read_preferences': return localStorage.getItem('notes.preferences.v2');
+            case 'save_preferences':
             case 'set_language': return null;
             case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
             case 'confirm_workspace':
@@ -157,7 +160,15 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
               return { path: '/test/upgrade', bytes: 4096 };
             case 'finish_open': return null;
             case 'restore_backup': return '/test/recovered';
-            case 'load_workspace': return { index: null, files: {}, legacy: structuredClone(mock.savedWorkspace) };
+            case 'load_workspace': {
+              if (initial) return {index:null,files:{}};
+              const workspace = mock.savedWorkspace ?? JSON.parse(localStorage.getItem('notes.workspace.v2')!);
+              mock.savedWorkspace = structuredClone(workspace);
+              const documents = workspace.notes.map((n: Workspace['notes'][number]) =>
+                ({id:n.id, markdown:n.plainText, path:'Notes/'+n.id+'.md', external:false}));
+              const files = Object.fromEntries(documents.map((d:{path:string;markdown:string}) => [d.path,d.markdown]));
+              return {index:{workspace,documents},files};
+            }
             case 'plugin:pleiades-desktop|frame_state': {
               const snapshot = { tiled: mock.tiled, decorationLayout };
               if (mock.holdFrameQuery) {
@@ -439,7 +450,7 @@ test('native zoom shortcuts use the webview API, preserve input and restore the 
   await documentInput(page).fill('Xin chào, nội dung không đổi khi thu phóng.');
   await page.keyboard.press('Control+Equal');
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1.1);
   expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom')))
     .toEqual([{ command: 'plugin:webview|set_webview_zoom', args: { label: 'main', value: 1.1 } }]);
   await expect(documentInput(page)).toHaveText('Xin chào, nội dung không đổi khi thu phóng.');
@@ -461,10 +472,10 @@ test('native zoom shortcuts use the webview API, preserve input and restore the 
   // A delayed startup application must not replace the existing preference
   // with the initial WebKit default while the request is still pending.
   expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1.1);
   await page.evaluate(() => window.__mocWindowMock.releaseZoom());
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.1);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1.1);
   expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
 
   await page.keyboard.press('Control+Minus');
@@ -473,7 +484,7 @@ test('native zoom shortcuts use the webview API, preserve input and restore the 
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(0.9);
   await page.keyboard.press('Control+Digit0');
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1);
 });
 
 test('native zoom requests are serialized and a failed change preserves the applied preference', async ({ page }) => {
@@ -484,11 +495,11 @@ test('native zoom requests are serialized and a failed change preserves the appl
   await page.keyboard.press('Control+Equal');
   await page.keyboard.press('Control+Equal');
   expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1]);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1);
 
   await page.evaluate(() => window.__mocWindowMock.releaseZoom());
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1.5);
   expect(await page.evaluate(() => window.__mocWindowMock.calls.filter(call => call.command === 'plugin:webview|set_webview_zoom').map(call => call.args.value))).toEqual([1.1, 1.5]);
   expect(await page.evaluate(() => window.__mocWindowMock.maximumConcurrentZoom)).toBe(1);
 
@@ -496,30 +507,31 @@ test('native zoom requests are serialized and a failed change preserves the appl
   await page.keyboard.press('Control+Minus');
   await expect(page.getByRole('status')).toContainText('Không thể đổi mức thu phóng');
   expect(await page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1.5);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1.5);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1.5);
 
   await page.evaluate(() => { window.__mocWindowMock.failZoom = false; });
   await page.keyboard.press('Control+Digit0');
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.zoom)).toBe(1);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('moc-notes.preferences.v1') || '{}').zoom)).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1);
 });
 
 freshInstall('first launch waits for a vault choice, and cancelling the picker writes nothing', async ({ page }) => {
   await installNativeWindowMock(page, { firstRun: true });
   await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { name: 'Choose your notes folder' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Notes' })).toBeVisible();
   await page.getByRole('button', { name: 'Tiếng Việt' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.calls.filter(c => c.command === 'set_language').at(-1)?.args.language)).toBe('vi');
+  await page.getByText('Tiếp tục').click();
+  await page.getByText('Tiếp tục').click();
   await page.getByText('Chọn thư mục khác…').click();
   await expect(page.getByText('Dùng thư mục mặc định')).toBeEnabled();
   expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toBeNull();
   await page.getByText('Dùng thư mục mặc định').click();
-  await expect(titleInput(page)).toBeVisible();
-  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
-  const files = await page.evaluate(() => window.__mocWindowMock.calls.find(c => c.command === 'save_workspace')?.args.documents);
-  expect(files).toHaveLength(4);
-  expect(files).toContainEqual(expect.objectContaining({ path: 'Ghi chú/Một khoảng yên cho ý tưởng.md' }));
+  await expect(page.getByText('Tạo thư mục đầu tiên')).toBeVisible();
+  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toEqual({version:1,folders:[],notes:[],tags:[]});
+  const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c=>c.command));
+  expect(commands.indexOf('save_workspace')).toBeLessThan(commands.indexOf('finish_open'));
 });
 
 
@@ -540,6 +552,6 @@ test('restore creates a separate copy without switching libraries', async ({ pag
   await page.keyboard.press('Escape');
   await expect(titleInput(page)).toHaveText(title);
   const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c => c.command));
-  expect(commands.indexOf('confirm_workspace')).toBeLessThan(commands.indexOf('save_workspace'));
+  expect(commands.indexOf('confirm_workspace')).toBeLessThan(commands.indexOf('finish_open'));
   expect(commands).not.toContain('choose_vault');
 });

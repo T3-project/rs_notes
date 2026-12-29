@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Write and organize local Markdown notes
+Exec=rs_notes
+Icon=rs_notes
+Categories=Office;
+Terminal=false
+StartupWMClass=rs_notes

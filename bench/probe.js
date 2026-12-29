@@ -13,6 +13,15 @@
     }
   };
   try {
+    await wait(() => get('.setup-panel') || get('.editor-title'));
+    if (get('.setup-panel')) {
+      for (const step of [1,2,3]) {
+        await wait(() => get('.setup-progress').querySelectorAll('[data-active=true]').length === step);
+        if (step === 3 && !get('.data-path').textContent.endsWith('/Documents/Notes')) throw Error('Unexpected fixture path');
+        get('.setup-panel .dialog-actions button:last-child').click();
+        await frame();
+      }
+    }
     await wait(() => get('.moc-document[contenteditable=true]') && get('.editor-title'));
     const editor = get('.moc-document');
     editor.focus();

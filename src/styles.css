@@ -151,12 +151,11 @@ svg { vertical-align: middle; }
   .list-heading h1 { font-size: var(--p-font-size); }
 }
 @container (max-width: 780px) {
-  .document-navigation:has(.p-window-controls) .app-brand { display: none; }
   /* Anchor the results to the entire bar when the input is off-center. */
   .search-field { position: static; }
 }
 @container (max-width: 620px) {
-  .document-topbar .app-brand { display: none; }
+  .document-topbar .app-brand { font-size: 13px; margin: 0 4px; }
   .document-topbar .p-window-controls { gap: 8px; padding: 0; border: 0; margin: 0; }
   .document-topbar .new-note-icon { min-inline-size: 28px; }
 }
@@ -456,3 +455,34 @@ svg { vertical-align: middle; }
 .toast[data-kind=error] svg, .delete-folder .danger { color:var(--danger); }
 .toast > svg { flex-shrink:0; }
 .toast span { overflow-wrap:anywhere; }
+
+.startup-screen { padding: clamp(12px, 4vw, 40px); }
+.setup-panel {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: min(100%, 520px);
+  padding: clamp(18px, 4vw, 38px);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--panel-radius) + 8px);
+  box-shadow: 0 8px 28px -16px var(--shadow);
+}
+.setup-panel > * { min-width: 0; max-width: 100%; }
+.setup-panel pre { overflow-wrap: anywhere; }
+.setup-progress, .setup-alternatives { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.setup-progress span { width: 24px; height: 4px; border-radius: 4px; background: var(--border); }
+.setup-progress [data-active=true] { background: var(--p-accent-ui); }
+.setup-options { width: 100%; text-align: left; }
+.setup-options .setting-row { flex-wrap: wrap; gap: 12px; }
+.setup-options .accent-picker__options { grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); }
+.setup-preview {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px;
+  border-radius: var(--panel-radius); color: var(--accent); background: var(--accent-soft);
+}
+.setup-preview strong { margin-right: auto; }
+@media(max-height: 570px) {
+  .startup-screen { padding-block: 12px; }
+  .setup-panel { gap: 10px; padding-block: 16px; }
+  .setup-options .setting-row { padding-block: 4px; }
+}

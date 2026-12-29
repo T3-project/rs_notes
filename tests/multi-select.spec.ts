@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixture';
 
 const cards = (page: Page) => page.locator('.note-card');
 const selected = (page: Page) => page.locator('.note-card[aria-pressed=true]');

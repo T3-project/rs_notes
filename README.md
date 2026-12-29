@@ -1,12 +1,12 @@
-# rs_notes
+# Notes
 
 Ứng dụng ghi chú cá nhân dùng Tauri 2, React, TypeScript và Tiptap. Bản desktop tự lưu mỗi ghi chú thành tệp Markdown trong thư mục bạn chọn. Có thể làm việc ngoại tuyến. Giao diện Pleiades hỗ trợ chế độ sáng, tối và chín màu nhấn.
 
-**Lần đầu nâng cấp từ Mộc Notes**, hãy sao lưu JSON trong ứng dụng cũ rồi chọn thư mục trống để sao chép ghi chú từ SQLite. Xem [Dữ liệu và sao lưu](#dữ-liệu-và-sao-lưu) và [cách chạy ứng dụng](#chạy-trên-arch-linux).
+**Lần đầu mở sau khi cập nhật**, chọn ngôn ngữ, giao diện và nơi lưu. Kho mới hoàn toàn trống. Để dùng lại kho cũ, chọn **Mở kho đã có…**. Đọc [hướng dẫn nâng cấp và khôi phục](docs/RECOVERY.md) trước khi mở.
 
-![Giao diện rs_notes](.agent-work/ocean/workspace.png)
+![Giao diện Notes](.agent-work/ocean/workspace.png)
 
-Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng 0.3.0. Hãy sao chép toàn bộ kho, gồm cả thư mục ẩn .rs_notes. Khi ứng dụng báo tệp đã đổi bên ngoài, hãy xuất bản nháp nếu cần rồi tải lại.
+Khi ứng dụng báo tệp đã đổi bên ngoài, hãy xuất bản nháp nếu cần rồi tải lại.
 
 ## Tải và cập nhật trên x86_64
 
@@ -20,7 +20,7 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 ## Ngôn ngữ và giao diện
 
-Bản cài đặt mới mặc định dùng **English** và màu nhấn tím **Pleiades**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
+Notes đề xuất ngôn ngữ và chế độ sáng tối của hệ thống cùng màu nhấn Pleiades. Bạn có thể chọn Tiếng Việt hoặc English, xem trước màu và quay lại các bước trước. Nếu đóng cửa sổ trước khi mở kho thành công, lần sau Notes vẫn hiện trình thiết lập. Đổi ngôn ngữ, màu nhấn hay giao diện trong Cài đặt mà vẫn giữ nguyên nội dung.
 
 Notes dùng Pleiades với các cột bo góc, tách nhau 8 px và có bóng nhẹ. Thiết lập Modern cũ được chuyển tự động, giữ màu nhấn, sáng/tối, thu phóng, thứ tự và độ rộng cột. Chọn sáng/tối trong **Cài đặt → Giao diện**. Biểu tượng chữ N gấp giấy dùng cho ứng dụng và bộ cài.
 
@@ -35,7 +35,7 @@ Bản vá này áp dụng lên **0.1.6**.
 - **Caret trượt ngay trong preedit tiếng Việt:** lúc bộ gõ còn ghép dấu, đọc vị trí caret từ DOM Selection/Range hiện có trên màn hình. Không dùng vị trí ProseMirror có thể còn đi sau preedit. Các bước cập nhật chữ/dấu nối từ vị trí đang hiển thị với hiệu ứng 150ms.
 - Đợi animation frame sau compositionupdate để đọc vị trí đã được trình duyệt cập nhật; không đặt lại hiệu ứng ở mỗi phím. Khi chốt từ, tiếp tục theo selection của editor.
 - Mất focus, chọn vùng, bật reduced motion, chế độ chỉ đọc hoặc không lấy được hình học hợp lệ vẫn trả lại caret native. Lớp hiệu ứng chỉ đọc vị trí và vẽ span ngoài editor; không sửa nội dung, selection, focus, preedit hoặc chuỗi commit của bộ gõ.
-- Adapter Fcitx chống lặp chữ, zoom, kéo cột và lưu ghi chú giữ từ bản trước. Không thêm dependency hoặc đổi dữ liệu SQLite.
+- Adapter Fcitx chống lặp chữ, zoom, kéo cột và lưu ghi chú giữ từ bản trước.
 
 Khi kiểm tra trên máy đích: di chuột qua lại cạnh/góc với focus follows mouse; gõ một từ tiếng Việt chưa nhấn Space, thêm/bỏ dấu rồi di chuột sang cửa sổ khác. Quan sát khung có giữ nguyên kích thước, caret có trượt trong lúc ghép dấu và chữ có được chốt một lần.
 
@@ -204,26 +204,27 @@ Dung lượng của bản web còn phụ thuộc quota `localStorage` của trì
 
 ### Chọn thư mục
 
-Lần đầu mở bản desktop, chọn **Use default folder** (Dùng thư mục mặc định) (thường là `~/Documents/rs_notes/`) hoặc **Choose another folder…** (Chọn thư mục khác…). Ứng dụng ghi nhớ lựa chọn trong `vault.json` thuộc thư mục dữ liệu của `dev.moc.notes`. Trong **Cài đặt và sao lưu**, chọn **Mở thư mục khác…** để đổi thư viện. Các ghi chú ở thư mục cũ vẫn nằm nguyên tại đó.
+Notes đề xuất `Notes` bên trong thư mục Documents của hệ điều hành. Nếu nơi đó có dữ liệu, hãy xác nhận mở kho đó hoặc chọn thư mục trống khác. Trong **Cài đặt → Mở thư mục khác…**, bạn có thể đổi kho và giữ tuỳ chọn giao diện. Trên Linux, `vault.json`, `preferences.json` và `backups/` nằm dưới `$XDG_DATA_HOME/Notes/`, mặc định `~/.local/share/Notes/`. WebView vẫn có thể dùng vùng riêng theo identifier `dev.moc.notes`.
 
-Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu chưa có tệp Markdown hay chỉ mục**, ứng dụng đọc dữ liệu cũ ở chế độ chỉ đọc và sao chép sang thư mục mới. Tệp gốc trên Linux thường là `~/.local/share/dev.moc.notes/moc-notes.sqlite3`. Nếu chọn thư viện đã có ghi chú ngay từ đầu, ứng dụng mở thư viện đó. Có thể nhập thêm bản sao JSON của Mộc Notes sau này. Nhập JSON tạo các bản sao có ID mới.
+Notes giữ nguyên cấu hình và bản sao cũ, không tự mở `Documents/rs_notes` hay nhập SQLite. Để nhập dữ liệu SQLite, hãy xuất JSON bằng ứng dụng cũ rồi nhập bản sao trong Cài đặt. Ghi chú nhập có ID mới. Với bản sao có ghi chú ở gốc, bạn chọn hoặc tạo một thư mục để chứa chúng.
 
 ### Làm việc với các tệp
 
+- Notes chỉ quản lý tệp Markdown trong thư mục con. Các tệp `.md` ngay cấp ngoài cùng được giữ nguyên trên đĩa và không xuất hiện trong danh sách.
 - Mỗi ghi chú đang dùng có một tệp `.md` UTF-8. Tên tệp dựa trên tiêu đề, có thể rút gọn, thay ký tự cấm và thêm số để tránh trùng. Thư mục con được tạo khi lưu ghi chú đầu tiên. Đổi tên hoặc chuyển ghi chú sẽ cập nhật đường dẫn. Khi chuyển ghi chú, thư mục cũ có thể vẫn còn trên đĩa.
 - Khi mở thư viện hoặc chọn **Đọc lại tệp Markdown**, ứng dụng đọc các tệp được thêm và sửa bên ngoài. Nếu tệp biến mất và có tệp mới với nội dung giống hệt, chọn đường dẫn mới để giữ mã ghi chú, liên kết, thẻ, ghim và ngày tạo. Có thể huỷ mở để kiểm tra lại. Chọn coi là tệp mới sẽ bỏ thông tin của tệp cũ. Khi vừa đổi tên vừa sửa nội dung, ứng dụng không thể nhận diện bằng cách này. Nên chuyển và đổi tên trong ứng dụng. Thư mục và tệp bắt đầu bằng dấu chấm cùng liên kết tượng trưng được bỏ qua.
-- **Xóa trong rs_notes** sẽ chuyển ghi chú vào thùng rác. Bạn có thể khôi phục ghi chú kể cả sau khi đọc lại thư mục.
-- **Xóa tệp Markdown bên ngoài rs_notes** sẽ xóa hẳn ghi chú và thông tin của nó khỏi chỉ mục khi đọc lại thư mục. Ghi chú này không vào thùng rác và tự động lưu sẽ không tạo lại tệp. Các ghi chú có sẵn trong thùng rác vẫn được giữ.
+- **Xóa trong Notes** sẽ chuyển ghi chú vào thùng rác. Bạn có thể khôi phục ghi chú kể cả sau khi đọc lại thư mục.
+- **Xóa tệp Markdown bên ngoài Notes** sẽ xóa hẳn ghi chú và thông tin của nó khỏi chỉ mục khi đọc lại thư mục. Ghi chú này không vào thùng rác và tự động lưu sẽ không tạo lại tệp. Các ghi chú có sẵn trong thùng rác vẫn được giữ.
 - Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
-- Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
-- Hỗ trợ Markdown thông dụng. YAML đầu tệp, HTML ngoài các định dạng được hỗ trợ và ảnh ngoài kho mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
+- Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.notes/` và `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
+- Hỗ trợ Markdown thông dụng. YAML đầu tệp, HTML ngoài các định dạng được hỗ trợ và ảnh ngoài kho mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
 
 ### Xoá thư mục
 
-Nhấn **…** cạnh thư mục hoặc nhấp chuột phải rồi chọn **Xoá thư mục**. Ở cửa sổ hẹp, mở thư mục rồi dùng **…** trên đầu danh sách ghi chú. Thư mục gốc được bảo vệ.
+Nhấn **…** cạnh thư mục hoặc nhấp chuột phải rồi chọn **Xoá thư mục**. Ở cửa sổ hẹp, mở thư mục rồi dùng **…** trên đầu danh sách ghi chú.
 
 - Mặc định, ứng dụng chuyển các ghi chú đang dùng sang thư mục đích bạn chọn. Bạn cũng có thể chọn **Chuyển vào thùng rác** và chỉ định nơi khôi phục.
-- Ghi chú đã ở thùng rác vẫn ở đó. Khi khôi phục, chúng sẽ về thư mục đích mới. Nếu xoá thư mục cuối cùng, ứng dụng dùng thư mục gốc.
+- Ghi chú đã ở Thùng rác giữ ngày xoá. Khi xoá thư mục cuối, hãy đặt tên thư mục thay thế nếu còn ghi chú cần chuyển hoặc khôi phục. Notes lưu cả hai thay đổi trong một giao dịch. Nếu thư mục cuối và Thùng rác đều trống, bạn có thể xoá để trở về kho trống.
 - **Xoá vĩnh viễn** sẽ gỡ các ghi chú đang dùng trực tiếp trong thư mục và các tệp Markdown tương ứng. Kiểm tra số ghi chú và liên kết bị ảnh hưởng trước khi xác nhận. Ghi chú đã ở thùng rác vẫn có thể khôi phục. Thao tác này không có nút hoàn tác.
 - Khi xoá vĩnh viễn hoặc xoá thư mục không còn ghi chú đang dùng, Notes chỉ gỡ thư mục vật lý nếu rỗng. Thư mục con, tệp lạ, ảnh dùng chung, bản gốc và bản sao lưu được giữ lại. Notes báo riêng nếu đã lưu dữ liệu nhưng chưa gỡ được thư mục trên đĩa.
 
@@ -233,7 +234,9 @@ Tiêu đề là trường riêng dùng để đặt tên tệp Markdown. Nhấn 
 
 Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình xem trước. Cũng có thể nhấp chuột phải vào khoảng trống trong danh sách và chọn **Bố cục các cột**. Ở độ rộng 1360 px, bố cục tự động dành 200 px cho thư mục và 320 px cho danh sách. Phần còn lại dành cho trang viết, với dòng chữ rộng tối đa 688 px. Kéo vạch giữa hai cột để đặt độ rộng riêng. Nhấp đúp vào vạch để trả cột đó về chế độ tự động. Cửa sổ ghi nhớ bố cục và độ rộng đã chọn, kể cả khi thu nhỏ rồi mở rộng lại.
 
-Nút **Ghi chú mới** và Ctrl+N đưa con trỏ về tiêu đề nếu ghi chú đang mở còn trống. Ghi chú chỉ có ảnh, bảng hoặc đường phân cách vẫn được tính là có nội dung.
+Bấm **Tạo thư mục đầu tiên** để tạo thư mục trống. Nếu nhấn **Ctrl+N** khi chưa có thư mục, bạn có thể đặt tên để tạo cả thư mục và ghi chú đầu tiên, hoặc huỷ để giữ kho trống. Khi đã có thư mục, hãy mở thư mục đích trước khi tạo ghi chú. Trong Thùng rác, chức năng này bị vô hiệu hoá. Ghi chú tạo từ liên kết nằm cùng thư mục với ghi chú nguồn.
+
+Trong thư mục, nút **Ghi chú mới** và Ctrl+N đưa con trỏ về tiêu đề nếu ghi chú đang mở còn trống. Ghi chú chỉ có ảnh, bảng hoặc đường phân cách vẫn được tính là có nội dung.
 
 Mỗi ô ghi chú hiển thị tên, thời điểm tạo theo giờ địa phương (`HH:mm dd/mm/yy`) và thẻ. Nhấn `+N` để xem các thẻ còn lại. Mặc định danh sách xếp theo ngày tạo, ưu tiên ghi chú đã ghim. Có thể đổi sang ngày chỉnh sửa hoặc tiêu đề. Thùng rác dùng ngày xoá. Với tệp Markdown chưa từng được lập chỉ mục, ngày tạo là ngày Notes đọc tệp lần đầu.
 
@@ -246,11 +249,11 @@ Nhấn **Ctrl+P** để tìm trong danh sách hiện tại. Khi gõ, ứng dụn
 - Bôi đen văn bản để chọn màu chữ hoặc màu nền. Nhấp chuột phải để mở lệnh phù hợp với văn bản, liên kết, ảnh hoặc bảng. Dùng → và ← để vào và ra khỏi menu con.
 - Gõ `[[` rồi nhập một phần tên hoặc đường dẫn, ví dụ `Du lịch / Lịch trình`. Dùng **Xem thêm** để tìm các đích khác. Dòng tạo ghi chú mới hiển thị riêng. Khi mở liên kết, Notes chuyển đến thư mục hiện tại của đích và cuộn đến ghi chú. Dùng **Alt+←** hoặc **Alt+→** để quay lại hoặc đi tới. Nhấp vào liên kết để mở đích, rồi mở **Được liên kết từ** để quay về. Liên kết dùng mã ghi chú nên vẫn mở được sau khi đổi tên hoặc di chuyển trong ứng dụng. Nhãn hiển thị giữ tên lúc chèn. Trỏ vào liên kết để xem đường dẫn mới. Khi nhân bản một nhóm, liên kết giữa các ghi chú trong nhóm được chuyển sang bản sao. Khi nhập JSON, liên kết đến ghi chú ngoài gói được đánh dấu chưa có đích để tránh mở nhầm.
 - Dán ảnh, kéo ảnh vào nội dung hoặc dùng **Chèn → Hình ảnh**. Hỗ trợ PNG, JPEG, GIF và WebP tối đa 12 MiB mỗi ảnh. Nhấp để xem lớn, nhấp chuột phải để thêm chú thích, đổi kích thước, sao chép, lưu hoặc gỡ ảnh.
-- Ảnh dùng chung nằm trong `.rs_notes/assets/`. Gỡ ảnh khỏi ghi chú vẫn giữ tệp để các bản sao và thao tác hoàn tác sử dụng. Bản Markdown xuất riêng nhúng ảnh dưới dạng dữ liệu, khả năng hiển thị tùy trình đọc. JSON mang theo các ảnh được tham chiếu và có giới hạn tổng 64 MiB. Với kho lớn hơn, hãy sao chép cả thư mục.
+- Ảnh dùng chung nằm trong `.notes/assets/`. Gỡ ảnh khỏi ghi chú vẫn giữ tệp để các bản sao và thao tác hoàn tác sử dụng. Bản Markdown xuất riêng nhúng ảnh dưới dạng dữ liệu, khả năng hiển thị tùy trình đọc. JSON mang theo các ảnh được tham chiếu và có giới hạn tổng 64 MiB. Với kho lớn hơn, hãy sao chép cả thư mục.
 
 ### Sao lưu và khôi phục
 
-Đóng ứng dụng rồi sao chép **cả thư mục, gồm thư mục ẩn `.rs_notes/`**. Chỉ mục `.rs_notes/workspace.json` chứa tài liệu Tiptap, bản Markdown tương ứng, thẻ, ghim, thùng rác và thông tin thư mục. Khi đưa ghi chú vào thùng rác, tệp Markdown được gỡ khỏi thư mục làm việc. Khôi phục sẽ tạo lại tệp. Bản sao trong `originals/` có thể còn sau khi xóa vĩnh viễn ghi chú.
+Đóng ứng dụng rồi sao chép **cả thư mục, gồm thư mục ẩn `.notes/`**. Chỉ mục `.notes/workspace.json` chứa tài liệu Tiptap, bản Markdown tương ứng, thẻ, ghim, thùng rác và thông tin thư mục. Khi đưa ghi chú vào thùng rác, tệp Markdown được gỡ khỏi thư mục làm việc. Khôi phục sẽ tạo lại tệp. Bản sao trong `originals/` có thể còn sau khi xóa vĩnh viễn ghi chú.
 
 Cũng có thể xuất bản sao lưu JSON trong Cài đặt. JSON giữ mô hình ghi chú của ứng dụng. Để giữ nguyên từng byte tệp ngoài và các bản gốc, hãy sao chép toàn bộ thư mục. Markdown, chỉ mục và bản sao lưu đều **chưa mã hóa**.
 
@@ -297,7 +300,7 @@ Dependency được cố định trong `package-lock.json` và `src-tauri/Cargo.
 | `src/lib/export.ts` | Chuyển tài liệu sang Markdown |
 | `src/lib/vault.ts` | Đọc Markdown, đối chiếu chỉ mục và lập đường dẫn |
 | `src-tauri/src/vault.rs` | Chọn thư mục, kiểm tra xung đột và ghi tệp |
-| `src-tauri/src/storage.rs` | Kiểm tra workspace và đọc SQLite cũ |
+| `src-tauri/src/storage.rs` | Kiểm tra kho, thư mục và tham chiếu ghi chú |
 | `src-tauri/tauri.conf.json` | Cửa sổ, build, CSP và bundle |
 | `src-tauri/capabilities/` | Quyền API native của cửa sổ |
 

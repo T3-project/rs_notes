@@ -10,16 +10,6 @@
 }
 
 .window-startup-title {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  max-width: calc(100% - 160px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  margin-left: auto;
   pointer-events: none;
 }

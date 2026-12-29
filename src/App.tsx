@@ -14,7 +14,7 @@ import {
   List, ArrowLeftRight, Columns3, PanelRight, Tag as TagIcon, Tags, Pencil, ChevronDown, Copy, Link, FolderInput, PinOff,
   ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck,
   CircleAlert, FileText, Folder, FolderPlus, HardDrive, Keyboard,
-  Leaf, Maximize2, Minimize2, Moon, MoreHorizontal, PanelLeft, Pin,
+  Maximize2, Minimize2, Moon, MoreHorizontal, PanelLeft, Pin,
   Minus, Plus, Search, Settings2, SquarePen, Sun, Trash2, X,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
@@ -25,23 +25,23 @@ import { ColumnResizer } from './components/ColumnResizer';
 import { FOLDERS_BREAKPOINT, LIST_BREAKPOINT, automaticWidths, DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, panelPositions, readPanelOrder, type ColumnWidths, type PanelOrder } from './lib/column-layout';
 import { normalizeZoom, useAppZoom } from '@pleiades/desktop';
 import { docToMarkdown, docToPlainText } from './lib/export';
-import { conflictsWithFolder, copyContent, deleteFolder, folderDestinations, ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, isBlankNote, noteGroup, validateWorkspace, inScope, type Filters, type SortOrder, creationTime, toggleId, updateTags, visibleNotes } from './lib/model';
+import { conflictsWithFolder, copyContent, deleteFolder, folderDestinations, emptyWorkspace, removeLegacyRoot, type ChooseHome, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, isBlankNote, noteGroup, validateWorkspace, inScope, type Filters, type SortOrder, creationTime, toggleId, updateTags, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
 import { installSmoothScroll } from './lib/smooth-scroll';
 import type { Relocation } from './lib/vault';
 import { type BackupInfo, exportFile, loadWorkspace, native, persist, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
-import { initialWorkspace } from './seed';
+import { validFolderName } from './lib/folder-path';
 import type { Note, SaveStatus, Tag, View, Workspace } from './types';
 
 type Visit = { id: string; view: View; filters: Filters; query: string; sort: SortOrder; list: number; page: number };
-type Modal = {type:'search'} | { type: 'deleteFolder'; id: string } | { type:'tag'; draft: Tag; targets?: Set<string>; replace?: string } | {type:'removeTag'; tag:Tag} | { type: 'recover' | 'settings' } | { type: 'folder'; id?: string }
+type Modal = {type:'search'} | { type: 'deleteFolder'; id: string } | { type:'tag'; draft: Tag; targets?: Set<string>; replace?: string } | {type:'removeTag'; tag:Tag} | { type: 'recover' | 'settings' } | { type: 'folder'; id?: string; write?: boolean }
   | { type: 'export' | 'move' | 'delete'; ids: Set<string> } | null;
 type Toast = { message: string; kind?: 'error' | 'warning' | 'success'; actionLabel?: string; action?: () => void };
 
 function getPreferences(): { accent: string; theme: 'dark' | 'light'; folders: boolean; zoom: number; panelOrder: PanelOrder; columnWidths: ColumnWidths } {
   try {
     const p = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}');
-    return { accent: accentColor(p.accent, 'light') ? p.accent : 'pleiades', theme: p.theme === 'light' ? 'light' : 'dark', folders: p.folders !== false, zoom: normalizeZoom(p.zoom), panelOrder: readPanelOrder(p.panelOrder), columnWidths: normalizeColumnWidths(p.columnWidths) };
+    return { accent: accentColor(p.accent, 'light') ? p.accent : 'pleiades', theme: p.theme === 'light' || p.theme === 'dark' ? p.theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', folders: p.folders !== false, zoom: normalizeZoom(p.zoom), panelOrder: readPanelOrder(p.panelOrder), columnWidths: normalizeColumnWidths(p.columnWidths) };
   } catch { return { accent: 'pleiades', theme: 'dark', folders: true, zoom: 1, panelOrder: 'folder-list-editor', columnWidths: { ...DEFAULT_COLUMN_WIDTHS } }; }
 }
 
@@ -81,17 +81,21 @@ function DeleteFolderDialog({ workspace, id, onCancel, onConfirm }: {
   workspace: Workspace;
   id: string;
   onCancel: () => void;
-  onConfirm: (destination: string, trash: boolean | 'permanent') => void;
+  onConfirm: (destination: string, trash: boolean | 'permanent', replacement?: string) => void;
 }) {
   const folder = workspace.folders.find(item => item.id === id);
   const destinations = folderDestinations(workspace, id);
-  const [destination, setDestination] = useState(destinations[0].id);
+  const [destination, setDestination] = useState(destinations[0]?.id ?? '');
+  const [name, setName] = useState('');
   const [trash, setTrash] = useState<boolean | 'permanent'>(false);
   const permanent = trash === 'permanent';
-  if (!folder || id === ROOT_FOLDER) return null;
+  if (!folder) return null;
   const members = workspace.notes.filter(note => note.folderId === id);
   const active = members.filter(note => !note.deletedAt).length;
   const inTrash = members.length - active;
+  const needsFolder = (permanent ? inTrash : members.length) > 0;
+  const replacing = needsFolder && !destinations.length;
+  const valid = !replacing || (validFolderName(name.trim()) && !conflictsWithFolder(workspace.folders, name.trim()));
   const restoreOnly = trash || !active;
   const removed = new Set(members.filter(n => !n.deletedAt).map(n => n.id));
   const affected = permanent ? workspace.notes.filter(n => !removed.has(n.id))
@@ -110,11 +114,16 @@ function DeleteFolderDialog({ workspace, id, onCancel, onConfirm }: {
       </fieldset>}
       {permanent && <p role="alert" className="danger">{t(`Permanently delete ${active} notes. ${affected} links will break. This cannot be undone.`,
         `Xoá vĩnh viễn ${active} ghi chú. ${affected} liên kết sẽ bị đứt. Không thể hoàn tác.`)}</p>}
-      {(permanent ? inTrash : members.length) > 0 && <label className="folder-destination">
+      {needsFolder && !replacing && <label className="folder-destination">
         {restoreOnly ? t('Restore notes to', 'Khi khôi phục, đưa ghi chú vào') : t('Destination folder', 'Thư mục đích')}
         <select value={destination} onChange={event => setDestination(event.target.value)}>
           {destinations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
+      </label>}
+      {replacing && <label className="folder-destination">
+        {t('New folder for these notes and future restores', 'Thư mục mới để chuyển hoặc khôi phục ghi chú')}
+        <Input value={name} maxLength={120} onChange={e => setName(e.target.value)} required />
+        {name && !valid && <small>{t('Enter a valid, different name.', 'Nhập tên hợp lệ khác tên cũ.')}</small>}
       </label>}
       {!members.length && <p>{t('This folder is empty.', 'Thư mục này trống.')}</p>}
       {inTrash > 0 && <p>{t(inTrash === 1 ? 'One note already in Trash will stay there.' : `${inTrash} notes already in Trash will stay there.`,
@@ -124,7 +133,7 @@ function DeleteFolderDialog({ workspace, id, onCancel, onConfirm }: {
         : t('Notes keeps empty folders on disk.', 'Ứng dụng giữ lại thư mục trống trên ổ đĩa.')}</p>}
       <div className="dialog-actions">
         <Button variant="secondary" onClick={onCancel}>{t('Cancel', 'Huỷ')}</Button>
-        <Button variant="danger" onClick={() => onConfirm(destination, trash)}>{permanent ? t('Delete permanently', 'Xoá vĩnh viễn') : t('Delete folder', 'Xoá thư mục')}</Button>
+        <Button variant="danger" disabled={!valid} onClick={() => onConfirm(destination, trash, replacing ? name.trim() : undefined)}>{permanent ? t('Delete permanently', 'Xoá vĩnh viễn') : t('Delete folder', 'Xoá thư mục')}</Button>
       </div>
     </div>
   </Dialog>;
@@ -175,7 +184,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState('');
-  const [selectedId, setSelectedId] = useState('welcome');
+  const [selectedId, setSelectedId] = useState('');
   const [view, setView] = useState<View>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('created');
@@ -203,9 +212,31 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     initialZoom: preferences.zoom,
     onError: message => setToast({ message: t(message, 'Không thể đổi mức thu phóng.') }),
   });
-  const [vault, setVault] = useState<{ active: string | null; suggested: string; legacy: boolean; backup?: BackupInfo | null }>();
+  const [vault, setVault] = useState<{ active: string | null; suggested: string; populated?: boolean; backup?: BackupInfo | null }>();
   const [relocation, setRelocation] = useState<(Relocation & { choose: (path: string | null) => void }) | null>(null);
+  const [home, setHome] = useState<{ folders: Workspace['folders']; answer: (name?:string) => void }>();
+  const chooseHome: ChooseHome = folders => new Promise((resolve,reject) => setHome({
+    folders, answer: name => {
+      setHome(undefined);
+      if (name) resolve(name);
+      else reject(Error(t('Cancelled.', 'Đã huỷ.')));
+    },
+  }));
+  const homeDialog = home && <Dialog title={t('Choose a folder for root notes', 'Chọn nơi khôi phục ghi chú ở cấp gốc')} onClose={() => home.answer()}>
+    <p>{t('Choose an existing folder or enter a new name.', 'Chọn thư mục có sẵn hoặc nhập tên mới.')}</p>
+    <div className="move-options">{home.folders.map(f => <button key={f.id} onClick={() => home.answer(f.name)}>{f.name}</button>)}</div>
+    <form onSubmit={e => {
+      e.preventDefault();
+      const name = String(new FormData(e.currentTarget).get('name')).trim();
+      if (validFolderName(name)) home.answer(name);
+      else setToast({message:t('Invalid folder name.', 'Tên thư mục không hợp lệ.')});
+    }}>
+      <Input name="name" aria-label={t('Folder name','Tên thư mục')} required maxLength={120} />
+      <Button type="submit">{t('Continue', 'Tiếp tục')}</Button>
+    </form>
+  </Dialog>;
   const [restoreMessage, setRestoreMessage] = useState('');
+  const [step, setStep] = useState(1);
   const [choosing, setChoosing] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const writing = useRef(false);
@@ -252,6 +283,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const showNotes = layout.notesVisible || listOnly;
   const panels = panelPositions(panelOrder, showFolders, showNotes);
 
+  const appearance = JSON.stringify({ language, theme, accent, folders: foldersOpen,
+    zoom: zoomReady ? zoom : preferences.zoom, panelOrder, columnWidths });
   useEffect(() => {
     let cancelled = false;
     setLoadingError('');
@@ -271,21 +304,25 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           if (path === null) reject(Error(t('Opening cancelled.', 'Đã huỷ mở thư viện.')));
           else resolve(path);
         } });
-      }));
+      }), chooseHome, appearance);
       if (cancelled) return;
-      const next = data ?? initialWorkspace();
+      if (!data) {
+        setVault({active:null, suggested:t('In this browser', 'Trong trình duyệt này')});
+        return;
+      }
+      const next = data;
       next.notes = next.notes.map(note => ({ ...note, plainText: docToPlainText(note.content) }));
       workspaceRef.current = next; setWorkspace(next);
-      if (!data) queueRef.current!.schedule(next);
     };
     void load().catch(error => { if (!cancelled) setLoadingError(String(error instanceof Error ? error.message : error)); });
     return () => { cancelled = true; };
   }, [loadAttempt]);
 
   useEffect(() => {
-    if (native && !workspaceRef.current) return;
-    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ theme, accent, folders: foldersOpen, zoom: zoomReady ? zoom : preferences.zoom, panelOrder, columnWidths })); } catch { /* Appearance is optional. */ }
-  }, [theme, accent, foldersOpen, zoom, zoomReady, preferences.zoom, panelOrder, columnWidths, !!workspace]);
+    if (!workspaceRef.current) return;
+    try { localStorage.setItem(PREFERENCES_KEY, appearance); } catch { /* Appearance is optional. */ }
+    if (native) void invoke('save_preferences', { preferences: appearance }).catch(error => setToast({kind:'error', message:String(error)}));
+  }, [appearance, !!workspace]);
 
   useEffect(() => notesScroller ? installSmoothScroll(notesScroller) : undefined, [notesScroller]);
 
@@ -476,7 +513,8 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     const current = workspaceRef.current;
     if (!current) return;
     if (current.notes.length + (copies?.length ?? 1) > MAX_NOTES) { setToast({ message: t('You have reached 20,000 notes. Export a backup and clear some items from Trash.', 'Đã đạt giới hạn 20.000 ghi chú. Hãy xuất bản sao lưu và dọn bớt thùng rác.') }); return; }
-    const folderId = target ?? (view.startsWith('folder:') ? view.slice(7) : current.folders[0].id);
+    const folderId = target ?? (view.startsWith('folder:') ? view.slice(7) : '');
+    if (!copies && (!folderId || !current.folders.some(f => f.id === folderId) || view === 'trash')) return;
     const added = copies ? copies.map(copy => ({
       ...newNote(copy.folderId),
       title: (copy.title || t('New note', 'Ghi chú mới')).slice(0, 983) + t(' (copy)', ' (bản sao)'),
@@ -500,15 +538,26 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     startWriting();
   }, [commit, view, filters, startWriting]);
   const createNote = useCallback(() => {
+    if (view === 'trash') return;
+    if (!workspaceRef.current?.folders.length) {
+      setMenu(null); setFolderName(''); setModal({type:'folder', write:true});
+      return;
+    }
+    if (!view.startsWith('folder:') || filters.tags.length) {
+      setFocus(false); setFoldersOpen(true); setMenu(browseFolders ? 'browse' : null);
+      setToast({message:t('Open a folder to create a note.', 'Mở một thư mục để tạo ghi chú.')});
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-folder-target]')?.focus());
+      return;
+    }
     if (selected && !selected.deletedAt && isBlankNote(selected)) startWriting();
     else createInFolder();
-  }, [selected, createInFolder, startWriting]);
+  }, [selected, createInFolder, startWriting, view, filters.tags.length, browseFolders]);
 
   const backup = useCallback(async () => {
     const current = workspaceRef.current;
     if (!current) return;
     try {
-      const name = `rs_notes-${new Date().toISOString().slice(0, 10)}`;
+      const name = `Notes-${new Date().toISOString().slice(0, 10)}`;
       if (await exportFile(name, await portableBackup(current), 'json')) setToast({kind:'success', message: t('Backup exported, including notes in Trash.', 'Đã xuất bản sao lưu, bao gồm cả ghi chú trong thùng rác.') });
     } catch (error) { setToast({ message: `${t('Could not export backup', 'Không xuất được bản sao lưu')}: ${String(error)}` }); }
   }, []);
@@ -524,9 +573,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         ? await portableBackup(subset)
         : items.map(note => kind === 'text' ? [note.title, docToPlainText(note.content)].join('\n\n')
           : docToMarkdown(note.title, note.content)).join('\n\n---\n\n');
-      const name = items.length > 1 ? 'rs_notes-selection' : items[0].title || t('New note', 'Ghi chú mới');
+      const name = items.length > 1 ? 'Notes-selection' : items[0].title || t('New note', 'Ghi chú mới');
       if (kind === 'markdown') {
-        for(const key of imageKeys(subset)) content=content.replaceAll('](.rs_notes/assets/'+key+' ', ']('+await imageData(key)+' ');
+        for(const key of imageKeys(subset)) content=content.replaceAll('](.notes/assets/'+key+' ', ']('+await imageData(key)+' ');
       }
       if (await exportFile(name, content, kind)) setToast({kind:'success', message: items.length > 1
         ? t('Notes exported.', 'Đã xuất các ghi chú.') : t('Note exported.', 'Đã xuất ghi chú.') });
@@ -618,7 +667,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     let external = 0;
     await transact(async current => {
       if (file.size > MAX_SNAPSHOT_BYTES) throw new Error(t('Backup exceeds the 64 MiB import limit.', 'Bản sao lưu lớn hơn giới hạn nhập 64 MiB.'));
-      const imported = validateWorkspace(JSON.parse(await file.text()));
+      const imported = await removeLegacyRoot(JSON.parse(await file.text()), chooseHome, false);
       imported.notes = imported.notes.map(note => ({ ...note, plainText: docToPlainText(note.content) }));
       count = imported.notes.length;
       const included = new Set(imported.notes.map(n=>n.id));
@@ -650,12 +699,13 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       onClick={() => { changeLanguage(code); setLanguage(code); }}>{code === 'en' ? 'English' : 'Tiếng Việt'}</ToggleButton>)}
   </div>;
 
-  const chooseVault = async (suggested: boolean, reload = false) => {
+  const chooseVault = async (suggested: boolean, reload = false, existing = true) => {
     if (choosing || importBusy) return;
     setChoosing(true);
     try {
       await queueRef.current!.flush();
-      if (reload || await invoke<boolean>('choose_vault', { suggested })) {
+      if (!native) saveBrowserSnapshot(emptyWorkspace());
+      if (!native || reload || await invoke<boolean>('choose_vault', { suggested, existing })) {
         if (workspace) window.location.reload();
         else {
           setLoadingError('');
@@ -689,26 +739,55 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     {restoreMessage && <p role="status" className="data-path">{restoreMessage}</p>}
   </details>;
 
+  const themePicker = <>
+      <div className="setting-row"><div><strong>{t('Appearance', 'Giao diện')}</strong><p>{t('Choose a light or dark theme.', 'Chọn ánh sáng cho góc viết.')}</p></div><div className="theme-switch" role="group" aria-label={t('Appearance', 'Giao diện')}>
+        <ToggleButton variant="ghost" pressed={theme === 'light'} aria-label={t('Light theme', 'Giao diện sáng')} onClick={() => setTheme('light')}><Sun size={16} />{t('Light', 'Sáng')}</ToggleButton>
+        <ToggleButton variant="ghost" pressed={theme === 'dark'} aria-label={t('Dark theme', 'Giao diện tối')} onClick={() => setTheme('dark')}><Moon size={16} />{t('Dark', 'Tối')}</ToggleButton>
+      </div></div>
+      <AccentPicker value={accent} onChange={setAccent} theme={theme} />
+  </>;
+  const logo = <img className="notes-logo" width="72" height="72" src="/icon.svg" alt="" />;
   if (!workspace) return <WindowFrame onError={onWindowError} beforeClose={beforeClose} fallbackTitlebar>
     <div className="startup-screen">
-      <Leaf className="startup-mark" size={36} /><h1>rs_notes</h1>
-      {(loadingError || (vault && !vault.active)) && languagePicker}
-      {loadingError ? <>
-        <p>{t('Could not open your notes.', 'Không mở được dữ liệu ghi chú.')}</p><pre>{loadingError}</pre>
+      {loadingError ? <section className="setup-panel">
+        {logo}<h1>{t('Could not open your notes.', 'Không mở được dữ liệu ghi chú.')}</h1>
+        <pre role="alert">{loadingError}</pre>
         {safetyCopy}
-        <Button disabled={choosing} onClick={() => setLoadAttempt(n => n + 1)}>{t('Retry', 'Thử lại')}</Button>
-        {native && <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>}
-      </> : vault && !vault.active ? <>
-        <h2>{t('Choose your notes folder', 'Chọn thư mục ghi chú')}</h2>
-        <p>{t('Each note is saved as a Markdown file on this device. Open a folder with existing .md files or start with a new one.', 'Mỗi ghi chú được lưu thành một tệp Markdown trên máy. Bạn có thể mở thư mục đã có tệp .md hoặc bắt đầu ở thư mục mới.')}</p>
-        {vault.legacy && <p>{t('We found your previous SQLite library. Choose an empty folder to copy your notes and keep the original library intact.', 'Đã tìm thấy dữ liệu SQLite cũ. Chọn thư mục trống để sao chép ghi chú sang đó. Bản gốc được giữ nguyên.')}</p>}
-        <code className="data-path">{vault.suggested}</code>
         <div className="dialog-actions">
-          <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>
-          <Button variant="primary" disabled={choosing} onClick={() => void chooseVault(true)}>{t('Use default folder', 'Dùng thư mục mặc định')}</Button>
+          <Button disabled={choosing} onClick={() => setLoadAttempt(n => n + 1)}>{t('Retry', 'Thử lại')}</Button>
+          {native && <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>}
         </div>
-      </> : <p className="muted">{t('Opening notes…', 'Đang mở ghi chú…')}</p>}
-    </div>{notification}
+      </section> : vault && !vault.active ? <section className="setup-panel" aria-labelledby="setup-title">
+        <div className="setup-progress" aria-label={t('Step ', 'Bước ') + step + '/3'}>{[1,2,3].map(n => <span key={n} data-active={n<=step} />)}</div>
+        {step === 1 ? <>
+          {logo}<h1 id="setup-title">{t('Welcome to Notes', 'Chào mừng đến với Notes')}</h1>
+          <p>{t('Write offline and keep your notes in Markdown folders on this device.', 'Viết ngoại tuyến và lưu ghi chú dưới dạng Markdown trong thư mục trên máy.')}</p>
+          {languagePicker}
+        </> : step === 2 ? <>
+          <h1 id="setup-title">{t('Make Notes yours', 'Cá nhân hoá Notes')}</h1>
+          <div className="setup-preview"><FileText size={21}/><strong>{t('My notes', 'Ghi chú của tôi')}</strong><Check size={18}/></div>
+          <div className="setup-options">{themePicker}</div>
+        </> : <>
+          <HardDrive size={34} />
+          <h1 id="setup-title">{t('Choose your notes folder', 'Chọn thư mục ghi chú')}</h1>
+          <code className="data-path">{native ? vault.suggested : t('In this browser','Trong trình duyệt này')}</code>
+          {native && <p>{vault.populated ?
+            t('This folder contains data. Open the existing library or choose an empty folder.', 'Thư mục này đã có dữ liệu. Hãy mở kho đó hoặc chọn thư mục trống.') :
+            t('Only Markdown files inside subfolders appear in Notes. Opening an older library creates a verified backup before upgrading it.', 'Notes chỉ hiển thị tệp Markdown trong thư mục con. Khi mở kho cũ, Notes sẽ sao lưu và kiểm tra bản sao rồi mới nâng cấp.')}</p>}
+          {native && <div className="setup-alternatives">
+            <Button disabled={choosing} onClick={() => void chooseVault(false, false, false)}>{t('Choose another folder…', 'Chọn thư mục khác…')}</Button>
+            <Button disabled={choosing} onClick={() => void chooseVault(false)}>{t('Open existing library…', 'Mở kho đã có…')}</Button>
+          </div>}
+        </>}
+        <div className="dialog-actions">
+          {step > 1 && <Button disabled={choosing} variant="secondary" onClick={() => setStep(step - 1)}>{t('Back', 'Quay lại')}</Button>}
+          {step < 3 ? <Button variant="primary" onClick={() => setStep(step + 1)}>{t('Continue', 'Tiếp tục')}</Button> :
+            <Button disabled={choosing} variant="primary" onClick={() => void chooseVault(true, false, !!vault.populated)}>
+              {vault.populated ? t('Open this library','Mở kho này') : native ? t('Use default folder', 'Dùng thư mục mặc định') : t('Start writing','Bắt đầu viết')}
+            </Button>}
+        </div>
+      </section> : <>{logo}<p className="muted">{t('Opening notes…', 'Đang mở ghi chú…')}</p></>}
+    </div>{notification}{homeDialog}
     {relocation && <Dialog title={t('Moved a Markdown file?', 'Đã di chuyển tệp Markdown?')} onClose={() => relocation.choose(null)}>
       <p className="data-path">{relocation.previous}</p>
       <p>{t('Choose the identical file to preserve links, tags and dates. Only choose a new file if the old note was deleted.',
@@ -740,7 +819,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     setFocus(false);
   };
   const commonActions: Action[] = [
-    { label: t('New note', 'Ghi chú mới'), run: createNote },
+    { label: t('New note', 'Ghi chú mới'), disabled: view === 'trash', run: createNote },
     { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
     { label: t('Advanced search','Tìm kiếm nâng cao'), shortcut:'Ctrl Shift P', run:()=>setModal({type:'search'}) },
     { label: t('Search notes', 'Tìm ghi chú'), shortcut:'Ctrl P', run: () => { setFocus(false); searchRef.current?.focus(); } },
@@ -758,15 +837,15 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   ];
   const folderActions = (folder: Workspace['folders'][number]): Action[] => [
     { label: t('Open folder', 'Mở thư mục'), run: () => changeView(`folder:${folder.id}`) },
-    { label: t('New note here', 'Ghi chú mới ở đây'), run: () => createInFolder(folder.id) },
-    ...(folder.id === ROOT_FOLDER ? [] : [{
+    { label: t('New note here', 'Ghi chú mới ở đây'), disabled: view === 'trash', run: () => createInFolder(folder.id) },
+    {
       label: t('Rename folder', 'Đổi tên thư mục'), run: () => { setFolderName(folder.name); setModal({ type: 'folder', id: folder.id }); },
-    }]),
+    },
     { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
-    ...(folder.id === ROOT_FOLDER ? [] : [{
+    {
       label: t('Delete folder', 'Xoá thư mục'), icon: Trash2, danger: true, group: true,
       run: () => setModal({ type: 'deleteFolder', id: folder.id }),
-    }]),
+    },
   ];
   const tags = workspace.tags ?? [];
   const tagsById = new Map(tags.map(tag => [tag.id, tag]));
@@ -944,7 +1023,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     <h1 title={viewName}>{viewName}</h1>
     <p>{notes.length}<span>{t(query ? (notes.length === 1 ? ' match' : ' matches') : (notes.length === 1 ? ' note' : ' notes'), query ? ' ghi chú phù hợp' : ' ghi chú')}</span></p>
   </div>;
-  const newNoteButton = <IconButton label={t('New note (Ctrl+N)', 'Ghi chú mới (Ctrl+N)')} className="new-note-icon" onClick={createNote}><SquarePen size={18} /></IconButton>;
+  const newNoteButton = <IconButton label={t('New note (Ctrl+N)', 'Ghi chú mới (Ctrl+N)')} className="new-note-icon" disabled={view === 'trash'} onClick={createNote}><SquarePen size={18} /></IconButton>;
   const saveLabel = saveStatus === 'saved' ? t('Saved', 'Đã lưu') : saveStatus === 'saving' ? t('Saving…', 'Đang lưu…') : t('Unsaved', 'Chưa lưu');
 
   const folderButton = !focus && <div className="menu-anchor" data-menu-anchor>
@@ -958,7 +1037,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
               <button role="menuitem" onClick={() => changeView('all')}><FileText size={16} />{t('All notes', 'Tất cả ghi chú')}</button>
               <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />{t('Pinned', 'Đã ghim')}</button>
               <button role="menuitem" onClick={() => { setMenu(null); addFolder(); }}><FolderPlus size={16} />{t('Add folder', 'Thêm thư mục')}</button>
-              <hr />{workspace.folders.map(f => <button role="menuitem" key={f.id} onClick={() => changeView(`folder:${f.id}`)}><Folder size={16} /><span>{f.name}</span></button>)}
+              <hr />{workspace.folders.map(f => <button data-folder-target role="menuitem" key={f.id} onClick={() => changeView(`folder:${f.id}`)}><Folder size={16} /><span>{f.name}</span></button>)}
               <hr /><button role="menuitem" onClick={()=>changeView(view==='untagged'?'all':'untagged')}><Tags size={16}/>{untagged}</button>
               {tags.map(tag=><button key={tag.id} role="menuitemcheckbox" aria-checked={filters.tags.includes(tag.id)} onClick={()=>toggleTag(tag.id)}>
                 <i className="tag-dot" style={{background:tone(tag.shade ?? tag.color)}}/>{tag.name}</button>)}
@@ -985,13 +1064,12 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       if (target.closest('.notes-panel')) return openActions(event, t('Note list', 'Danh sách ghi chú'), listActions);
       const editor = target.closest('.editor-panel');
       if (editor && selected) return showNoteMenu(event, selected);
-      openActions(event, 'rs_notes', commonActions);
+      openActions(event, 'Notes', commonActions);
     }} className={`app-shell${showFolders ? ' with-folders' : ''}${!showNotes ? ' focus-mode' : ''}`}
     style={{ '--viewport-height': `${viewport.height}px`, '--viewport-width': `${viewport.width}px` } as CSSProperties}>
       <WindowDragRegion as="header" className="document-topbar" aria-label={t('Workspace toolbar', 'Thanh công cụ soạn thảo')}>
         <div className="document-navigation">
           <WindowControls side="left" />
-          <span className="app-brand">Notes</span>
           {folderButton}
           {narrow && !focus && <IconButton label={listOnly ? t('Back to note', 'Trở về ghi chú') : t('Show note list', 'Hiện danh sách ghi chú')}
             aria-controls="notes-panel" aria-expanded={listOnly} onClick={() => setListRequested(!listOnly)}><List size={18} /></IconButton>}
@@ -1002,6 +1080,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           apply={(term,id) => { setListRequested(narrow && !id && !!term); clearSelection(); setQuery(term); setSelectedId(id ?? ''); if (id) setReveal({id}); }} />
         <div className="document-actions">
           {!showNotes && settingsButton}
+          <span className="app-brand">Notes</span>
           <WindowControls side="right" />
         </div>
       </WindowDragRegion>
@@ -1015,7 +1094,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       <div className="folder-section-label label-with-action"><span>{t('Folders', 'Thư mục')}</span><IconButton label={t('Add folder', 'Thêm thư mục')} onClick={() => { setFolderName(''); setModal({ type: 'folder' }); }}><Plus size={15} /></IconButton></div>
       <nav className="folder-navigation folder-items">
         {workspace.folders.map(f => <div className="folder-row" key={f.id} onContextMenu={event => openActions(event, f.name, folderActions(f))}>
-          <button className="nav-item" aria-current={view === `folder:${f.id}` ? 'page' : undefined} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span title={f.name}>{f.name}</span><small>{counts.get(f.id) ?? 0}</small></button>
+          <button data-folder-target className="nav-item" aria-current={view === `folder:${f.id}` ? 'page' : undefined} onClick={() => changeView(`folder:${f.id}`)}><Folder size={17} /><span title={f.name}>{f.name}</span><small>{counts.get(f.id) ?? 0}</small></button>
           <button className="folder-rename" aria-haspopup="menu" aria-label={`${t('Folder actions for', 'Thao tác thư mục')} ${f.name}`} onClick={event => openActions(event, f.name, folderActions(f))}><MoreHorizontal size={15} /></button>
         </div>)}
       </nav>
@@ -1059,7 +1138,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
             <button role="menuitem" onClick={() => changeView('pinned')}><Pin size={16} />{t('Pinned', 'Đã ghim')}</button>
             <button role="menuitem" onClick={() => changeView('trash')}><Trash2 size={16} />{t('Trash', 'Thùng rác')}</button>
             <hr /><button role="menuitem" onClick={() => { setMenu(null); setFolderName(''); setModal({ type: 'folder' }); }}><FolderPlus size={16} />{t('Add folder', 'Thêm thư mục')}</button>
-            {folder && folder.id !== ROOT_FOLDER && <button role="menuitem" className="danger"
+            {folder && <button role="menuitem" className="danger"
               onClick={() => { setMenu(null); setModal({ type: 'deleteFolder', id: folder.id }); }}>
               <Trash2 size={16} />{t('Delete folder', 'Xoá thư mục')}</button>}
           </div>}
@@ -1095,7 +1174,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           <button className="note-more" aria-haspopup="menu" aria-label={`${t('Options for', 'Tuỳ chọn')} ${note.title || t('New note', 'Ghi chú mới')}`}
             onClick={event => showNoteMenu(event, note)}><MoreHorizontal size={15} /></button>
           </div>
-        </section>; }) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? t('No notes found', 'Chưa tìm thấy ghi chú') : view === 'trash' ? t('Trash is empty', 'Thùng rác đang trống') : t('Start a new page', 'Một trang mới đang chờ')}</h3><p>{query ? t('Try another word or clear your search.', 'Thử một từ khác hoặc xoá tìm kiếm.') : view === 'trash' ? t('Deleted notes will appear here.', 'Những ghi chú đã xoá sẽ ở đây.') : t('Write down your first idea.', 'Viết ra ý tưởng đầu tiên của bạn.')}</p>{view !== 'trash' && !query && <button className="text-button" onClick={createNote}>{t('Create note', 'Tạo ghi chú')} <Plus size={14} /></button>}</div>}
+        </section>; }) : <div className="empty-list">{query ? <Search size={28} /> : view === 'trash' ? <Trash2 size={28} /> : <FileText size={28} />}<h3>{query ? t('No notes found', 'Chưa tìm thấy ghi chú') : view === 'trash' ? t('Trash is empty', 'Thùng rác đang trống') : t('Start a new page', 'Một trang mới đang chờ')}</h3><p>{query ? t('Try another word or clear your search.', 'Thử một từ khác hoặc xoá tìm kiếm.') : view === 'trash' ? t('Deleted notes will appear here.', 'Những ghi chú đã xoá sẽ ở đây.') : t('Write down your first idea.', 'Viết ra ý tưởng đầu tiên của bạn.')}</p>{view !== 'trash' && !query && (workspace.folders.length > 0 || listOnly) && <button className="text-button" onClick={createNote}>{t('Create note', 'Tạo ghi chú')} <Plus size={14} /></button>}</div>}
         {windowed && <div aria-hidden style={{ height: positions[notes.length] - positions[start + shown.length] }} />}
       </div>
       </div>
@@ -1131,7 +1210,17 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
           onChange={(content, plainText) => updateNote(selected.id, { content, plainText })}
           meta={<><span className="editor-location" title={t('Created ','Ngày tạo ')+creationTime(selected.createdAt)+' · '+t('Modified ','Chỉnh sửa ')+creationTime(selected.updatedAt)}><Folder size={15} />{folderOfSelected?.name}</span><span>·</span>{new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), { day: 'numeric', month: 'long', year: 'numeric' })}<span>·</span>{new Date(selected.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), { hour: '2-digit', minute: '2-digit' })}</>} />
 
-      </> : <div className="empty-editor">{noteButtons}{focusButton}<div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div><h2>{t('A space for your ideas.', 'Cho ý tưởng một chỗ ở.')}</h2><p>{t('Select a note to read', 'Chọn một ghi chú để đọc lại,')}<br />{t('or start a new page.', 'hoặc bắt đầu với một trang mới.')}</p><Button variant="primary" onClick={createNote}><Plus size={17} />{t('New note', 'Ghi chú mới')}<kbd>Ctrl N</kbd></Button></div>}
+      </> : <div className="empty-editor">{noteButtons}{focusButton}{view === 'trash' ? <h2>{t('Trash is empty', 'Thùng rác đang trống')}</h2> :
+          !workspace.folders.length ? <>
+            <div className="empty-editor-icon"><FolderPlus size={38} strokeWidth={1.3}/></div>
+            <h2>{t('Your library is empty', 'Kho ghi chú đang trống')}</h2>
+            <p>{t('Create a folder to start writing.', 'Tạo một thư mục để bắt đầu viết.')}</p>
+            <Button variant="primary" onClick={addFolder}><FolderPlus size={17}/>{t('Create your first folder', 'Tạo thư mục đầu tiên')}</Button>
+          </> : <>
+            <div className="empty-editor-icon"><SquarePen size={38} strokeWidth={1.2} /></div>
+            <h2>{view.startsWith('folder:') ? t('Start a new page', 'Một trang mới đang chờ') : t('Open a folder to write', 'Mở một thư mục để viết')}</h2>
+            <Button variant="primary" onClick={createNote}><Plus size={17} />{t('New note', 'Ghi chú mới')}<kbd>Ctrl N</kbd></Button>
+          </>}</div>}
     </main>
 
     {showNotes && settingsButton}
@@ -1143,7 +1232,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       <div className="dialog-actions"><Button onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button>
         <Button variant="primary" onClick={async () => {
           try {
-            if (await exportFile('rs_notes-recovery', await portableBackup(workspace), 'json')) {
+            if (await exportFile('Notes-recovery', await portableBackup(workspace), 'json')) {
               workspaceRef.current = null;
               window.location.reload();
             }
@@ -1194,9 +1283,9 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     </Dialog>}
     {modal?.type === 'deleteFolder' && <DeleteFolderDialog workspace={workspace} id={modal.id}
       onCancel={() => setModal(null)}
-      onConfirm={(destination, trash) => {
+      onConfirm={(destination, trash, replacement) => {
         const remove = trash === 'permanent' || !workspace.notes.some(n=>n.folderId===modal.id && !n.deletedAt);
-        void transact(current => deleteFolder(current, modal.id, destination, trash), () => {
+        void transact(current => deleteFolder(current, modal.id, destination, trash, undefined, replacement), () => {
         setModal(null);
         clearSelection();
         if (view === `folder:${modal.id}`) changeView('all');
@@ -1205,12 +1294,15 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       }} />}
 
     {modal?.type === 'folder' && <Dialog title={modal.id ? t('Rename folder', 'Đổi tên thư mục') : t('New folder', 'Một thư mục mới')} onClose={() => setModal(null)}><form onSubmit={event => {
-      event.preventDefault(); const name = folderName.trim(); if (!name) return;
+      event.preventDefault(); const name = folderName.trim();
+      if (!validFolderName(name)) { setToast({message:t('Invalid folder name or path.', 'Tên hoặc đường dẫn thư mục không hợp lệ.')}); return; }
       if (!modal.id && workspace.folders.length >= MAX_FOLDERS) { setToast({ message: t('You have reached the limit of 1,000 folders.', 'Đã đạt giới hạn 1.000 thư mục của bản này.') }); return; }
       if (conflictsWithFolder(workspace.folders, name, modal.id)) { setToast({ message: t('A folder with this name or path already exists.', 'Đã có thư mục trùng tên hoặc đường dẫn.') }); return; }
       const id = modal.id ?? crypto.randomUUID();
-      void transact(current => ({ ...current, folders: modal.id ? current.folders.map(f => f.id === id ? { ...f, name } : f) : [...current.folders, { id, name }] }), () => {
+      const first = modal.write ? newNote(id) : null;
+      void transact(current => ({ ...current, notes: first ? [first, ...current.notes] : current.notes, folders: modal.id ? current.folders.map(f => f.id === id ? { ...f, name } : f) : [...current.folders, { id, name }] }), () => {
         setModal(null); setFoldersOpen(true); changeView(`folder:${id}`);
+        if (first) { setSelectedId(first.id); startWriting(); }
       });
     }}><label className="input-label" htmlFor="folder-name">{t('Folder name', 'Tên thư mục')}</label><Input className="dialog-input" id="folder-name" placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')} value={folderName} onChange={e => setFolderName(e.target.value)} maxLength={120} required /><div className="dialog-actions"><Button variant="secondary" onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button><Button variant="primary" type="submit" disabled={!folderName.trim()}>{modal.id ? t('Save name', 'Lưu tên') : t('Create folder', 'Tạo thư mục')}</Button></div></form></Dialog>}
 
@@ -1243,11 +1335,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     {modal?.type === 'settings' && <Dialog title={t('Settings', 'Cài đặt')} onClose={() => { if (!choosing && !importBusy) setModal(null); }}>
       <p className="dialog-description">{t('Your workspace ', 'Không gian ghi chú của bạn ')}<span className="version-badge">{appVersion}</span></p>
       <div className="setting-row"><strong>{t('Language', 'Ngôn ngữ')}</strong>{languagePicker}</div>
-      <div className="setting-row"><div><strong>{t('Appearance', 'Giao diện')}</strong><p>{t('Choose a light or dark theme.', 'Chọn ánh sáng cho góc viết.')}</p></div><div className="theme-switch" role="group" aria-label={t('Appearance', 'Giao diện')}>
-        <ToggleButton variant="ghost" pressed={theme === 'light'} aria-label={t('Light theme', 'Giao diện sáng')} onClick={() => setTheme('light')}><Sun size={16} />{t('Light', 'Sáng')}</ToggleButton>
-        <ToggleButton variant="ghost" pressed={theme === 'dark'} aria-label={t('Dark theme', 'Giao diện tối')} onClick={() => setTheme('dark')}><Moon size={16} />{t('Dark', 'Tối')}</ToggleButton>
-      </div></div>
-      <AccentPicker value={accent} onChange={setAccent} theme={theme} />
+      {themePicker}
       <div className="setting-row zoom-setting"><div><strong>{t('App zoom', 'Thu phóng ứng dụng')}</strong><p>{t('Applies to all three columns.', 'Áp dụng cho cả ba cột.')}</p></div><div className="zoom-controls" role="group" aria-label={t('App zoom', 'Thu phóng ứng dụng')}>
         <IconButton label={t('Zoom out (Ctrl+-)', 'Thu nhỏ giao diện (Ctrl+-)')} disabled={!canZoomOut} onClick={zoomOut}><Minus size={16} /></IconButton>
         <button className="zoom-value" aria-label={t('Reset zoom (Ctrl+0)', 'Đặt lại thu phóng (Ctrl+0)')} title={t('Reset to 100% (Ctrl+0)', 'Đặt lại 100% (Ctrl+0)')} onClick={resetZoom}>{Math.round(zoom * 100)}%</button>
@@ -1270,7 +1358,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     </Dialog>}
 
     {notification}
-  </div></WindowFrame>;
+  </div>{homeDialog}</WindowFrame>;
 }
 
 function menuKeys(event: React.KeyboardEvent<HTMLDivElement>) {

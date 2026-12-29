@@ -3,7 +3,7 @@ import { parseRich } from './rich-markdown';
 import { t } from './i18n';
 import { MarkdownManager } from '@tiptap/markdown';
 import { docToPlainText, markdownBody } from './export';
-import { ROOT_FOLDER, emptyDocument, newNote, validateWorkspace } from './model';
+import { removeLegacyRoot, type ChooseHome, emptyWorkspace, emptyDocument, newNote, validateWorkspace } from './model';
 import { richContentExtensions } from './schema';
 import type { Note, Workspace } from '../types';
 
@@ -17,7 +17,7 @@ export interface VaultIndex { workspace: Workspace; documents: VaultDocument[] }
 export interface VaultData {
   index: VaultIndex | null;
   files: Record<string, string>;
-  legacy: Workspace | null;
+  upgrading?: boolean;
 }
 
 const manager = new MarkdownManager({ extensions: richContentExtensions() });
@@ -44,7 +44,7 @@ export function findRelocations({ index, files }: VaultData): Relocation[] {
   const known = new Set(index.documents.map(d => d.path));
   const fresh = new Map<string,string[]>();
   for (const [path, text] of Object.entries(files)) {
-    if (known.has(path)) continue;
+    if (!path.includes("/") || known.has(path)) continue;
     if (!fresh.has(text)) fresh.set(text, []);
     fresh.get(text)!.push(path);
   }
@@ -57,9 +57,9 @@ export function findRelocations({ index, files }: VaultData): Relocation[] {
 
 // Reconcile by relative path. The rich document cache is valid only while the
 // corresponding Markdown still matches exactly, including line endings.
-export function readVault({ index, files, legacy }: VaultData, moves = new Map<string,string>()): VaultIndex | null {
-  const paths = Object.keys(files).sort();
-  if (!index && !paths.length) return legacy ? { workspace: validateWorkspace(legacy), documents: [] } : null;
+export function readVault({ index, files }: VaultData, moves = new Map<string,string>()): VaultIndex {
+  const paths = Object.keys(files).filter(path => path.includes('/')).sort();
+  if (!index && !paths.length) return { workspace: emptyWorkspace(), documents: [] };
   const old = index ? validateWorkspace(index.workspace) : null;
   const folders = old?.folders.slice() ?? [];
   const notes: Note[] = [];
@@ -94,9 +94,9 @@ export function readVault({ index, files, legacy }: VaultData, moves = new Map<s
     if (used.has(path)) continue;
     const slash = path.lastIndexOf('/');
     const directory = path.slice(0, Math.max(0, slash));
-    let folder = folders.find(f => directory ? f.name === directory && f.id !== ROOT_FOLDER : f.id === ROOT_FOLDER);
+    let folder = folders.find(f => f.name === directory);
     if (!folder) {
-      folder = { id: directory ? crypto.randomUUID() : ROOT_FOLDER, name: directory || t('Root folder', 'Thư mục gốc') };
+      folder = { id: crypto.randomUUID(), name: directory };
       folders.push(folder);
     }
     const id = moved.get(path);
@@ -150,7 +150,7 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
     let path = prior?.path ?? null;
     if (note.deletedAt) path = null;
     else if (!path || !old || old.title !== note.title || old.folderId !== note.folderId || oldFolders.get(note.folderId) !== folder) {
-      const prefix = note.folderId === ROOT_FOLDER ? '' : directory(folder) + '/';
+      const prefix = directory(folder) + '/';
       const base = prefix + segment(note.title);
       path = base + '.md';
       const key = base.toLowerCase();
@@ -161,11 +161,26 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
     }
     if (path && (!sameContent || prior?.path !== path)) {
       const prefix = '../'.repeat(path.split('/').length-1);
-      markdown = markdown.replace(/(\]\()(?:\.\.\/)*(\.rs_notes\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d+%"\))/g,
+      markdown = markdown.replace(/(\]\()(?:\.\.\/)*(\.notes\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d+%"\))/g,
         (_,start,key)=>start+prefix+key);
     }
     const external = Boolean(prior?.external && markdown === prior.markdown);
     return { id: note.id, path, markdown, external };
   });
   return { workspace, documents };
+}
+
+// Rewrite only the app's image destinations. Titles, captions, literal text,
+// note links and loose files are independent of the metadata directory.
+export async function prepareUpgrade(data: VaultData, choose: ChooseHome) {
+  if (!data.upgrading || !data.index) return;
+  const index = data.index;
+  index.workspace = await removeLegacyRoot(index.workspace, choose, true);
+  const ids = new Set(index.workspace.notes.map(note => note.id));
+  const rewrite = (source: string) => source.replace(
+    /(!\[(?:\\.|[^\]\\\n])*\]\((?:\.\.\/)*)\.rs_notes(?=\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d{1,3}%"\))/g, '$1.notes');
+  index.documents = index.documents.filter(doc => ids.has(doc.id)).map(doc => {
+    if (doc.path && Object.hasOwn(data.files, doc.path)) data.files[doc.path] = rewrite(data.files[doc.path]);
+    return { ...doc, markdown: rewrite(doc.markdown) };
+  });
 }

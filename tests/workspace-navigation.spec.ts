@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function seed(page: Page, count=4) {
   await page.addInitScript(size => {
-    const key = 'moc-notes.workspace.v1';
+    const key = 'notes.workspace.v2';
     if (localStorage.getItem(key)) return;
     const notes = Array.from({length:size}, (_,i) => ({
       id:i ? 'id'+i : 'welcome', title:i ? 'Target '+i : 'Source',
@@ -78,9 +78,11 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await red.click();
   await blue.click();
   await page.keyboard.press('Control+n');
+  await expect(page.getByText('Open a folder to create a note.')).toBeVisible();
+  await expect(cards(page)).toHaveCount(1);
   await expect(page.locator('.note-tags')).toContainText('Alpha');
   await expect(page.locator('.note-tags')).toContainText('Bravo');
-  await page.getByLabel('Note title').fill('Fresh');
+  await expect(page.getByLabel('Note title')).toHaveText('Source');
   await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
   await expect(page.locator('.matches')).toContainText('No notes found');
@@ -128,7 +130,7 @@ async function failNextWrite(page:Page) {
   await page.evaluate(()=>{
     const save = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key,value) {
-      if (key === 'moc-notes.workspace.v1') {
+      if (key === 'notes.workspace.v2') {
         Storage.prototype.setItem = save;
         throw new Error('disk full');
       }
@@ -139,7 +141,7 @@ async function failNextWrite(page:Page) {
 
 test('retrying a failed import adds exactly one set of copies',async ({page})=>{
   await seed(page);
-  const source = await page.evaluate(()=>localStorage.getItem('moc-notes.workspace.v1')!);
+  const source = await page.evaluate(()=>localStorage.getItem('notes.workspace.v2')!);
   const input = page.locator('input[accept=".json,application/json"]');
   const file = {name:'copy.json',mimeType:'application/json',buffer:Buffer.from(source)};
   await page.locator('.settings-button').click();
@@ -162,7 +164,7 @@ test('extended shades survive reload with a legacy fallback',async ({page})=>{
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.locator('.save-state')).toHaveText('Saved');
   await page.reload();
-  const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('moc-notes.workspace.v1')!));
+  const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('notes.workspace.v2')!));
   expect(data.tags[2]).toMatchObject({name:'Slate sample',shade:23,color:5});
   await expect(tag(page,'Slate sample')).toBeVisible();
 });
@@ -173,7 +175,7 @@ test('20,000 compact records stay windowed and quick search scrolls to the last 
       id:String(i),title:'Entry '+i,folderId:'f',plainText:'',pinned:false,deletedAt:null,
       createdAt:'2026-01-02T00:00:00Z',updatedAt:'2026-01-02T00:00:00Z',content:{type:'doc',content:[{type:'paragraph'}]},
     }));
-    localStorage.setItem('moc-notes.workspace.v1',JSON.stringify({version:1,folders:[{id:'f',name:'F'}],notes}));
+    localStorage.setItem('notes.workspace.v2',JSON.stringify({version:1,folders:[{id:'f',name:'F'}],notes}));
   });
   await page.goto('/');
   await expect(page.locator('.notes-scroll')).toHaveAttribute('data-count','20000',{timeout:15000});

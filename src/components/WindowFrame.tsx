@@ -36,8 +36,9 @@ export function WindowFrame({ children, onError, beforeClose, fallbackTitlebar }
     <SaveGuard beforeClose={beforeClose} />
     {fallbackTitlebar && <WindowDragRegion as="header" className="window-startup-toolbar"
       aria-label={t('Window toolbar', 'Thanh công cụ cửa sổ')}>
-      <WindowControls />
-      <span className="window-startup-title">rs_notes</span>
+      <WindowControls side="left" />
+      <span className="window-startup-title app-brand">Notes</span>
+      <WindowControls side="right" />
     </WindowDragRegion>}
     {children}
   </DesktopFrame>;

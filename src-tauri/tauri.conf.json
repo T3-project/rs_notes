@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "rs_notes",
+        "title": "Notes",
         "width": 1260,
         "height": 820,
         "minWidth": 720,
@@ -38,7 +38,7 @@
     ],
     "category": "Productivity",
     "shortDescription": "Ghi chú gọn gàng, ở ngay trên máy.",
-    "longDescription": "rs_notes is an offline, local-first notes app with rich text, folders, quick search, and local Markdown files.",
+    "longDescription": "Notes is an offline, local-first notes app with rich text, folders, quick search, and local Markdown files.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

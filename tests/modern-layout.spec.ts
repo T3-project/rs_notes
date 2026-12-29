@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from './vietnamese';
 
-const PREFERENCES_KEY = 'moc-notes.preferences.v1';
+const PREFERENCES_KEY = 'notes.preferences.v2';
 const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
 const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
 
@@ -127,6 +127,7 @@ test('column dividers support pointer and keyboard resizing, retain preferences 
 
 test('app zoom keeps the editor mounted, input immediate and the smooth caret aligned', async ({ page }) => {
   await openApp(page);
+  await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
   await titleInput(page).fill('Thu phóng khi đang viết');
   const text = 'Một câu tiếng Việt vẫn giữ nguyên';

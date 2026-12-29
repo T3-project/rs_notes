@@ -40,26 +40,24 @@ struct Index {
 pub(crate) struct Loaded {
     index: Option<Index>,
     files: Files,
-    legacy: Option<Workspace>,
+    upgrading: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Location {
     root: PathBuf,
-    migrate: bool,
 }
 
 #[derive(Serialize)]
 pub(crate) struct Status {
     active: Option<PathBuf>,
     suggested: PathBuf,
-    legacy: bool,
+    populated: bool,
     backup: Option<backup::Info>,
 }
 
 pub(crate) struct Vault {
     config: PathBuf,
-    legacy: PathBuf,
     suggested: PathBuf,
     session: Mutex<Option<Session>>,
     pending: Mutex<Option<Location>>,
@@ -68,7 +66,7 @@ pub(crate) struct Vault {
 struct Session {
     journal: PathBuf,
     writable: bool,
-    legacy: Option<Workspace>,
+    old_metadata: bool,
     root: PathBuf,
     files: Files,
     index: Option<String>,
@@ -126,6 +124,74 @@ fn ensure_dir(path: &Path) -> Result<()> {
     check_dir(path)
 }
 
+fn internal(path: &Path) -> bool {
+    path.components().any(|c| {
+        [".notes", ".rs_notes"]
+            .iter()
+            .any(|name| c.as_os_str().eq_ignore_ascii_case(name))
+    })
+}
+
+fn populated(path: &Path) -> Result<bool> {
+    Ok(path.try_exists().map_err(io)?
+        && fs::read_dir(path)
+            .map_err(io)?
+            .next()
+            .transpose()
+            .map_err(io)?
+            .is_some())
+}
+
+fn check_metadata(root: &Path) -> Result<bool> {
+    let old = root.join(".rs_notes");
+    let new = root.join(".notes");
+    let exists = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(_) => check_dir(path).map(|_| true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(io(e)),
+    };
+    let legacy = exists(&old)?;
+    if exists(&new)? && legacy {
+        return Err(t(
+            "Both .notes and .rs_notes exist. Resolve the conflict before opening.",
+            "Có cả .notes và .rs_notes. Hãy xử lý xung đột trước khi mở.",
+        )
+        .into());
+    }
+    Ok(legacy)
+}
+
+fn verify_images(meta: &Path, workspace: &Workspace) -> Result<()> {
+    fn visit(node: &serde_json::Value, keys: &mut HashSet<String>) -> Result<()> {
+        if node["type"] == "noteImage" {
+            keys.insert(
+                node["attrs"]["key"]
+                    .as_str()
+                    .ok_or("Invalid image key")?
+                    .to_owned(),
+            );
+        }
+        if let Some(children) = node["content"].as_array() {
+            for child in children {
+                visit(child, keys)?;
+            }
+        }
+        Ok(())
+    }
+    let mut keys = HashSet::new();
+    for note in &workspace.notes {
+        visit(&note.content, &mut keys)?;
+    }
+    let dir = meta.join("assets");
+    if !keys.is_empty() {
+        check_dir(&dir)?;
+    }
+    for key in keys {
+        assets::read(&dir, &key)?;
+    }
+    Ok(())
+}
+
 fn scan(
     dir: &Path,
     prefix: &str,
@@ -145,6 +211,13 @@ fn scan(
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
+        if depth > 0 && matches!(name.to_ascii_lowercase().as_str(), ".notes" | ".rs_notes") {
+            return Err(t(
+                "Another library is nested inside this folder.",
+                "Thư mục này chứa một kho con.",
+            )
+            .into());
+        }
         if name.starts_with('.') {
             continue;
         }
@@ -158,7 +231,7 @@ fn scan(
                 remaining,
                 depth + 1,
             )?;
-        } else if kind.is_file() && name.to_lowercase().ends_with(".md") {
+        } else if depth > 0 && kind.is_file() && name.to_lowercase().ends_with(".md") {
             if files.len() >= 20_000 {
                 return Err(t(
                     "More than 20,000 notes found.",
@@ -175,7 +248,10 @@ fn scan(
 }
 
 fn note_path(root: &Path, relative: &str, create: bool) -> Result<PathBuf> {
-    if relative.matches('/').count() > 32 || !relative.to_lowercase().ends_with(".md") {
+    if !relative.contains('/')
+        || relative.matches('/').count() > 32
+        || !relative.to_lowercase().ends_with(".md")
+    {
         return Err(t("Expected a Markdown file.", "Cần tệp Markdown.").into());
     }
     let mut path = root.to_owned();
@@ -215,7 +291,6 @@ impl Vault {
     pub fn new(data: PathBuf, suggested: PathBuf) -> Self {
         Self {
             config: data.join("vault.json"),
-            legacy: data.join("moc-notes.sqlite3"),
             suggested,
             session: Mutex::new(None),
             pending: Mutex::new(None),
@@ -236,12 +311,37 @@ impl Vault {
 
     fn choose(&self, root: PathBuf) -> Result<()> {
         let mut session = self.session.lock().map_err(|e| e.to_string())?;
+        check_dir(&root)?;
         let root = root.canonicalize().map_err(io)?;
         check_dir(&root)?;
-        *self.pending.lock().map_err(|e| e.to_string())? = Some(Location {
-            root,
-            migrate: !self.config.try_exists().map_err(io)?,
-        });
+        let app = self.config.parent().unwrap();
+        fs::create_dir_all(app).map_err(io)?;
+        check_dir(app)?;
+        let data = app.canonicalize().map_err(io)?;
+        let previous = data.with_file_name("dev.moc.notes");
+        if internal(&root)
+            || root.starts_with(&data)
+            || root.starts_with(previous)
+            || data.starts_with(&root)
+        {
+            return Err(t(
+                "Choose a folder outside app data.",
+                "Chọn thư mục tách biệt với dữ liệu ứng dụng.",
+            )
+            .into());
+        }
+        for ancestor in root.ancestors().skip(1) {
+            if ancestor.join(".notes").is_dir() || ancestor.join(".rs_notes").is_dir() {
+                return Err(t(
+                    "Nested libraries are not supported.",
+                    "Không thể đặt kho bên trong kho khác.",
+                )
+                .into());
+            }
+        }
+        check_metadata(&root)?;
+        tempfile::NamedTempFile::new_in(&root).map_err(io)?;
+        *self.pending.lock().map_err(|e| e.to_string())? = Some(Location { root });
         *session = None;
         Ok(())
     }
@@ -256,36 +356,22 @@ impl Vault {
             .canonicalize()
             .map_err(io)?;
         let name = path.file_name().ok_or("Missing export filename")?;
-        let internal = parent
-            .components()
-            .any(|part| part.as_os_str().eq_ignore_ascii_case(".rs_notes"));
-        let app_file = parent == self.config.parent().unwrap().canonicalize().map_err(io)?
-            && (name.eq_ignore_ascii_case("vault.json")
-                || name
-                    .to_string_lossy()
-                    .to_ascii_lowercase()
-                    .starts_with("moc-notes.sqlite3"));
+        let internal = internal(&parent)
+            || name.eq_ignore_ascii_case(".notes")
+            || name.eq_ignore_ascii_case(".rs_notes");
+        let app = self.config.parent().unwrap().canonicalize().map_err(io)?;
+        let app_file =
+            parent.starts_with(&app) || parent.starts_with(app.with_file_name("dev.moc.notes"));
         let in_vault = session
             .as_ref()
             .is_some_and(|s| parent.starts_with(&s.root));
         let markdown = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
-        if internal
-            || app_file
-            || parent.starts_with(
-                self.config
-                    .parent()
-                    .unwrap()
-                    .canonicalize()
-                    .map_err(io)?
-                    .join("upgrade-0.2.0"),
-            )
-            || (in_vault && markdown && path.try_exists().map_err(io)?)
-        {
+        if internal || app_file || (in_vault && markdown && path.try_exists().map_err(io)?) {
             return Err(t(
-                "Choose another file. This file is managed by rs_notes.",
-                "Tệp này do rs_notes quản lý. Hãy chọn tệp khác.",
+                "Choose another file. This file is managed by Notes.",
+                "Tệp này do Notes quản lý. Hãy chọn tệp khác.",
             )
             .into());
         }
@@ -300,6 +386,20 @@ impl Vault {
     fn load(&self) -> Result<Loaded> {
         let data = self.preview()?;
         self.confirm("{}")?;
+        if data.index.is_none() && data.files.is_empty() {
+            let empty = Workspace {
+                version: 1,
+                folders: vec![],
+                notes: vec![],
+                tags: vec![],
+            };
+            self.session
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .save(empty, vec![])?;
+        }
         self.finish_open()?;
         Ok(data)
     }
@@ -307,10 +407,23 @@ impl Vault {
     fn confirm(&self, preferences: &str) -> Result<backup::Info> {
         let mut guard = self.session.lock().map_err(|e| e.to_string())?;
         let session = guard.as_mut().ok_or("No preview")?;
+        session.verify_source()?;
         let info = self.protect(session, preferences)?;
-        ensure_dir(&session.root.join(".rs_notes"))?;
+        session.verify_source()?;
+        let meta = session.root.join(".notes");
+        if session.old_metadata {
+            // Renaming is atomic. An unopened, verified snapshot identifies
+            // the upgrade if we exit before the normal journal commits.
+            if meta.try_exists().map_err(io)? {
+                return Err("Metadata conflict".into());
+            }
+            fs::rename(session.root.join(".rs_notes"), &meta).map_err(io)?;
+            backup::sync_dir(&session.root)?;
+            session.old_metadata = false;
+        }
+        ensure_dir(&meta)?;
+        tempfile::NamedTempFile::new_in(&meta).map_err(io)?;
         session.writable = true;
-        session.legacy = None;
         Ok(info)
     }
 
@@ -327,15 +440,21 @@ impl Vault {
         if first || pending.is_some() {
             session.verify_source()?;
         }
+        if first {
+            let encoded = session.index.as_deref().ok_or("Missing workspace index")?;
+            let index: Index = serde_json::from_str(encoded).map_err(|e| e.to_string())?;
+            index.workspace.validate()?;
+            validate_documents(&index.workspace, &index.documents)?;
+            verify_images(&session.root.join(".notes"), &index.workspace)?;
+            create_new(&marker, "v2")?;
+            backup::sync_dir(marker.parent().unwrap())?;
+        }
         if let Some(location) = pending.as_ref() {
             write_atomic(
                 &self.config,
                 &serde_json::to_string(location).map_err(|e| e.to_string())?,
             )?;
             *pending = None;
-        }
-        if first && session.index.is_some() {
-            create_new(&marker, "v1")?;
         }
         Ok(())
     }
@@ -348,7 +467,15 @@ impl Vault {
             .ok_or(t("No folder selected.", "Chưa chọn thư mục."))?;
         let root = location.root;
         check_dir(&root)?;
-        let meta = root.join(".rs_notes");
+        let old_metadata = check_metadata(&root)?;
+        if old_metadata && self.pending.lock().map_err(|e| e.to_string())?.is_none() {
+            return Err(t(
+                "Open this older library explicitly.",
+                "Hãy chủ động mở kho cũ này.",
+            )
+            .into());
+        }
+        let meta = root.join(if old_metadata { ".rs_notes" } else { ".notes" });
         if meta.try_exists().map_err(io)? {
             check_dir(&meta)?;
         } else if self.pending.lock().map_err(|e| e.to_string())?.is_none() {
@@ -359,14 +486,33 @@ impl Vault {
             .into());
         }
         let journal = self.snapshot_path(&root)?.join("pending.json");
-        journal::recover(&root, &journal)?;
+        if old_metadata {
+            let old_journal = self
+                .config
+                .parent()
+                .unwrap()
+                .with_file_name("dev.moc.notes")
+                .join("upgrade-0.2.0")
+                .join(journal.parent().unwrap().file_name().unwrap())
+                .join("pending.json");
+            if old_journal.try_exists().map_err(io)? || journal.try_exists().map_err(io)? {
+                return Err(t(
+                    "Unfinished write. Recover the journal with the previous version first.",
+                    "Có giao dịch dở dang. Hãy phục hồi bằng phiên bản cũ rồi nâng cấp.",
+                )
+                .into());
+            }
+        } else {
+            journal::recover(&root, &journal)?;
+        }
+        let upgrading = old_metadata || self.resuming_upgrade(&root)?;
         let path = meta.join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
             Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
         } else {
             None
         };
-        if raw.is_none() && self.requires_index(&root)? {
+        if raw.is_none() && (upgrading || self.requires_index(&root)?) {
             return Err(t(
                 "The previous index is missing. Restore a copy.",
                 "Thiếu chỉ mục cũ. Hãy khôi phục bản sao.",
@@ -387,7 +533,10 @@ impl Vault {
                 )
             })?;
         if let Some(index) = &index {
-            index.workspace.validate()?;
+            index.workspace.validate_index(upgrading)?;
+            if upgrading {
+                verify_images(&meta, &index.workspace)?;
+            }
             if serde_json::to_vec(&index.workspace)
                 .map_err(|e| e.to_string())?
                 .len()
@@ -395,20 +544,11 @@ impl Vault {
             {
                 return Err(t("Workspace exceeds 64 MiB.", "Thư viện vượt 64 MiB.").into());
             }
-            validate_documents(&index.workspace, &index.documents)?;
+            validate_paths(&index.workspace, &index.documents, upgrading)?;
         }
         let mut files = Files::new();
         let mut remaining = MAX_SNAPSHOT_BYTES;
         scan(&root, "", &mut files, &mut remaining, 0)?;
-        let legacy = if location.migrate
-            && index.is_none()
-            && files.is_empty()
-            && self.legacy.try_exists().map_err(io)?
-        {
-            storage::load_legacy(&self.legacy)?
-        } else {
-            None
-        };
         let documents = index.iter().flat_map(|i| i.documents.iter());
         let tracked = documents
             .clone()
@@ -423,7 +563,7 @@ impl Vault {
         *session = Some(Session {
             journal,
             writable: false,
-            legacy: legacy.clone(),
+            old_metadata,
             tracked,
             external,
             root,
@@ -433,7 +573,7 @@ impl Vault {
         Ok(Loaded {
             index,
             files,
-            legacy,
+            upgrading,
         })
     }
 }
@@ -441,6 +581,10 @@ impl Vault {
 // Validate both directions before trusting an index read from disk. A broken
 // mapping must never turn into a rename or deletion during reconciliation.
 fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<()> {
+    validate_paths(workspace, documents, false)
+}
+
+fn validate_paths(workspace: &Workspace, documents: &[Document], upgrading: bool) -> Result<()> {
     let mut remaining: BTreeMap<_, _> = workspace.notes.iter().map(|n| (&n.id, n)).collect();
     let mut paths = HashSet::new();
     let mut size = 0;
@@ -453,9 +597,12 @@ fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<(
             return Err(t("Invalid file index.", "Chỉ mục tệp không hợp lệ.").into());
         }
         if let Some(path) = &doc.path {
-            if path
-                .split('/')
-                .any(|part| part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']))
+            let loose = upgrading && note.folder_id == "rs_notes-root";
+            if loose == path.contains('/')
+                || path.matches('/').count() > 32
+                || path.split('/').any(|part| {
+                    part.is_empty() || part.starts_with('.') || part.contains(['\\', ':'])
+                })
                 || !path.to_lowercase().ends_with(".md")
             {
                 return Err(t(
@@ -464,7 +611,7 @@ fn validate_documents(workspace: &Workspace, documents: &[Document]) -> Result<(
                 )
                 .into());
             }
-            if !paths.insert(path) {
+            if !paths.insert(path.to_lowercase()) {
                 return Err(t("Duplicate file path.", "Trùng đường dẫn.").into());
             }
             size += doc.markdown.len();
@@ -527,8 +674,13 @@ impl Session {
         }
         let index: Index = serde_json::from_str(self.index.as_ref()?).ok()?;
         let folder = index.workspace.folders.iter().find(|f| f.id == id)?;
-        let members: HashSet<_> = index.workspace.notes.iter()
-            .filter(|n| n.folder_id == id && n.deleted_at.is_none()).map(|n| &n.id).collect();
+        let members: HashSet<_> = index
+            .workspace
+            .notes
+            .iter()
+            .filter(|n| n.folder_id == id && n.deleted_at.is_none())
+            .map(|n| &n.id)
+            .collect();
         let mut dirs = HashSet::new();
         for doc in &index.documents {
             if members.contains(&doc.id) {
@@ -539,7 +691,11 @@ impl Session {
             return None;
         }
         let folder_path = dirs.into_iter().next().unwrap_or(&folder.name);
-        if next.folders.iter().any(|f| f.name.to_lowercase() == folder_path.to_lowercase()) {
+        if next
+            .folders
+            .iter()
+            .any(|f| f.name.to_lowercase() == folder_path.to_lowercase())
+        {
             return None;
         }
         Some(folder_path.to_owned())
@@ -551,7 +707,11 @@ impl Session {
         }
         let mut path = self.root.clone();
         for part in dir.split('/') {
-            if part.is_empty() || part.starts_with('.') || part.contains(['\\', ':']) || part.ends_with(['.', ' ']) {
+            if part.is_empty()
+                || part.starts_with('.')
+                || part.contains(['\\', ':'])
+                || part.ends_with(['.', ' '])
+            {
                 return false;
             }
             path.push(part);
@@ -566,7 +726,17 @@ impl Session {
     }
 
     fn verify_source(&self) -> Result<()> {
-        let path = self.root.join(".rs_notes").join(INDEX);
+        if check_metadata(&self.root)? != self.old_metadata {
+            return Err("Metadata changed".into());
+        }
+        let path = self
+            .root
+            .join(if self.old_metadata {
+                ".rs_notes"
+            } else {
+                ".notes"
+            })
+            .join(INDEX);
         let raw = if path.try_exists().map_err(io)? {
             Some(read(&path, MAX_SNAPSHOT_BYTES * 3)?)
         } else {
@@ -597,9 +767,10 @@ impl Session {
         {
             return Err(t("Data exceeds 64 MiB.", "Dữ liệu vượt 64 MiB.").into());
         }
-        let meta = self.root.join(".rs_notes");
+        let meta = self.root.join(".notes");
         check_dir(&self.root)?;
         check_dir(&meta)?;
+        check_metadata(&self.root)?;
         let index_path = meta.join(INDEX);
         validate_documents(&workspace, &documents)?;
         let next: Files = documents
@@ -734,6 +905,28 @@ impl Session {
 }
 
 #[tauri::command]
+pub(crate) fn read_preferences(vault: State<'_, Vault>) -> Result<Option<String>> {
+    let path = vault.config.with_file_name("preferences.json");
+    if !path.try_exists().map_err(io)? {
+        return Ok(None);
+    }
+    read(&path, 65536).map(Some)
+}
+
+#[tauri::command]
+pub(crate) fn save_preferences(vault: State<'_, Vault>, preferences: String) -> Result<()> {
+    if preferences.len() > 65536
+        || !serde_json::from_str::<serde_json::Value>(&preferences).is_ok_and(|v| v.is_object())
+    {
+        return Err("Invalid preferences".into());
+    }
+    write_atomic(
+        &vault.config.with_file_name("preferences.json"),
+        &preferences,
+    )
+}
+
+#[tauri::command]
 pub(crate) fn vault_status(vault: State<'_, Vault>) -> Result<Status> {
     let active = vault.location()?.map(|l| l.root);
     Ok(Status {
@@ -742,12 +935,16 @@ pub(crate) fn vault_status(vault: State<'_, Vault>) -> Result<Status> {
             .and_then(|root| vault.snapshot_info(root).ok().flatten()),
         active,
         suggested: vault.suggested.clone(),
-        legacy: vault.legacy.is_file(),
+        populated: populated(&vault.suggested).unwrap_or(true),
     })
 }
 
 #[tauri::command]
-pub(crate) async fn choose_vault(app: tauri::AppHandle, suggested: bool) -> Result<bool> {
+pub(crate) async fn choose_vault(
+    app: tauri::AppHandle,
+    suggested: bool,
+    existing: bool,
+) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         let vault = app.state::<Vault>();
         let root = if suggested {
@@ -766,6 +963,9 @@ pub(crate) async fn choose_vault(app: tauri::AppHandle, suggested: bool) -> Resu
             };
             folder.into_path().map_err(|e| e.to_string())?
         };
+        if !existing && populated(&root)? {
+            return Err(t("This folder contains data. Open it as an existing library or choose an empty folder.", "Thư mục đã có dữ liệu. Hãy mở kho đã có hoặc chọn thư mục trống.").into());
+        }
         vault.choose(root)?;
         Ok(true)
     })
@@ -861,10 +1061,15 @@ pub(crate) async fn save_workspace(
     tauri::async_runtime::spawn_blocking(move || {
         let vault = app.state::<Vault>();
         let mut guard = vault.session.lock().map_err(|e| e.to_string())?;
-        let session = guard.as_mut().ok_or(t("Reopen the notes folder.", "Hãy mở lại thư mục."))?;
-        let directory = remove_folder_id.as_ref().and_then(|id| session.removed_directory(id, &workspace));
+        let session = guard
+            .as_mut()
+            .ok_or(t("Reopen the notes folder.", "Hãy mở lại thư mục."))?;
+        let directory = remove_folder_id
+            .as_ref()
+            .and_then(|id| session.removed_directory(id, &workspace));
         session.save(workspace, documents)?;
-        Ok(remove_folder_id.is_none() || directory.is_some_and(|dir| session.remove_empty_directory(&dir)))
+        Ok(remove_folder_id.is_none()
+            || directory.is_some_and(|dir| session.remove_empty_directory(&dir)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -903,16 +1108,162 @@ mod tests {
     }
 
     #[test]
+    fn empty_vault_reopens_without_loose_files_or_built_in_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = vault_at(tmp.path());
+        let root = vault.suggested.clone();
+        fs::write(root.join("Ngoài.md"), "ngoài").unwrap();
+        for _ in 0..3 {
+            let reopened = Vault::new(tmp.path().join("app"), root.clone());
+            let data = reopened.load().unwrap();
+            let w = data.index.unwrap().workspace;
+            assert!(w.folders.is_empty() && w.notes.is_empty() && w.tags.is_empty());
+            assert!(data.files.is_empty());
+            assert!(
+                !root.join(".notes/assets").exists() && !root.join(".notes/originals").exists()
+            );
+            assert_eq!(fs::read_to_string(root.join("Ngoài.md")).unwrap(), "ngoài");
+        }
+        for path in ["Ngoài.md", ".notes/x.md", ".rs_notes/x.md"] {
+            assert!(note_path(&root, path, true).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_choice_and_metadata_conflict_leave_previous_location_intact() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = vault_at(tmp.path());
+        let old = fs::read(&vault.config).unwrap();
+        let root = tmp.path().join("second");
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+        assert!(vault.choose(root.clone()).is_err());
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        for name in [".notes", ".rs_notes"] {
+            fs::create_dir(root.join(name)).unwrap();
+            let path = root.join(name).join(INDEX);
+            assert!(vault.export(&path, "unwanted").is_err());
+            assert!(!path.exists());
+        }
+        assert!(vault
+            .choose(root.clone())
+            .unwrap_err()
+            .contains(".rs_notes"));
+        assert_eq!(fs::read(&vault.config).unwrap(), old);
+        assert!(root.join(".notes").exists() && root.join(".rs_notes").exists());
+    }
+
+    #[test]
+    fn explicit_upgrade_checks_assets_and_resumes_after_metadata_rename() {
+        use sha2::{Digest, Sha256};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("old");
+        let meta = root.join(".rs_notes");
+        fs::create_dir_all(meta.join("assets")).unwrap();
+        fs::create_dir_all(root.join("Thử")).unwrap();
+        let bytes = b"\x89PNG\r\n\x1a\nold";
+        let key = format!("{}.png", backup::hex(&Sha256::digest(bytes)));
+        let mut workspace = sample();
+        workspace.tags.push(storage::Tag {
+            id: "t".into(),
+            name: "Lịch".into(),
+            color: 4,
+            shade: None,
+        });
+        workspace.notes[0].tag_ids.push("t".into());
+        workspace.notes[0].content = json!({"type":"doc","content":[{"type":"paragraph","content":[
+            {"type":"noteLink","attrs":{"id":"2","label":"Đích"}},
+            {"type":"noteImage","attrs":{"key":key,"caption":"ảnh","width":50}}]}]});
+        let mut trash = workspace.notes[0].clone();
+        trash.id = "2".into();
+        trash.deleted_at = Some(trash.created_at.clone());
+        workspace.notes.push(trash);
+        let text = format!("![ảnh](../.rs_notes/assets/{key} \"50%\")");
+        let path = "Thử/Kế hoạch.md";
+        let index = Index {
+            workspace: workspace.clone(),
+            documents: vec![
+                doc(path, &text),
+                Document {
+                    id: "2".into(),
+                    path: None,
+                    markdown: text.clone(),
+                    external: false,
+                },
+            ],
+        };
+        let raw = serde_json::to_string(&index).unwrap();
+        fs::write(meta.join(INDEX), &raw).unwrap();
+        fs::write(root.join(path), &text).unwrap();
+        fs::write(root.join("loose.md"), &text).unwrap();
+        let app = tmp.path().join("Notes");
+        let vault = Vault::new(app.clone(), root.clone());
+        assert!(vault.location().unwrap().is_none());
+        vault.choose(root.clone()).unwrap();
+        assert!(vault.preview().is_err());
+        assert!(!vault.snapshot_path(&root).unwrap().exists());
+        fs::write(meta.join("assets").join(&key), bytes).unwrap();
+        let old_journal = tmp
+            .path()
+            .join("dev.moc.notes/upgrade-0.2.0")
+            .join(vault.snapshot_path(&root).unwrap().file_name().unwrap())
+            .join("pending.json");
+        fs::create_dir_all(old_journal.parent().unwrap()).unwrap();
+        fs::write(&old_journal, "unresolved").unwrap();
+        assert!(vault.preview().is_err());
+        assert_eq!(fs::read_to_string(&old_journal).unwrap(), "unresolved");
+        fs::remove_file(old_journal).unwrap();
+        assert!(vault.preview().unwrap().upgrading);
+        let info = vault.confirm("{}").unwrap();
+        assert_eq!(
+            fs::read_to_string(info.path.join("payload/vault/.rs_notes/workspace.json")).unwrap(),
+            raw
+        );
+        assert!(!meta.exists() && !vault.config.exists());
+        drop(vault);
+        let vault = Vault::new(app, root.clone());
+        vault.choose(root.clone()).unwrap();
+        assert!(vault.preview().unwrap().upgrading);
+        vault.confirm("{}").unwrap();
+        let mut documents = index.documents;
+        for d in &mut documents {
+            d.markdown = d.markdown.replace(".rs_notes/", ".notes/");
+        }
+        vault
+            .session
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .save(workspace.clone(), documents)
+            .unwrap();
+        vault.finish_open().unwrap();
+        let data = vault.load().unwrap();
+        assert!(!data.upgrading);
+        assert_eq!(data.index.unwrap().workspace, workspace);
+        assert_eq!(data.files[path], text.replace(".rs_notes/", ".notes/"));
+        assert_eq!(fs::read_to_string(root.join("loose.md")).unwrap(), text);
+        let copy = vault.restore_copy(&root, tmp.path()).unwrap();
+        assert_eq!(
+            fs::read_to_string(copy.join("vault/.rs_notes/workspace.json")).unwrap(),
+            raw
+        );
+    }
+
+    #[test]
     fn directory_cleanup_is_scoped_and_empty_only() {
         let dir = tempfile::tempdir().unwrap();
         let vault = vault_at(dir.path());
         let mut guard = vault.session.lock().unwrap();
         let session = guard.as_mut().unwrap();
-        session.save(sample(), vec![doc("Thử/a.md", "hello")]).unwrap();
+        session
+            .save(sample(), vec![doc("Thử/a.md", "hello")])
+            .unwrap();
         let mut next = sample();
         next.notes.clear();
-        next.folders[0].id = "rs_notes-root".into();
-        next.folders[0].name = "Root".into();
+        next.folders.clear();
         assert!(session.removed_directory("rs_notes-root", &next).is_none());
         let path = session.removed_directory("a", &next).unwrap();
         assert!(!session.remove_empty_directory(&path));
@@ -920,13 +1271,14 @@ mod tests {
         let hidden = session.root.join("Thử/.keep");
         fs::write(&hidden, "preserve").unwrap();
         assert!(!session.remove_empty_directory(&path));
-        assert!(!session.remove_empty_directory(".rs_notes"));
+        assert!(!session.remove_empty_directory(".notes"));
         assert!(!session.remove_empty_directory("../notes"));
         assert!(hidden.exists());
         fs::remove_file(hidden).unwrap();
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(session.root.join("Thử"), session.root.join("alias")).unwrap();
+            std::os::unix::fs::symlink(session.root.join("Thử"), session.root.join("alias"))
+                .unwrap();
             assert!(!session.remove_empty_directory("alias"));
         }
         assert!(session.remove_empty_directory(&path));
@@ -939,9 +1291,14 @@ mod tests {
         let vault = vault_at(dir.path());
         let note = vault.suggested.join("Note.MD");
         vault.export(&note, "original").unwrap();
-        let index = vault.suggested.join(".rs_notes/workspace.json");
+        let index = vault.suggested.join(".notes/workspace.json");
         let before = fs::read(&vault.config).unwrap();
-        for path in [&note, &index, &vault.config, &vault.legacy] {
+        for path in [
+            &note,
+            &index,
+            &vault.config,
+            &vault.config.with_file_name("moc-notes.sqlite3"),
+        ] {
             assert!(vault.export(path, "overwrite").is_err());
         }
         #[cfg(unix)]
@@ -952,7 +1309,7 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(note).unwrap(), "original");
         assert_eq!(fs::read(&vault.config).unwrap(), before);
-        assert!(!index.exists());
+        assert!(index.exists());
         let backup = vault.suggested.join("backup.json");
         vault.export(&backup, "{}").unwrap();
         vault.export(&backup, "updated").unwrap();
@@ -963,12 +1320,12 @@ mod tests {
     fn inconsistent_index_is_rejected_before_reconciliation() {
         let dir = tempfile::tempdir().unwrap();
         let vault = vault_at(dir.path());
-        let path = vault.suggested.join(".rs_notes/workspace.json");
+        let path = vault.suggested.join(".notes/workspace.json");
         let mut workspace = sample();
         let mut other = workspace.notes[0].clone();
         other.id = "2".into();
         workspace.notes.push(other);
-        let first = doc("one.md", "original");
+        let first = doc("Thử/one.md", "original");
         let mut second = first.clone();
         second.id = "2".into();
         let mut index = Index {
@@ -984,7 +1341,7 @@ mod tests {
         rejects(&index);
         index.documents[1].path = None;
         rejects(&index);
-        index.documents[1].path = Some("two.md".into());
+        index.documents[1].path = Some("Thử/two.md".into());
         index.documents[1].id = "1".into();
         rejects(&index);
         index.documents.pop();
@@ -1004,18 +1361,18 @@ mod tests {
                 .unwrap()
                 .save(data, docs)
         };
-        let path = vault.suggested.join("Note.md");
-        save(sample(), vec![doc("Note.md", "original")]).unwrap();
+        let path = vault.suggested.join("Thử/Note.md");
+        save(sample(), vec![doc("Thử/Note.md", "original")]).unwrap();
         fs::remove_file(&path).unwrap();
 
         // Before reload, unrelated saves skip unchanged files and edits conflict.
-        save(sample(), vec![doc("Note.md", "original")]).unwrap();
+        save(sample(), vec![doc("Thử/Note.md", "original")]).unwrap();
         assert!(!path.exists());
-        assert!(save(sample(), vec![doc("Note.md", "edited")]).is_err());
+        assert!(save(sample(), vec![doc("Thử/Note.md", "edited")]).is_err());
 
         // A stale snapshot must not recreate the missing file after a scan either.
         assert!(vault.load().unwrap().files.is_empty());
-        assert!(save(sample(), vec![doc("Note.md", "original")]).is_err());
+        assert!(save(sample(), vec![doc("Thử/Note.md", "original")]).is_err());
         let mut empty = sample();
         empty.notes.clear();
         save(empty.clone(), vec![]).unwrap();
@@ -1032,11 +1389,11 @@ mod tests {
         let vault = vault_at(dir.path());
         let mut guard = vault.session.lock().unwrap();
         let s = guard.as_mut().unwrap();
-        let file = s.root.join("a.md");
-        s.save(sample(), vec![doc("a.md", "old")]).unwrap();
+        let file = s.root.join("Thử/a.md");
+        s.save(sample(), vec![doc("Thử/a.md", "old")]).unwrap();
         assert!(s.apply_changes(sample().notes, vec![]).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), "old");
-        s.apply_changes(sample().notes, vec![doc("a.md", "new")])
+        s.apply_changes(sample().notes, vec![doc("Thử/a.md", "new")])
             .unwrap();
         s.verify_source().unwrap();
         let tmp = s.root.join("tmp");
@@ -1044,12 +1401,12 @@ mod tests {
         fs::rename(&tmp, &file).unwrap();
         assert!(s.verify_source().is_err());
         assert!(s
-            .apply_changes(sample().notes, vec![doc("a.md", "stale")])
+            .apply_changes(sample().notes, vec![doc("Thử/a.md", "stale")])
             .is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), "outside");
-        fs::rename(&file, s.root.join("b.md")).unwrap();
+        fs::rename(&file, s.root.join("Thử/b.md")).unwrap();
         assert!(s.verify_source().is_err());
-        fs::remove_file(s.root.join("b.md")).unwrap();
+        fs::remove_file(s.root.join("Thử/b.md")).unwrap();
         assert!(s.verify_source().is_err());
     }
 
@@ -1067,7 +1424,7 @@ mod tests {
                 .save(data, vec![file])
         };
         let first = "Thử/Ví dụ.md";
-        let second = "Mới.md";
+        let second = "Thử/Mới.md";
         save(sample(), doc(first, "xin chào")).unwrap();
         assert_eq!(vault.load().unwrap().files[first], "xin chào");
         save(sample(), doc(second, "xin chào")).unwrap();
@@ -1083,7 +1440,7 @@ mod tests {
         assert!(save(sample(), doc(first, "new")).is_err());
         assert_eq!(vault.load().unwrap().files[first], "external");
         save(sample(), doc(first, "normalized")).unwrap();
-        let backup = fs::read_dir(vault.suggested.join(".rs_notes/originals"))
+        let backup = fs::read_dir(vault.suggested.join(".notes/originals"))
             .unwrap()
             .next()
             .unwrap()
@@ -1098,7 +1455,7 @@ mod tests {
         for name in [
             "../escape.md",
             "/tmp/a.md",
-            ".rs_notes/secret.md",
+            ".notes/secret.md",
             "C:/a.md",
             "folder/../../b.md",
             "a.txt",
@@ -1110,7 +1467,8 @@ mod tests {
             std::os::unix::fs::symlink(dir.path(), vault.suggested.join("link")).unwrap();
             assert!(note_path(&vault.suggested, "link/out.md", true).is_err());
         }
-        let target = vault.suggested.join("other.md");
+        fs::create_dir(vault.suggested.join("Thử")).unwrap();
+        let target = vault.suggested.join("Thử/other.md");
         fs::write(&target, "user text").unwrap();
         let save = |path| {
             vault
@@ -1121,30 +1479,28 @@ mod tests {
                 .unwrap()
                 .save(sample(), vec![doc(path, "different")])
         };
-        assert!(save("other.md").is_err());
+        assert!(save("Thử/other.md").is_err());
         vault.load().unwrap();
-        assert!(save("new.md").is_err());
+        assert!(save("Thử/new.md").is_err());
         assert_eq!(fs::read_to_string(target).unwrap(), "user text");
     }
 
     #[test]
-    fn migration_reads_sqlite_without_writing_or_reimporting() {
+    fn old_config_and_sqlite_are_never_imported() {
         let dir = tempfile::tempdir().unwrap();
+        let previous = dir.path().join("dev.moc.notes");
+        fs::create_dir(&previous).unwrap();
+        fs::write(previous.join("vault.json"), "old").unwrap();
+        fs::write(previous.join("moc-notes.sqlite3"), "legacy").unwrap();
         let vault = vault_at(dir.path());
-        let db = storage::Database::new(vault.legacy.clone());
-        db.with_connection(|c| storage::save(c, &sample())).unwrap();
-        drop(db);
-        let before = fs::read(&vault.legacy).unwrap();
-        assert_eq!(vault.load().unwrap().legacy, Some(sample()));
-        vault
-            .session
-            .lock()
-            .unwrap()
-            .as_mut()
-            .unwrap()
-            .save(sample(), vec![doc("new.md", "content")])
-            .unwrap();
-        assert!(vault.load().unwrap().legacy.is_none());
-        assert_eq!(fs::read(&vault.legacy).unwrap(), before);
+        assert!(vault.preview().unwrap().files.is_empty());
+        assert_eq!(
+            fs::read_to_string(previous.join("vault.json")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            fs::read_to_string(previous.join("moc-notes.sqlite3")).unwrap(),
+            "legacy"
+        );
     }
 }

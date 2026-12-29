@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixture';
 
 const settings = (page: Page) => page.locator('.settings-button');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -9,6 +9,7 @@ test('English and Pleiades are defaults, language changes preserve notes and the
   await expect(page.getByLabel('Note title')).toHaveText('A quiet space for ideas');
   const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
   await expect.poll(accent).toBe('#bdabff');
+  await page.locator('.folder-items .nav-item').first().click();
   await button(page, 'New note (Ctrl+N)').click();
   const editor = page.getByRole('textbox', { name: 'Note content' });
   const original = await editor.elementHandle();
@@ -37,7 +38,7 @@ test('English and Pleiades are defaults, language changes preserve notes and the
 });
 
 test('an existing Amber preference remains selected', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('moc-notes.preferences.v1', JSON.stringify({ accent: 'amber' })));
+  await page.addInitScript(() => localStorage.setItem('notes.preferences.v2', JSON.stringify({ accent: 'amber' })));
   await page.goto('/');
   await settings(page).click();
   await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
@@ -79,7 +80,7 @@ test('search stays centered and controls stay in their corners across layout and
 
 test('both columns slide, become inert when closed, and honor reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.addInitScript(() => localStorage.setItem('moc-notes.preferences.v1', JSON.stringify({ folders: false })));
+  await page.addInitScript(() => localStorage.setItem('notes.preferences.v2', JSON.stringify({ folders: false })));
   await page.goto('/');
   const folder = page.locator('#folder-panel');
   const list = page.locator('#notes-panel');
@@ -109,9 +110,9 @@ test('both columns slide, become inert when closed, and honor reduced motion', a
 test('large libraries keep group labels and selection across unmounted rows', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('Note title')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('moc-notes.workspace.v1'))).toBeTruthy();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('notes.workspace.v2'))).toBeTruthy();
   await page.evaluate(() => {
-    const key = 'moc-notes.workspace.v1';
+    const key = 'notes.workspace.v2';
     const data = JSON.parse(localStorage.getItem(key)!);
     data.notes = Array.from({ length: 500 }, (_, i) => ({
       ...data.notes[0], id: 'note-' + i, title: 'Entry ' + i, pinned: false, deletedAt: null,
