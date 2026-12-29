@@ -220,10 +220,12 @@ Tiêu đề là trường riêng dùng để đặt tên tệp Markdown. Nhấn 
 
 Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình xem trước. Cũng có thể nhấp chuột phải vào khoảng trống trong danh sách và chọn **Bố cục các cột**. Cửa sổ ghi nhớ bố cục và độ rộng. Kéo mép cột hướng vào vùng soạn thảo để đổi độ rộng. Khi thu nhỏ cửa sổ, ứng dụng tạm ẩn cột thiếu chỗ.
 
+Nút **Ghi chú mới** và Ctrl+N đưa con trỏ về tiêu đề nếu ghi chú đang mở còn trống. Ghi chú chỉ có ảnh, bảng hoặc đường phân cách vẫn được tính là có nội dung.
+
 Nhấn Ctrl+Shift+F để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
 
 - Mở cột thư mục để tạo thẻ và lọc theo thẻ. **Chưa phân loại** luôn hiển thị ghi chú chưa có thẻ. Chọn nhiều ghi chú bằng Ctrl hoặc Shift rồi nhấp chuột phải và chọn **Gắn thẻ**. Chọn lại một thẻ đã đánh dấu để gỡ khỏi cả nhóm.
-- Trỏ vào một ghi chú trong danh sách và nhấn biểu tượng thẻ kèm dấu + để gắn hoặc tạo thẻ ngay tại đó. Nhấn tên thẻ để gỡ, đổi sang thẻ khác, đổi tên hoặc màu. Nút **+N** mở các thẻ còn lại. Đổi tên và xóa thẻ áp dụng cho cả kho. Gỡ hoặc thay thẻ chỉ áp dụng cho ghi chú đó.
+- Trỏ vào một ghi chú trong danh sách và nhấn biểu tượng thẻ kèm dấu + để gắn hoặc tạo thẻ ngay tại đó. Nhấn tên thẻ trong danh sách hoặc dưới tiêu đề rồi chọn thẻ thay thế. Nhấp chuột phải để xem ghi chú cùng thẻ, gỡ thẻ, đổi tên hoặc đổi màu. Nút **+N** mở các thẻ còn lại. Đổi tên và xóa thẻ áp dụng cho cả kho. Gỡ hoặc thay thẻ chỉ áp dụng cho ghi chú đó.
 - Bôi đen văn bản để chọn màu chữ hoặc màu nền. Nhấp chuột phải để mở lệnh phù hợp với văn bản, liên kết, ảnh hoặc bảng. Dùng → và ← để vào và ra khỏi menu con.
 - Gõ `[[` và một phần tên để liên kết hoặc tạo ghi chú. Nhấp vào liên kết để mở đích, rồi mở **Được liên kết từ** để quay về. Liên kết dùng mã ghi chú nên vẫn mở được sau khi đổi tên hoặc di chuyển trong ứng dụng. Nhãn hiển thị giữ tên lúc chèn.
 - Dán ảnh, kéo ảnh vào nội dung hoặc dùng **Chèn → Hình ảnh**. Hỗ trợ PNG, JPEG, GIF và WebP tối đa 12 MiB mỗi ảnh. Nhấp để xem lớn, nhấp chuột phải để thêm chú thích, đổi kích thước, sao chép, lưu hoặc gỡ ảnh.

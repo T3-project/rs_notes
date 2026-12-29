@@ -13,6 +13,56 @@ test.beforeEach(async ({ page }) => {
   await expect(title(page)).toBeVisible();
 });
 
+test('New note and Ctrl+N reuse the active blank note only', async ({ page }) => {
+  const create = button(page, 'New note (Ctrl+N)');
+  const cards = page.locator('.note-card');
+  await create.dblclick();
+  await expect(cards).toHaveCount(5);
+  const original = await body(page).elementHandle();
+  await body(page).click();
+  await page.keyboard.press('Control+n');
+  await expect(title(page)).toBeFocused();
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  await expect(cards).toHaveCount(5);
+  await title(page).fill('Title only');
+  await create.click();
+  await expect(cards).toHaveCount(6);
+  await body(page).fill('Body only');
+  await page.keyboard.press('Control+n');
+  await expect(cards).toHaveCount(7);
+  await create.click();
+  await expect(cards).toHaveCount(7);
+  await expect(title(page)).toBeFocused();
+});
+
+test('click a tag below the title to replace just that tag and keep the note open', async ({ page }) => {
+  const chips = page.locator('.note-tags button:not([aria-label])');
+  const original = await title(page).innerText();
+  for (const name of ['Todo', 'Project', 'Done']) {
+    await page.locator('.note-tags').getByLabel('Assign tags').click();
+    await action(page, 'New tag…');
+    await page.getByLabel('Tag name').fill(name);
+    await button(page, 'Save').click();
+  }
+  await chips.last().click({ button: 'right' });
+  await action(page, 'Remove from note');
+  await chips.first().click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Done', 'New tag…']);
+  await page.keyboard.press('Escape');
+  await expect(chips).toHaveText(['Todo', 'Project']);
+  await chips.first().click();
+  await action(page, 'Done');
+  await expect(chips).toHaveText(['Done', 'Project']);
+  await expect(title(page)).toHaveText(original);
+  await expect(page.locator('.note-card')).toHaveCount(4);
+  await save(page);
+  await page.reload();
+  await expect(chips).toHaveText(['Done', 'Project']);
+  await chips.first().click({ button: 'right' });
+  await action(page, 'Show tagged notes');
+  await expect(page.locator('.note-card')).toHaveCount(1);
+});
+
 test('title preedit and Enter, search preview, IME cancellation and explicit selection', async ({ page }) => {
   await page.keyboard.press('Control+n');
   await expect(title(page)).toBeFocused();

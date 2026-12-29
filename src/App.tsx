@@ -25,7 +25,7 @@ import { ColumnResizer } from './components/ColumnResizer';
 import { DEFAULT_COLUMN_WIDTHS, fitColumnWidths, normalizeColumnWidths, panelPositions, readPanelOrder, type ColumnWidths, type PanelOrder } from './lib/column-layout';
 import { normalizeZoom, useAppZoom } from '@pleiades/desktop';
 import { docToMarkdown, docToPlainText } from './lib/export';
-import { ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, noteGroup, validateWorkspace, matchesTag, updateTags, visibleNotes } from './lib/model';
+import { ROOT_FOLDER, MAX_FOLDERS, MAX_NOTES, MAX_SNAPSHOT_BYTES, mergeBackup, newNote, isBlankNote, noteGroup, validateWorkspace, matchesTag, updateTags, visibleNotes } from './lib/model';
 import { SaveQueue } from './lib/save-queue';
 import { installSmoothScroll } from './lib/smooth-scroll';
 import { type BackupInfo, exportFile, loadWorkspace, native, PREFERENCES_KEY, saveBrowserSnapshot, saveWorkspace } from './lib/storage';
@@ -287,6 +287,13 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
   const changeView = (next: View) => { clearSelection(); setView(next); setQuery(''); setSelectedId(''); setMenu(null); };
   useEffect(() => { if (!showNotes) clearSelection(); }, [showNotes, clearSelection]);
 
+  const startWriting = useCallback(() => {
+    clearSelection();
+    setMenu(null);
+    setQuery('');
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.editor-title')?.focus());
+  }, [clearSelection]);
+
   const createInFolder = useCallback((target?: string, copies?: Note[]) => {
     const current = workspaceRef.current;
     if (!current) return;
@@ -304,13 +311,15 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       return;
     }
     commit(() => next);
-    clearSelection();
-    setSelectedId(added[0].id); setQuery(''); setMenu(null);
+    setSelectedId(added[0].id);
     if (target) setView(`folder:${target}`);
     else if (!view.startsWith('folder:') && !view.startsWith('tag:') && view !== 'untagged') setView('all');
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.editor-title')?.focus());
-  }, [commit, view, clearSelection]);
-  const createNote = useCallback(() => createInFolder(), [createInFolder]);
+    startWriting();
+  }, [commit, view, startWriting]);
+  const createNote = useCallback(() => {
+    if (selected && !selected.deletedAt && isBlankNote(selected)) startWriting();
+    else createInFolder();
+  }, [selected, createInFolder, startWriting]);
 
   const backup = useCallback(async () => {
     const current = workspaceRef.current;
@@ -563,17 +572,21 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     ] : []),
     ...manageTag(tag),
   ];
+  const replacements = (tag: Tag, note: Note, includeAssigned = false): Action[] => {
+    const keys = new Set([note.id]);
+    return [
+      ...tags.filter(other => other.id !== tag.id && (includeAssigned || !note.tagIds?.includes(other.id))).map(other => ({
+        label: other.name, color: tone(other.color), checked: note.tagIds?.includes(other.id),
+        run: () => changeTags(keys, tag.id, other.id),
+      })),
+      { label: t('New tag…', 'Thẻ mới…'), group: true, icon: Plus, run: () => editTag(undefined, keys, tag.id) },
+    ];
+  };
   const attachedTagActions = (tag: Tag, note: Note): Action[] => {
     const keys = new Set([note.id]);
     return [
       { label: t('Show tagged notes', 'Xem ghi chú cùng thẻ'), icon: Tags, run: () => changeView(`tag:${tag.id}`) },
-      { label: t('Replace tag', 'Đổi sang thẻ khác'), icon: ArrowLeftRight, children: [
-        ...tags.filter(other => other.id !== tag.id).map(other => ({
-          label: other.name, color: tone(other.color), checked: note.tagIds?.includes(other.id),
-          run: () => changeTags(keys, tag.id, other.id),
-        })),
-        { label: t('New tag…', 'Thẻ mới…'), group: true, icon: Plus, run: () => editTag(undefined, keys, tag.id) },
-      ] },
+      { label: t('Replace tag', 'Đổi sang thẻ khác'), icon: ArrowLeftRight, children: replacements(tag, note, true) },
       { label: t('Remove from note', 'Gỡ khỏi ghi chú'), icon: X, run: () => changeTags(keys, tag.id) },
       ...manageTag(tag),
     ];
@@ -593,6 +606,16 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
       }] : []),
     ];
   };
+  const tagButton = (tag: Tag, note: Note, onCard = false) => (
+    <button key={tag.id} className={onCard ? 'card-tag' : undefined} title={tag.name} style={{ color: tone(tag.color) }}
+      disabled={onCard && !!note.deletedAt} aria-haspopup={note.deletedAt ? undefined : 'menu'}
+      onClick={e => note.deletedAt
+        ? changeView(`tag:${tag.id}`)
+        : openActions(e, t('Replace tag', 'Đổi sang thẻ khác') + ' · ' + tag.name, replacements(tag, note))}
+      onContextMenu={e => openActions(e, tag.name, note.deletedAt ? manageTag(tag) : attachedTagActions(tag, note))}>
+      {tag.name}
+    </button>
+  );
   const cardTags = (note: Note) => {
     const assigned = note.tagIds ?? [];
     const limit = listLayout.notesWidth < 265 ? 1 : 2;
@@ -601,12 +624,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
     const open = (e: React.MouseEvent<HTMLElement>) => openActions(e, label, assignTags(keys));
     return <>
       {!!assigned.length && <div className="card-tags">
-        {assigned.slice(0, limit).map(id => {
-          const tag = tagsById.get(id)!;
-          const actions = (e: React.MouseEvent<HTMLElement>) => openActions(e, tag.name, attachedTagActions(tag, note));
-          return <button key={id} className="card-tag" title={tag.name} style={{ color: tone(tag.color) }}
-            disabled={!!note.deletedAt} aria-haspopup="menu" onClick={actions} onContextMenu={actions}>{tag.name}</button>;
-        })}
+        {assigned.slice(0, limit).map(id => tagButton(tagsById.get(id)!, note, true))}
         {assigned.length > limit && <button className="tag-overflow" disabled={!!note.deletedAt}
           title={assigned.slice(limit).map(id => tagsById.get(id)?.name).join(', ')}
           aria-label={t('All assigned tags', 'Tất cả thẻ đã gắn')}
@@ -864,9 +882,7 @@ function NotesWorkspace({ preferences, theme, setTheme, accent, setAccent }: {
         {selected.deletedAt && <div className="trash-banner"><Trash2 size={15} /><span>{multiple ? countLabel : t('This note is in Trash.', 'Ghi chú này đang ở trong thùng rác.')}</span><button onClick={() => restoreNotes(ids)}>{t('Restore', 'Khôi phục')}</button><button className="danger" onClick={() => setModal({ type: 'delete', ids })}>{t('Delete permanently', 'Xoá vĩnh viễn')}</button></div>}
         <RichEditor toolbarEnd={focusButton} key={selected.id} noteId={selected.id} content={selected.content} title={selected.title} editable={!selected.deletedAt}
           tags={<div className="note-tags">
-            {tags.filter(tag=>selected.tagIds?.includes(tag.id)).map(tag=>
-              <button key={tag.id} style={{color:tone(tag.color)}} onClick={()=>changeView(`tag:${tag.id}`)}
-                onContextMenu={e=>openActions(e,tag.name,selected.deletedAt ? manageTag(tag) : attachedTagActions(tag, selected))}>{tag.name}</button>)}
+            {selected.tagIds?.map(id => tagButton(tagsById.get(id)!, selected))}
             {!selected.deletedAt && <button aria-label={t('Assign tags','Gắn thẻ')}
               onClick={e=>openActions(e,t('Tags','Thẻ'),assignTags(new Set([selected.id])))}><Tags size={14}/> +</button>}
           </div>}
