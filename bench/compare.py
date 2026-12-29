@@ -7,7 +7,9 @@ import sys
 
 def snapshot(root):
     result = {}
-    index = root / '.rs_notes/workspace.json'
+    index = root / '.notes/workspace.json'
+    if not index.exists():
+        index = root / '.rs_notes/workspace.json'
     for path in sorted(root.rglob('*')):
         key = path.relative_to(root).as_posix()
         if path.is_symlink():

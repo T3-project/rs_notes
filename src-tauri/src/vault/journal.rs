@@ -67,7 +67,7 @@ pub(super) fn recover(root: &Path, path: &Path) -> Result<()> {
     check_dir(path.parent().unwrap())?;
     let pending: Pending =
         serde_json::from_str(&read(path, MAX_SNAPSHOT_BYTES * 8)?).map_err(|e| e.to_string())?;
-    let index = root.join(".rs_notes").join(INDEX);
+    let index = root.join(".notes").join(INDEX);
     let actual = if index.try_exists().map_err(io)? {
         Some(hash(&read(&index, MAX_SNAPSHOT_BYTES * 3)?))
     } else {
@@ -110,21 +110,22 @@ pub(super) fn recover(root: &Path, path: &Path) -> Result<()> {
 fn interrupted_batch_resumes_without_overwriting_external_edits() {
     let d = tempfile::tempdir().unwrap();
     let root = d.path();
-    fs::create_dir(root.join(".rs_notes")).unwrap();
+    fs::create_dir(root.join(".notes")).unwrap();
     let journal = root.join("pending");
-    let a = root.join("a.md");
-    let b = root.join("b.md");
+    fs::create_dir(root.join("A")).unwrap();
+    let a = root.join("A/a.md");
+    let b = root.join("A/b.md");
     let pending = Pending {
         before: None,
         after: hash("commit"),
         changes: vec![
             Change {
-                name: "a.md".into(),
+                name: "A/a.md".into(),
                 before: Some("old".into()),
                 after: None,
             },
             Change {
-                name: "b.md".into(),
+                name: "A/b.md".into(),
                 before: None,
                 after: Some(hash("new")),
             },
@@ -142,7 +143,7 @@ fn interrupted_batch_resumes_without_overwriting_external_edits() {
     assert!(!b.exists());
     create_new(&journal, &raw).unwrap();
     fs::write(&b, "new").unwrap();
-    fs::write(root.join(".rs_notes/workspace.json"), "commit").unwrap();
+    fs::write(root.join(".notes/workspace.json"), "commit").unwrap();
     recover(root, &journal).unwrap();
     assert!(b.exists() && !journal.exists());
 }

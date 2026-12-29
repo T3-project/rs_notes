@@ -22,10 +22,10 @@ def emit(**data):
     print(encode(data).decode(), flush=True)
 
 
-def fixture(root, size):
+def fixture(root, size, metadata=".notes"):
     n = {'heavy': 1000, 'rich': 100}.get(size) or int(size)
     notes, docs = [], []
-    (root / '.rs_notes').mkdir(parents=True)
+    (root / metadata).mkdir(parents=True)
     (root / 'Notes').mkdir()
     for i in range(n):
         title = f'Note{i:05}'
@@ -108,12 +108,12 @@ def run(size, repeats, cycles):
     home = Path(os.environ.get('NOTES_DATA', scratch)) / ('profile-' + size)
     home.mkdir(mode=0o700)
     (home/'run').mkdir(mode=0o700)
-    config = home/'.local/share/dev.moc.notes'
+    config = home/'.local/share/Notes'
     config.mkdir(parents=True)
     root = home/'vault'
     raw, n = fixture(root, size)
-    (config/'vault.json').write_bytes(encode(dict(root=str(root), migrate=False)))
-    index = root/'.rs_notes/workspace.json'
+    (config/'vault.json').write_bytes(encode(dict(root=str(root))))
+    index = root/'.notes/workspace.json'
     first = root/'Notes/Note00000.md'
     original = first.read_bytes()
     for trial in range(-3, repeats):

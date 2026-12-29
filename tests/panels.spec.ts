@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixture';
 
 const menu = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

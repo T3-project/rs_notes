@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixture';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const folder = (page: Page, name: string) => page.locator('.folder-row').filter({ hasText: name });
@@ -13,7 +13,7 @@ async function openDeletion(page: Page, name: string) {
 
 test('legacy Modern settings migrate to floating Pleiades while preserving accent and layout', async ({ page }) => {
   await page.addInitScript(() => {
-    const key = 'moc-notes.preferences.v1';
+    const key = 'notes.preferences.v2';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
       uiStyle:'modern', theme: 'light', accent: 'ocean', folders: true, columnWidths: { folderWidth: 215, notesWidth: 300 },
     }));
@@ -103,7 +103,7 @@ test('Trash remains recoverable through deletion of the source and the restore f
   await expect(page.locator('.note-card')).toHaveCount(3);
 });
 
-test('empty and trash-only folders can be deleted, but the root is protected', async ({ page }) => {
+test('empty and trash-only folders can be deleted, and the last one requires a restore folder', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Add folder').click();
   await page.getByLabel('Folder name').fill('SWA');
@@ -120,11 +120,14 @@ test('empty and trash-only folders can be deleted, but the root is protected', a
   await confirm(page).click();
   for (const name of ['Ideas', 'Personal']) {
     await openDeletion(page, name);
+    if (name === 'Personal') {
+      await expect(confirm(page)).toBeDisabled();
+      await page.getByLabel('New folder for these notes').fill('Archive');
+    }
     await confirm(page).click();
   }
-  await folder(page, 'Root folder').click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Open folder' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Delete folder' })).toHaveCount(0);
+  await expect(folder(page, 'Archive')).toHaveCount(1);
+  await expect(folder(page, 'Root folder')).toHaveCount(0);
 });
 
 test('compact view exposes folder deletion through the list menu', async ({ page }) => {

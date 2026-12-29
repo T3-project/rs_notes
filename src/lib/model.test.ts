@@ -178,11 +178,11 @@ describe('non-destructive backup import', () => {
   });
 });
 
-it('preserves Vietnamese distinctions and the actual root when importing', () => {
+it('preserves Vietnamese distinctions and drops the virtual root when importing', () => {
   const incoming = workspace([]);
   incoming.folders = [{id:'a',name:'Ma'}, {id:'b',name:'Má'}, {id:'rs_notes-root',name:'Root'}];
-  expect(mergeBackup(workspace([]),incoming).folders.slice(-3)).toMatchObject([
-    {name:'Ma'},{name:'Má'},{id:'rs_notes-root'},
+  expect(mergeBackup(workspace([]),incoming).folders.slice(-2)).toMatchObject([
+    {name:'Ma'},{name:'Má'},
   ]);
   incoming.folders = [{id:'a',name:'A:B'},{id:'b',name:'A?B'}];
   expect(()=>mergeBackup(workspace([]),incoming)).toThrow();

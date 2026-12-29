@@ -22,7 +22,7 @@ fn image_key(bytes: &[u8]) -> Result<String> {
     Ok(format!("{}.{ext}", backup::hex(&Sha256::digest(bytes))))
 }
 
-fn read(dir: &Path, key: &str) -> Result<Vec<u8>> {
+pub(super) fn read(dir: &Path, key: &str) -> Result<Vec<u8>> {
     let (hash, ext) = key.split_once('.').ok_or("Invalid image name")?;
     if hash.len() != 64
         || !hash.bytes().all(|b| b.is_ascii_hexdigit())
@@ -56,17 +56,25 @@ fn store(dir: &Path, bytes: &[u8]) -> Result<String> {
     Ok(key)
 }
 
-fn with_assets<T>(vault: &Vault, action: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
+fn with_assets<T>(
+    vault: &Vault,
+    create: bool,
+    action: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
     let guard = vault.session.lock().map_err(|e| e.to_string())?;
     let session = guard
         .as_ref()
         .filter(|s| s.writable)
         .ok_or("No active vault")?;
     check_dir(&session.root)?;
-    let meta = session.root.join(".rs_notes");
+    let meta = session.root.join(".notes");
     check_dir(&meta)?;
     let dir = meta.join("assets");
-    ensure_dir(&dir)?;
+    if create {
+        ensure_dir(&dir)?;
+    } else {
+        check_dir(&dir)?;
+    }
     action(&dir)
 }
 
@@ -77,7 +85,7 @@ pub(crate) async fn store_image(app: tauri::AppHandle, request: Request<'_>) -> 
     };
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        with_assets(&app.state::<Vault>(), |dir| store(dir, &bytes))
+        with_assets(&app.state::<Vault>(), true, |dir| store(dir, &bytes))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -86,7 +94,7 @@ pub(crate) async fn store_image(app: tauri::AppHandle, request: Request<'_>) -> 
 #[tauri::command]
 pub(crate) async fn load_image(app: tauri::AppHandle, key: String) -> Result<Response> {
     tauri::async_runtime::spawn_blocking(move || {
-        with_assets(&app.state::<Vault>(), |dir| read(dir, &key)).map(Response::new)
+        with_assets(&app.state::<Vault>(), false, |dir| read(dir, &key)).map(Response::new)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -95,7 +103,7 @@ pub(crate) async fn load_image(app: tauri::AppHandle, key: String) -> Result<Res
 #[tauri::command]
 pub(crate) async fn export_image(app: tauri::AppHandle, key: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = with_assets(&app.state::<Vault>(), |dir| read(dir, &key))?;
+        let bytes = with_assets(&app.state::<Vault>(), false, |dir| read(dir, &key))?;
         let ext = key.split_once('.').ok_or("Invalid image")?.1;
         let Some(dest) = app
             .dialog()
@@ -112,12 +120,8 @@ pub(crate) async fn export_image(app: tauri::AppHandle, key: String) -> Result<(
             .ok_or("Missing directory")?
             .canonicalize()
             .map_err(io)?;
-        if parent
-            .components()
-            .any(|c| c.as_os_str().eq_ignore_ascii_case(".rs_notes"))
-            || path.extension().and_then(|x| x.to_str()) != Some(ext)
-        {
-            return Err("Choose an image file outside .rs_notes".into());
+        if internal(&parent) || path.extension().and_then(|x| x.to_str()) != Some(ext) {
+            return Err("Choose an image file outside library metadata".into());
         }
         let mut file = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
         file.write_all(&bytes).map_err(io)?;

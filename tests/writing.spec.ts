@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixture';
 
 const title = (page: Page) => page.getByLabel('Note title');
 const body = (page: Page) => page.getByLabel('Note content');
@@ -16,22 +16,23 @@ test.beforeEach(async ({ page }) => {
 test('New note and Ctrl+N reuse the active blank note only', async ({ page }) => {
   const create = button(page, 'New note (Ctrl+N)');
   const cards = page.locator('.note-card');
+  await page.locator('.folder-items .nav-item').first().click();
   await create.dblclick();
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(2);
   const original = await body(page).elementHandle();
   await body(page).click();
   await page.keyboard.press('Control+n');
   await expect(title(page)).toBeFocused();
   expect(await original!.evaluate(el => el.isConnected)).toBe(true);
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(2);
   await title(page).fill('Title only');
   await create.click();
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(3);
   await body(page).fill('Body only');
   await page.keyboard.press('Control+n');
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(4);
   await create.click();
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(4);
   await expect(title(page)).toBeFocused();
 });
 
@@ -64,6 +65,7 @@ test('click a tag below the title to replace just that tag and keep the note ope
 });
 
 test('title preedit and Enter, search preview, IME cancellation and explicit selection', async ({ page }) => {
+  await page.locator('.folder-items .nav-item').first().click();
   await page.keyboard.press('Control+n');
   await expect(title(page)).toBeFocused();
   const cdp = await page.context().newCDPSession(page);
@@ -76,6 +78,7 @@ test('title preedit and Enter, search preview, IME cancellation and explicit sel
   await title(page).press('Enter');
   await expect(body(page)).toBeFocused();
   await page.keyboard.insertText('Đang viết');
+  await page.locator('.folder-panel').getByText('All notes', {exact:true}).click();
   const input = page.getByLabel('Search notes');
   const available = await page.locator('.document-topbar').evaluate(bar => {
     const style = getComputedStyle(bar);
@@ -133,6 +136,7 @@ test('tag assignment, batch selection, edit, filters and deletion retain notes',
 });
 
 test('colors persist and [[ creates a linked note with backlink across rename', async ({ page }) => {
+  await page.locator('.folder-items .nav-item').first().click();
   await page.keyboard.press('Control+n');
   await title(page).fill('Source');
   await body(page).fill('Màu');
@@ -165,6 +169,7 @@ test('colors persist and [[ creates a linked note with backlink across rename', 
 });
 
 test('file, clipboard, drop, resize, caption, preview, export, restore and remove images', async ({ page }) => {
+  await page.locator('.folder-items .nav-item').first().click();
   await page.keyboard.press('Control+n');
   await title(page).fill('Ảnh');
   await body(page).click();
@@ -268,6 +273,7 @@ test('explicit menu actions navigate submenus and preserve copied note IDs after
 });
 
 test('insert, edit and remove internal and web links, table context menu', async ({ page }) => {
+  await page.locator('.folder-items .nav-item').first().click();
   await page.keyboard.press('Control+n');
   await body(page).click();
   await button(page, 'Editing menu').click();

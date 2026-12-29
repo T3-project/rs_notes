@@ -18,6 +18,7 @@ runuser -u builder -- namcap PKGBUILD "$pkg"
 pacman -U --noconfirm "$pkg"
 pacman -Qk rs-notes
 desktop-file-validate /usr/share/applications/rs-notes.desktop
+grep -Fxq "Name=Notes" /usr/share/applications/rs-notes.desktop
 grep -Fxq "StartupWMClass=rs_notes" /usr/share/applications/rs-notes.desktop
 test -x /usr/bin/rs_notes
 for size in 32 128 256; do

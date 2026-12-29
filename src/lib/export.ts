@@ -51,7 +51,7 @@ function escapeText(text: string): string {
 function inline(node: JSONContent): string {
   if (node.type === 'hardBreak') return '  \n';
   if (node.type === 'noteLink') return '['+escapeText(node.attrs!.label)+'](#note-'+encodeURIComponent(node.attrs!.id).replace(/\(/g,'%28').replace(/\)/g,'%29')+')';
-  if (node.type === 'noteImage') return '!['+escapeText(node.attrs!.caption)+'](.rs_notes/assets/'+node.attrs!.key+' "'+node.attrs!.width+'%")';
+  if (node.type === 'noteImage') return '!['+escapeText(node.attrs!.caption)+'](.notes/assets/'+node.attrs!.key+' "'+node.attrs!.width+'%")';
   if (node.type !== 'text') return (node.content ?? []).map(inline).join('');
   const raw = node.text ?? '';
   const marks = node.marks ?? [];

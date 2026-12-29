@@ -1,13 +1,17 @@
 use crate::i18n::t;
-use rusqlite::{Connection, OptionalExtension, OpenFlags};
+#[cfg(test)]
+use rusqlite::{Connection, OptionalExtension};
 #[cfg(test)]
 use rusqlite::{params, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashSet, path::Path};
+use std::collections::HashSet;
+#[cfg(test)]
+use std::path::Path;
 #[cfg(test)]
 use std::{fs, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 
+#[cfg(test)]
 const SCHEMA_VERSION: i32 = 1;
 const MAX_FOLDERS: usize = 1_000;
 const MAX_NOTES: usize = 20_000;
@@ -58,20 +62,26 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_index(false)
+    }
+
+    pub fn validate_index(&self, legacy: bool) -> Result<(), String> {
         if self.version != 1 {
             return Err(t("Unsupported data version. Please update the app.", "Phiên bản dữ liệu chưa được hỗ trợ. Hãy cập nhật ứng dụng.").into());
         }
-        if self.folders.is_empty() || self.folders.len() > MAX_FOLDERS || self.notes.len() > MAX_NOTES {
+        if self.folders.len() > MAX_FOLDERS || self.notes.len() > MAX_NOTES {
             return Err(t("Too many notes or folders.", "Số lượng ghi chú hoặc thư mục vượt giới hạn bản này.").into());
         }
 
         let mut folders = HashSet::new();
+        let mut paths = HashSet::new();
         for folder in &self.folders {
             validate_id(&folder.id)?;
             if !folders.insert(folder.id.as_str()) {
                 return Err(t("Duplicate folder ID.", "Dữ liệu có mã thư mục bị trùng.").into());
             }
-            if folder.name.trim().is_empty() || folder.name.chars().count() > 120 {
+            let root = folder.id == "rs_notes-root";
+            if (root && !legacy) || !valid_folder(&folder.name) || (!root && !paths.insert(folder_key(&folder.name))) {
                 return Err(t("Invalid folder name.", "Tên thư mục không hợp lệ.").into());
             }
         }
@@ -115,6 +125,23 @@ impl Workspace {
     }
 }
 
+fn folder_key(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    name.split('/').map(|p| p.nfc().take(60).collect::<String>()
+        .trim_end().trim_end_matches('.').to_lowercase()).collect::<Vec<_>>().join("/")
+}
+
+fn valid_folder(name: &str) -> bool {
+    name.encode_utf16().count() <= 120 && name.split('/').count() <= 32 &&
+    name.split('/').all(|part| {
+        let base = part.split('.').next().unwrap_or("").to_ascii_lowercase();
+        !part.is_empty() && part.trim() == part && !part.starts_with('.') &&
+        !part.ends_with('.') && !part.chars().any(|c| c.is_control() || r#"<>:"\|?*"#.contains(c))
+        && !matches!(base.as_str(),"con"|"prn"|"aux"|"nul")
+        && !(matches!(base.get(..3),Some("com"|"lpt")) && base.len()==4 && (b'1'..=b'9').contains(&base.as_bytes()[3]))
+    })
+}
+
 fn validate_id(id: &str) -> Result<(), String> {
     if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
         return Err(t("Invalid ID.", "Mã dữ liệu không hợp lệ.").into());
@@ -129,15 +156,6 @@ fn validate_timestamp(timestamp: &str) -> Result<(), String> {
         return Err(t("Invalid note date.", "Ngày của ghi chú không hợp lệ.").into());
     }
     Ok(())
-}
-
-pub(crate) fn load_legacy(path: &Path) -> Result<Option<Workspace>, String> {
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| format!("{}: {e}", t("Could not open previous library", "Không mở được dữ liệu cũ")))?;
-    let version: i32 = db.pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(|e| e.to_string())?;
-    if version != SCHEMA_VERSION { return Err(t("Unsupported SQLite schema version.", "Phiên bản SQLite chưa được hỗ trợ.").into()); }
-    load(&db)
 }
 
 // Only tests create legacy databases. The application never writes to SQLite.
@@ -233,6 +251,7 @@ fn initialize_schema(connection: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn load(connection: &Connection) -> Result<Option<Workspace>, String> {
     let payload: Option<String> = connection
         .query_row(
@@ -304,6 +323,23 @@ mod tests {
                 updated_at: "2026-12-08T00:00:00.000Z".into(), tag_ids: vec![], pinned: false, deleted_at: None,
             }],
         }
+    }
+
+    #[test]
+    fn folders_and_trash_require_safe_unique_paths() {
+        let mut data=sample();
+        for name in ["",".Notes","x/.rs_notes","../x","x//y","A:B","CON","trailing."] {
+            data.folders[0].name=name.into();
+            assert!(data.validate().is_err(),"{name}");
+        }
+        data.folders[0].name="Má".into();
+        data.folders.push(Folder{id:"b".into(),name:"MA\u{301}".into()});
+        assert!(data.validate().is_err());
+        data.folders.clear();
+        data.notes[0].deleted_at=Some(data.notes[0].created_at.clone());
+        assert!(data.validate().is_err());
+        data.notes.clear();
+        data.validate().unwrap();
     }
 
     #[test]

@@ -6,6 +6,14 @@ export function segment(name: string) {
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem) ? '_' + stem : stem;
 }
 
+export function validFolderName(name: string) {
+  const parts = name.split('/');
+  return name.length <= 120 && parts.length <= 32 && parts.every(part =>
+    part.length > 0 && part === part.trim() && !part.startsWith('.') && !part.endsWith('.') &&
+    !/[<>:"\\|?*\u0000-\u001f\u007f-\u009f]/.test(part) &&
+    !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part));
+}
+
 export function directory(name: string) {
   return name.split('/').map(segment).join('/');
 }

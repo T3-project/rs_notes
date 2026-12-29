@@ -1,14 +1,15 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Note, Workspace } from './types';
-import { t } from './lib/i18n';
-import { docToPlainText } from './lib/export';
+import type { Note, Workspace } from '../src/types';
+
+import { docToPlainText } from '../src/lib/export';
 
 const text = (value: string, bold = false): JSONContent => ({ type: 'text', text: value, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
 const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
 const heading = (value: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [text(value)] });
 const task = (value: string, checked = false): JSONContent => ({ type: 'taskItem', attrs: { checked }, content: [p(value)] });
 
-export function initialWorkspace(): Workspace {
+export function initialWorkspace(language = 'en'): Workspace {
+  const t = (en:string,vi:string) => language === 'vi' ? vi : en;
   const now = new Date();
   const date = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const note = (id: string, title: string, folderId: string, days: number, content: JSONContent[], pinned = false): Note => {

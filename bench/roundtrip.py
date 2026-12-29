@@ -13,8 +13,8 @@ home.mkdir(mode=0o700)
 (home / 'run').mkdir(mode=0o700)
 app = home / '.local/share/dev.moc.notes'
 app.mkdir(parents=True)
-root = home / 'library'
-raw, count = fixture(root, '100')
+root = home / 'Documents/Notes'
+raw, count = fixture(root, '100', '.rs_notes')
 index = root / '.rs_notes/workspace.json'
 index.write_bytes(raw)
 (root / '.rs_notes/originals').mkdir()
@@ -36,19 +36,27 @@ def open_app(executable, edits=0):
 
 
 open_app(old)
-open_app(candidate)
-open_app(candidate)
 assert not differences(before, snapshot(root))
-backup, = (app / 'upgrade-0.2.0').iterdir()
+open_app(candidate)
+app_new = home / '.local/share/Notes'
+index = root / '.notes/workspace.json'
+assert Path(json.loads((app_new / 'vault.json').read_bytes())['root']) == root
+open_app(candidate)
+after = snapshot(root)
+assert json.loads(index.read_bytes()) == json.loads(raw)
+expected = {str(k).replace('.rs_notes/', '.notes/'): v for k,v in before.items()}
+expected['.notes/workspace.json'] = after['.notes/workspace.json']
+assert expected == {str(k):v for k,v in after.items()}
+backup, = (app_new / 'backups').iterdir()
 assert not differences(before, snapshot(backup / 'payload/vault'))
 safe = snapshot(backup)
-for i, exe in enumerate((candidate, old, candidate), 1):
-    open_app(exe, 1)
+for i in range(1, 4):
+    open_app(candidate, 1)
     note = json.loads(index.read_bytes())['workspace']['notes'][0]
     assert note['plainText'].count('x') == i
     assert (root / 'Notes/Note00000.md').read_bytes().count(b'x') == i
-    assert set(differences(before, snapshot(root))) == {
-        'Notes/Note00000.md', '.rs_notes/workspace.json',
+    assert set(differences(after, snapshot(root))) == {
+        'Notes/Note00000.md', '.notes/workspace.json',
         "('notes', 'Note00000')", "('documents', 'Note00000')"}
     assert not differences(safe, snapshot(backup))
 

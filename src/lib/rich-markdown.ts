@@ -8,7 +8,7 @@ export function parseRich(source: string, manager: MarkdownManager): JSONContent
   if (source.includes(marker)) throw Error('Reserved token');
   const tokens: string[] = [];
   const syntax =
-    /!\[(?:\\.|[^\]\\\n])*\]\((?:\.\.\/)*\.rs_notes\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d{1,3}%"\)|\[(?:\\.|[^\]\\\n])*\]\(#note-[^\s)]+\)|<span data-(?:ink|highlight)="[0-7]" style="(?:background-)?color:#[a-f0-9]{6}">|<\/span>|<\/?u>/g;
+    /!\[(?:\\.|[^\]\\\n])*\]\((?:\.\.\/)*\.notes\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d{1,3}%"\)|\[(?:\\.|[^\]\\\n])*\]\(#note-[^\s)]+\)|<span data-(?:ink|highlight)="[0-7]" style="(?:background-)?color:#[a-f0-9]{6}">|<\/span>|<\/?u>/g;
   const safe = source.replace(syntax, (match) => marker + (tokens.push(match) - 1) + marker);
   if (/^---\r?\n|!\[|<\/?[a-z][^>]*>/i.test(safe)) throw Error('Literal Markdown');
   const content: JSONContent = JSON.parse(JSON.stringify(manager.parse(safe)));

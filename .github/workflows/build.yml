@@ -53,7 +53,10 @@ jobs:
           $path = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
           $files = @(Get-ChildItem $path -File -Filter '*-setup.exe')
           if ($files.Count -ne 1 -or !$files[0].Length) { throw 'Expected one non-empty NSIS installer' }
-          Copy-Item $files[0].FullName out/
+          if ($files[0].Name -notlike 'Notes_*-setup.exe') { throw 'Expected Notes branding' }
+          $binary = Get-Item 'src-tauri/target/x86_64-pc-windows-msvc/release/rs_notes.exe'
+          if (!$binary.Length) { throw 'Expected rs_notes.exe' }
+          Copy-Item $files[0].FullName "out/rs_notes_$($env:VERSION)_x64-setup.exe"
       - name: Build DEB and RPM together and check both packages
         if: matrix.target == 'linux'
         shell: bash

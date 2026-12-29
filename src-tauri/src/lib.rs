@@ -109,7 +109,7 @@ async fn export_document(
         let mut dialog = app
             .dialog()
             .file()
-            .set_title(t("Export from rs_notes", "Xuất từ rs_notes"))
+            .set_title(t("Export from Notes", "Xuất từ Notes"))
             .set_file_name(suggested_filename(&suggested_name, kind))
             .add_filter(kind.label(), &[kind.extension()]);
         if let Some(window) = app.get_webview_window("main") {
@@ -145,12 +145,14 @@ pub fn run() {
         }))
         .setup(|app| {
             let documents = app.path().document_dir().or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))?;
-            app.manage(vault::Vault::new(app.path().app_data_dir()?, documents.join("rs_notes")));
+            app.manage(vault::Vault::new(app.path().data_dir()?.join("Notes"), documents.join("Notes")));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             i18n::set_language,
             vault::vault_status,
+            vault::read_preferences,
+            vault::save_preferences,
             vault::choose_vault,
             vault::load_workspace,
             vault::confirm_workspace,
@@ -166,7 +168,7 @@ pub fn run() {
             export_document
         ])
         .run(tauri::generate_context!())
-        .expect("rs_notes could not start");
+        .expect("Notes could not start");
 }
 
 #[cfg(test)]

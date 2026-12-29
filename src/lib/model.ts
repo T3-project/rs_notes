@@ -1,4 +1,4 @@
-import { directoryKey, folderNameKey } from './folder-path';
+import { directoryKey, folderNameKey, validFolderName } from './folder-path';
 import { imagePattern } from './images';
 import { currentLanguage, t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
@@ -6,25 +6,31 @@ import type { Note, View, Workspace } from '../types';
 import { validateRichDocument } from './schema';
 
 export const emptyDocument = (): JSONContent => ({ type: 'doc', content: [{ type: 'paragraph' }] });
-export const ROOT_FOLDER = 'rs_notes-root';
+const LEGACY_ROOT = 'rs_notes-root';
 export const MAX_NOTES = 20000;
 export const MAX_FOLDERS = 1000;
 export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
 
-// A workspace must retain at least one folder. A vault with only user-created
-// directories can fall back to its actual root when the last one is removed.
+export function emptyWorkspace(): Workspace {
+  return { version: 1, folders: [], tags: [], notes: [] };
+}
+
 export function folderDestinations(workspace: Workspace, id: string) {
-  const remaining = workspace.folders.filter(folder => folder.id !== id);
-  return remaining.length ? remaining : [{ id: ROOT_FOLDER, name: t('Root folder', 'Thư mục gốc') }];
+  return workspace.folders.filter(folder => folder.id !== id);
 }
 
 export function deleteFolder(
   workspace: Workspace, id: string, destination: string, trash: boolean | 'permanent',
-  now = new Date().toISOString(),
+  now = new Date().toISOString(), replacement?: string,
 ): Workspace {
-  if (id === ROOT_FOLDER || !workspace.folders.some(folder => folder.id === id)) return workspace;
+  if (!workspace.folders.some(folder => folder.id === id)) return workspace;
   const folders = folderDestinations(workspace, id);
-  if (!folders.some(folder => folder.id === destination)) return workspace;
+  const needsTarget = workspace.notes.some(note => note.folderId === id && (trash !== 'permanent' || note.deletedAt));
+  if (!folders.length && needsTarget && replacement && validFolderName(replacement) && !conflictsWithFolder(workspace.folders, replacement)) {
+    destination = crypto.randomUUID();
+    folders.push({ id: destination, name: replacement });
+  }
+  if (needsTarget && !folders.some(folder => folder.id === destination)) return workspace;
   const notes = workspace.notes.filter(note => trash !== 'permanent' || note.folderId !== id || !!note.deletedAt).map(note => {
     if (note.folderId !== id) return note;
     // A trashed note still needs a valid folder for a later restore.
@@ -186,12 +192,19 @@ function validateDocument(value: unknown, depth = 0): asserts value is JSONConte
   }
 }
 
-export function validateWorkspace(value: unknown): Workspace {
-  if (!object(value) || value.version !== 1 || !Array.isArray(value.folders) || !Array.isArray(value.notes)) throw new Error(t('Expected a version 1 rs_notes backup.', 'Đây không phải bản sao lưu rs_notes phiên bản 1.'));
-  if (value.folders.length < 1 || value.folders.length > MAX_FOLDERS || value.notes.length > MAX_NOTES) throw new Error(t('Invalid number of folders or notes.', 'Số lượng thư mục hoặc ghi chú không hợp lệ.'));
+export function validateWorkspace(value: unknown, legacy = false): Workspace {
+  if (!object(value) || value.version !== 1 || !Array.isArray(value.folders) || !Array.isArray(value.notes)) throw new Error(t('Expected a version 1 Notes backup.', 'Đây không phải bản sao lưu Notes phiên bản 1.'));
+  if (value.folders.length > MAX_FOLDERS || value.notes.length > MAX_NOTES) throw new Error(t('Invalid number of folders or notes.', 'Số lượng thư mục hoặc ghi chú không hợp lệ.'));
   const folderIds = new Set<string>();
+  const paths = new Set<string>();
   for (const folder of value.folders) {
-    if (!object(folder) || typeof folder.id !== 'string' || !validId(folder.id) || typeof folder.name !== 'string' || !folder.name.trim() || folder.name.length > 120 || folderIds.has(folder.id)) throw new Error(t('Invalid folder or duplicate folder ID.', 'Thư mục không hợp lệ hoặc trùng mã.'));
+    if (!object(folder) || typeof folder.id !== 'string' || !validId(folder.id) || typeof folder.name !== 'string' || !validFolderName(folder.name) || folderIds.has(folder.id)) throw new Error(t('Invalid folder or duplicate folder ID.', 'Thư mục không hợp lệ hoặc trùng mã.'));
+    if (folder.id === LEGACY_ROOT && !legacy) throw Error('Invalid root folder');
+    if (folder.id !== LEGACY_ROOT) {
+      const key = directoryKey(folder.name);
+      if (paths.has(key)) throw Error(t('Duplicate folder name.', 'Trùng tên thư mục.'));
+      paths.add(key);
+    }
     folderIds.add(folder.id);
   }
   const tagIds = new Set<string>();
@@ -235,7 +248,7 @@ function validId(value: string): boolean {
 export function conflictsWithFolder(folders: Workspace['folders'], name: string, except?: string) {
   const key = directoryKey(name);
   return folders.some(f => f.id !== except && (folderNameKey(f.name) === folderNameKey(name) ||
-    (f.id !== ROOT_FOLDER && directoryKey(f.name) === key)));
+    directoryKey(f.name) === key));
 }
 
 // Remap only links within a copied group. A foreign ID is never enough
@@ -262,13 +275,12 @@ export function mergeBackup(current: Workspace, backup: Workspace): Workspace {
   const folderMap = new Map<string, string>();
   const folders = [...current.folders];
   for (const folder of backup.folders) {
-    const root = folder.id === ROOT_FOLDER;
-    const existing = folders.find(f => root ? f.id === ROOT_FOLDER
-      : f.id !== ROOT_FOLDER && folderNameKey(f.name) === folderNameKey(folder.name));
-    if (!existing && !root && conflictsWithFolder(folders, folder.name)) {
+    if (folder.id === LEGACY_ROOT) continue;
+    const existing = folders.find(f => folderNameKey(f.name) === folderNameKey(folder.name));
+    if (!existing && conflictsWithFolder(folders, folder.name)) {
       throw Error(t('Conflicting folder path', 'Trùng đường dẫn thư mục') + ': ' + folder.name);
     }
-    const id = existing?.id ?? (root ? ROOT_FOLDER : crypto.randomUUID());
+    const id = existing?.id ?? crypto.randomUUID();
     folderMap.set(folder.id, id);
     if (!existing) folders.push({ id, name: folder.name });
   }
@@ -288,4 +300,23 @@ export function mergeBackup(current: Workspace, backup: Workspace): Workspace {
       tagIds: note.tagIds && [...new Set(note.tagIds.map(id => tagMap.get(id)!))]};
   });
   return { version: 1, folders, tags, notes: [...current.notes, ...copies] };
+}
+
+// A JSON archive has no loose files to keep on disk, so relocate all its
+// root notes. For a vault only Trash needs a new home.
+export type ChooseHome = (folders: Workspace['folders']) => Promise<string>;
+export async function removeLegacyRoot(value: unknown, choose: ChooseHome, vault: boolean) {
+  const workspace = validateWorkspace(value, true);
+  const folders = workspace.folders.filter(f => f.id !== LEGACY_ROOT);
+  const notes = workspace.notes.filter(n => !vault || n.folderId !== LEGACY_ROOT || n.deletedAt);
+  if (notes.some(n => n.folderId === LEGACY_ROOT)) {
+    const name = (await choose(folders)).trim();
+    let target = folders.find(f => folderNameKey(f.name) === folderNameKey(name));
+    if (!target) {
+      target = {id: crypto.randomUUID(), name};
+      folders.push(target);
+    }
+    for (const note of notes) if (note.folderId === LEGACY_ROOT) note.folderId = target.id;
+  }
+  return validateWorkspace({ ...workspace, folders, notes });
 }
