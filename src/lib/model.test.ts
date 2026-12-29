@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, Workspace } from '../types';
-import { emptyDocument, mergeBackup, noteGroup, validateWorkspace, visibleNotes } from './model';
+import { emptyDocument, isBlankNote, mergeBackup, noteGroup, validateWorkspace, visibleNotes } from './model';
 
 const createdAt = '2026-12-01T08:00:00.000Z';
 
@@ -18,6 +18,24 @@ function makeNote(id: string, fields: Partial<Note> = {}): Note {
     ...fields,
   };
 }
+
+it('reuses only blank notes, even when rich content has no plain text', () => {
+  const blank = makeNote('1', { title: '  ', tagIds: ['todo'] });
+  expect(isBlankNote(blank)).toBe(true);
+  expect(isBlankNote({ ...blank, title: 'Title only' })).toBe(false);
+  expect(isBlankNote({ ...blank, content: { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '  ' }, { type: 'hardBreak' }] },
+    { type: 'paragraph' },
+  ] } })).toBe(true);
+  for (const type of ['noteImage', 'noteLink']) {
+    expect(isBlankNote({ ...blank, content: { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type }] },
+    ] } })).toBe(false);
+  }
+  for (const type of ['table', 'horizontalRule', 'taskList']) {
+    expect(isBlankNote({ ...blank, content: { type: 'doc', content: [{ type }] } })).toBe(false);
+  }
+});
 
 function workspace(notes: Note[] = []): Workspace {
   return {

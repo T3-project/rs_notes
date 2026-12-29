@@ -14,6 +14,16 @@ export function newNote(folderId: string, now = new Date().toISOString()): Note 
   return { id: crypto.randomUUID(), folderId, title: '', content: emptyDocument(), plainText: '', createdAt: now, updatedAt: now, pinned: false, deletedAt: null };
 }
 
+// Images, dividers and tables can have an empty plain-text preview.
+export function isBlankNote(note: Note): boolean {
+  return !note.title.trim() && !note.plainText.trim() &&
+    (note.content.content ?? []).every(block =>
+      block.type === 'paragraph' && (block.content ?? []).every(node =>
+        node.type === 'hardBreak' || (node.type === 'text' && !node.text?.trim())
+      )
+    );
+}
+
 export const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLocaleLowerCase('vi').trim();
 
 const searchText = new WeakMap<Note, string>();
