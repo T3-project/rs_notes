@@ -66,7 +66,7 @@ test('pin, unpin, export and move use the same selected IDs across reordering', 
 });
 
 test('batch trash supports undo, restore, and confirmed permanent deletion', async ({ page }) => {
-  await page.getByLabel('Show folders').click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   const trash = async () => {
     await cards(page).first().click();
     await toggle(page, 1);
@@ -105,7 +105,7 @@ test('duplicate follows the group, contextual actions outside it affect only the
   await cards(page).nth(1).click({ button: 'right' });
   await menu(page, 'Duplicate').click();
   // Single-note duplicate opens its folder. Check the entire library.
-  await page.getByLabel('Show folders').click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   await page.locator('.folder-navigation').getByText('All notes').click();
   await expect(cards(page)).toHaveCount(5);
   await expect(selected(page)).toHaveCount(1);

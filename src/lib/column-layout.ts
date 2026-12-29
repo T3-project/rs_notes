@@ -1,36 +1,43 @@
+/** Missing keys stay automatic. Explicit widths from older versions remain valid. */
 export interface ColumnWidths {
-  folderWidth: number;
-  notesWidth: number;
+  folderWidth?: number;
+  notesWidth?: number;
 }
 
-export const DEFAULT_COLUMN_WIDTHS: Readonly<ColumnWidths> = {
-  folderWidth: 220,
-  notesWidth: 300,
-};
-
+export const DEFAULT_COLUMN_WIDTHS: Readonly<ColumnWidths> = {};
+export const FOLDERS_BREAKPOINT = 960;
+export const LIST_BREAKPOINT = 720;
 const FOLDER_MIN = 160;
 const FOLDER_MAX = 360;
 const NOTES_MIN = 200;
 const NOTES_MAX = 520;
 const EDITOR_MIN = 280;
-const COMPACT_EDITOR_MIN = 240;
 
-function boundedWidth(value: unknown, fallback: number, min: number, max: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(min, Math.min(max, Math.round(value)))
-    : fallback;
-}
-
-/** Preferences are desired widths, independent of the currently available space. */
-export function normalizeColumnWidths(value: unknown): ColumnWidths {
-  const widths = value && typeof value === 'object' ? value as Partial<ColumnWidths> : {};
+export function automaticWidths(width: number): Required<ColumnWidths> {
+  const navigation = (3 - Math.sqrt(5)) / 2;
+  const grid = (value: number) => 4 * Math.round(value / 4);
   return {
-    folderWidth: boundedWidth(widths.folderWidth, DEFAULT_COLUMN_WIDTHS.folderWidth, FOLDER_MIN, FOLDER_MAX),
-    notesWidth: boundedWidth(widths.notesWidth, DEFAULT_COLUMN_WIDTHS.notesWidth, NOTES_MIN, NOTES_MAX),
+    folderWidth: Math.max(184, Math.min(244, grid(width * navigation * navigation))),
+    notesWidth: Math.max(252, Math.min(360, grid(width * navigation * (1 - navigation)))),
   };
 }
 
-export interface ColumnLayout extends ColumnWidths {
+function boundedWidth(value: unknown, min: number, max: number) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+export function normalizeColumnWidths(value: unknown): ColumnWidths {
+  const widths = value && typeof value === 'object' ? value as ColumnWidths : {};
+  const folderWidth = boundedWidth(widths.folderWidth, FOLDER_MIN, FOLDER_MAX);
+  const notesWidth = boundedWidth(widths.notesWidth, NOTES_MIN, NOTES_MAX);
+  return {
+    ...(folderWidth !== undefined && { folderWidth }),
+    ...(notesWidth !== undefined && { notesWidth }),
+  };
+}
+
+export interface ColumnLayout extends Required<ColumnWidths> {
   foldersVisible: boolean;
   notesVisible: boolean;
   folderMin: number;
@@ -50,10 +57,10 @@ export function fitColumnWidths(
   { foldersOpen, focus }: { foldersOpen: boolean; focus: boolean },
 ): ColumnLayout {
   const availableWidth = Number.isFinite(containerWidth) ? Math.max(0, Math.floor(containerWidth)) : 0;
-  const desired = normalizeColumnWidths(preferred);
-  const notesVisible = !focus && availableWidth >= NOTES_MIN + COMPACT_EDITOR_MIN;
-  const foldersVisible = notesVisible && foldersOpen && availableWidth >= FOLDER_MIN + NOTES_MIN + EDITOR_MIN;
-  const editorMin = Math.min(EDITOR_MIN, Math.max(COMPACT_EDITOR_MIN, availableWidth - NOTES_MIN));
+  const desired = { ...automaticWidths(availableWidth), ...normalizeColumnWidths(preferred) };
+  const notesVisible = !focus && availableWidth >= LIST_BREAKPOINT;
+  const foldersVisible = notesVisible && foldersOpen && availableWidth >= FOLDERS_BREAKPOINT;
+  const editorMin = EDITOR_MIN;
   let folderWidth = foldersVisible ? desired.folderWidth : 0;
   let notesWidth = notesVisible ? desired.notesWidth : 0;
 

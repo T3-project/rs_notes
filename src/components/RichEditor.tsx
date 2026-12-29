@@ -306,12 +306,11 @@ export function RichEditor({
       {writing.controls}
       <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">
-          {meta && <div className="editor-meta">{meta}</div>}
           {title !== undefined && (
             <TitleInput title={title} editable={editable} onChange={onTitleChange}
               scrollRef={pageScrollRef} enter={() => editor?.chain().focus('start').run()} />
           )}
-          {tags}
+          {(meta || tags) && <div className="editor-meta">{meta}{tags}</div>}
           {writing.backlinks}
           <EditorContent editor={editor} className="editor-document-host"
             onContextMenu={event => {

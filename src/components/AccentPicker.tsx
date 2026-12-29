@@ -1,3 +1,4 @@
+import { tokens } from '@pleiades/design';
 import { t } from '../lib/i18n';
 import './accent-picker.css';
 
@@ -12,6 +13,7 @@ type AccentOption = {
 };
 
 const accents: AccentOption[] = [
+  { id: 'pleiades', english: 'Pleiades', name: 'Pleiades', light: tokens.pleiadesColors.light.accent, dark: tokens.pleiadesColors.dark.accent },
   { id: 'amber', english: 'Amber', name: 'Hổ phách', light: '#795312', dark: '#e8be6b' },
   { id: 'ocean', english: 'Ocean', name: 'Đại dương', light: '#1d5e91', dark: '#79b9f1' },
   { id: 'teal', english: 'Teal', name: 'Ngọc lam', light: '#176a61', dark: '#75d6c6' },
@@ -26,7 +28,7 @@ export function accentColor(
   id: string,
   theme: AccentTheme,
 ): string | undefined {
-  if (id === 'amber') return undefined;
+  if (id === 'pleiades') return undefined;
   return accents.find((accent) => accent.id === id)?.[theme];
 }
 

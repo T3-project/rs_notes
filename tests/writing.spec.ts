@@ -77,7 +77,11 @@ test('title preedit and Enter, search preview, IME cancellation and explicit sel
   await expect(body(page)).toBeFocused();
   await page.keyboard.insertText('Đang viết');
   const input = page.getByLabel('Search notes');
-  expect((await page.locator('.search-field').boundingBox())!.width).toBeCloseTo(448, 0);
+  const available = await page.locator('.document-topbar').evaluate(bar => {
+    const style = getComputedStyle(bar);
+    return bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  expect((await page.locator('.search-field').boundingBox())!.width).toBeCloseTo(available * 0.31, 0);
   const old = await body(page).elementHandle();
   await input.fill('desk');
   await expect(page.locator('.matches mark').first()).toHaveText(/desk/i);
@@ -94,7 +98,7 @@ test('title preedit and Enter, search preview, IME cancellation and explicit sel
 });
 
 test('tag assignment, batch selection, edit, filters and deletion retain notes', async ({ page }) => {
-  await button(page, 'Show folders').click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   await button(page, 'Add tag').click();
   await page.getByLabel('Tag name').fill('Tới hạn');
   await button(page, 'Red').click();

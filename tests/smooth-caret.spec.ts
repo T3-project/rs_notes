@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test('caret follows collapsed text selections without changing text or the document selection', async ({ page }) => {
   await expect(caret(page)).toBeVisible();
   await expect(page.locator('.editor-page-scroll')).toHaveClass(/smooth-caret-active/);
-  await expect(body(page)).toHaveCSS('font-weight', '550');
+  await expect(body(page)).toHaveCSS('font-weight', '400');
   // End can leave the overlay gliding toward the native selection.
   await expectCaretAtSelection(page);
   const before = await caret(page).boundingBox();
@@ -256,7 +256,7 @@ test('scrolling clips the caret and trash documents keep native rendering', asyn
 
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await expect(page.locator('.folder-panel')).toBeVisible();
   await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Thùng rác/ }).click();
   await page.getByRole('button', { name: /^Thử con trỏ(?:\s|$)/ }).click();
   await expect(body(page)).toHaveAttribute('contenteditable', 'false');

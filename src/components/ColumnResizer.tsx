@@ -98,7 +98,7 @@ export function ColumnResizer({ label, controls, value, min, max, onChange, onRe
 
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return;
-    const step = event.shiftKey ? 20 : 10;
+    const step = event.shiftKey ? 16 : 4;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       event.stopPropagation();

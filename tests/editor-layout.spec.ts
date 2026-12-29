@@ -17,7 +17,7 @@ async function expectMenuFits(page: Page, label: string, menuName: string) {
 test('compact editor menus stay inside a short narrow window with folders and in focus mode', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Chọn thư mục', exact: true })).toBeVisible();
   await expectMenuFits(page, 'Kiểu văn bản', 'Kiểu văn bản');
   await expectMenuFits(page, 'Bảng', 'Thao tác bảng');
   await page.getByRole('button', { name: 'Chế độ tập trung', exact: true }).click();

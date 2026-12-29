@@ -106,7 +106,7 @@ export function NoteSearch({
             setIndex((active + (e.key === 'ArrowDown' ? 1 : items.length)) % (items.length + 1));
           }
         }}
-        placeholder={t('Search', 'Tìm kiếm')}
+        placeholder={t('Search notes', 'Tìm kiếm ghi chú')}
         aria-label={t('Search notes', 'Tìm ghi chú')}
       />
       {draft || query ? (
@@ -122,7 +122,7 @@ export function NoteSearch({
           <X size={14} />
         </button>
       ) : (
-        <kbd>Ctrl Shift F</kbd>
+        <kbd>Ctrl K</kbd>
       )}
       {show && (
         <div

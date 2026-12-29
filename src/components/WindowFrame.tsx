@@ -8,8 +8,8 @@ import './window-frame.css';
 
 export { WindowDragRegion };
 
-export function WindowControls() {
-  return <DesktopControls labels={{
+export function WindowControls({ side }: { side?: 'left' | 'right' }) {
+  return <DesktopControls side={side} labels={{
     group: t('Window controls', 'Điều khiển cửa sổ'),
     close: t('Close window', 'Đóng cửa sổ'),
     minimize: t('Minimize window', 'Thu nhỏ cửa sổ'),

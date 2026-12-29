@@ -51,7 +51,7 @@ async function expectCaretAligned(page: Page) {
   })).toBeLessThan(2.5);
 }
 
-test('three compact surfaces replace the branding and footers, and folder cards omit redundant locations', async ({ page }) => {
+test('three flush surfaces align below the title bar, and folder cards omit redundant locations', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
   const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
@@ -61,13 +61,13 @@ test('three compact surfaces replace the branding and footers, and folder cards 
     radius: parseFloat(getComputedStyle(element).borderTopLeftRadius),
   })));
   expect(Math.max(...bounds.map(value => value.top)) - Math.min(...bounds.map(value => value.top))).toBeLessThan(2);
-  expect(bounds.every(value => value.radius >= 8)).toBe(true);
+  expect(bounds.every(value => value.radius === 0)).toBe(true);
 
   const cards = page.locator('.note-card');
   await expect(cards).toHaveCount(4);
   await expect(cards.locator('.note-card-folder')).toHaveCount(4);
   const allHeight = (await cards.first().boundingBox())!.height;
-  expect(allHeight).toBeLessThanOrEqual(86);
+  expect(allHeight).toBeLessThanOrEqual(92);
 
   const folders = page.getByRole('complementary', { name: 'Thư mục' });
   await folders.getByRole('button', { name: /^Cá nhân/ }).click();
@@ -102,7 +102,7 @@ test('column dividers support pointer and keyboard resizing, retain preferences 
   await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes + 85, 0);
   await folderDivider.focus();
   await page.keyboard.press('ArrowRight');
-  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 75, 0);
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeCloseTo(beforeFolder + 69, 0);
   await notesDivider.dblclick();
   await expect.poll(async () => (await notes.boundingBox())!.width).toBeCloseTo(beforeNotes, 0);
   await dragBy(page, notesDivider, 40);
@@ -110,7 +110,7 @@ test('column dividers support pointer and keyboard resizing, retain preferences 
   await expect(documentInput(page)).toHaveText(originalText, { useInnerText: true });
 
   const wanted = (await preferences(page)).columnWidths;
-  expect(wanted.folderWidth).toBeCloseTo(beforeFolder + 75, 0);
+  expect(wanted.folderWidth).toBeCloseTo(beforeFolder + 69, 0);
   expect(wanted.notesWidth).toBeCloseTo(beforeNotes + 40, 0);
   await page.setViewportSize({ width: 720, height: 480 });
   await expectFits(page, page.locator('.editor-panel'));
@@ -183,6 +183,7 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
   await folders.getByRole('menuitem', { name: 'Cá nhân', exact: true }).click();
   await expect(page.locator('.note-card')).toHaveCount(2);
   await expect(page.locator('.note-card-folder')).toHaveCount(0);
+  await page.locator('.note-card').first().click();
   for (const [button, label] of [['Kiểu văn bản', 'Kiểu văn bản'], ['Bảng', 'Thao tác bảng']]) {
     await page.getByRole('button', { name: button, exact: true }).click();
     const menu = page.getByRole('menu', { name: label, exact: true });
@@ -197,6 +198,8 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
   await expect.poll(async () => (await preferences(page)).zoom).toBe(1);
   await expectFits(page, dialog);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Chọn thư mục', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1260, height: 820 });
   await expect(page.getByRole('complementary', { name: 'Thư mục' })).toBeVisible();
 });
 
@@ -209,29 +212,29 @@ test('theme selection is accessible and persists after reload', async ({ page })
   const appShell = page.locator('.app-shell');
 
   await expect(lightTheme).toHaveAttribute('aria-pressed', 'true');
-  await expect(appShell).toHaveCSS('background-color', 'rgb(239, 239, 241)');
+  await expect(appShell).toHaveCSS('background-color', 'rgb(245, 245, 250)');
 
   await darkTheme.click();
   await expect(lightTheme).toHaveAttribute('aria-pressed', 'false');
   await expect(darkTheme).toHaveAttribute('aria-pressed', 'true');
-  await expect(appShell).toHaveCSS('background-color', 'rgb(30, 30, 33)');
+  await expect(appShell).toHaveCSS('background-color', 'rgb(27, 28, 36)');
 
   await page.reload();
   await expect(titleInput(page)).toBeVisible();
-  await expect(appShell).toHaveCSS('background-color', 'rgb(30, 30, 33)');
+  await expect(appShell).toHaveCSS('background-color', 'rgb(27, 28, 36)');
 });
 
-test('Modern Compact keeps panel spacing, editor type and control geometry at 100%', async ({ page }) => {
+test('Pleiades keeps flush panels, editor type and control geometry at 100%', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openApp(page);
   const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-pleiades-palette', 'modern');
-  await expect(root).toHaveAttribute('data-pleiades-density', 'compact');
+  await expect(root).toHaveAttribute('data-pleiades-palette', 'pleiades');
+  await expect(root).toHaveAttribute('data-pleiades-density', 'comfortable');
   await expect(root).toHaveAttribute('data-pleiades-motion', 'off');
-  await expect(page.locator('.document-topbar')).toHaveCSS('height', '37px');
-  await expect(documentInput(page)).toHaveCSS('font-size', '14px');
+  await expect(page.locator('.document-topbar')).toHaveCSS('height', '48px');
+  await expect(documentInput(page)).toHaveCSS('font-size', '16px');
   const settings = page.getByRole('button', { name: 'Cài đặt và sao lưu' });
-  await expect(settings).toHaveCSS('height', '28px');
+  await expect(settings).toHaveCSS('height', '32px');
   await expect(settings).toHaveCSS('border-radius', '6px');
   const panels = page.locator('.folder-surface, .notes-surface, .editor-panel > .rich-editor');
   await expect(panels).toHaveCount(3);
@@ -244,7 +247,7 @@ test('Modern Compact keeps panel spacing, editor type and control geometry at 10
       radii: elements.map(element => getComputedStyle(element).borderTopLeftRadius),
     };
   });
-  expect(geometry).toEqual({ gaps: [6, 6], insets: [8, 8, 8], radii: ['8px', '8px', '8px'] });
+  expect(geometry).toEqual({ gaps: [0, 0], insets: [0, 0, 0], radii: ['0px', '0px', '0px'] });
 });
 
 test('compact list heading and keyboard folder creation remain usable at minimum window size', async ({ page }) => {
@@ -253,11 +256,59 @@ test('compact list heading and keyboard folder creation remain usable at minimum
   const heading = page.locator('.list-heading h1');
   await expect(heading).toHaveText('Tất cả ghi chú');
   expect(await heading.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
+  await page.getByRole('button', { name: 'Chọn thư mục', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Thêm thư mục', exact: true }).click();
   const folder = page.getByRole('textbox', { name: 'Tên thư mục' });
   await folder.fill('Sổ tay tháng tư');
   await folder.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(heading).toHaveText('Sổ tay tháng tư');
+  await page.setViewportSize({width: 1260, height: 820});
   await expect(page.locator('.folder-row [aria-current="page"]')).toContainText('Sổ tay tháng tư');
+});
+
+test('Pleiades follows the window grid and keeps one editor at the compact thresholds', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page);
+  const editor = await documentInput(page).elementHandle();
+  const columns = () => page.locator('.app-shell > [data-side]:not([inert])').evaluateAll(panes =>
+    panes.map(pane => (pane as HTMLElement).offsetWidth));
+  for (const [width, expected] of [[1360, [200, 320, 838]], [1260, [184, 296, 778]],
+    [960, [184, 252, 522]], [959, [252, 705]], [720, [252, 466]], [719, [717]]] as const) {
+    await page.setViewportSize({ width, height: 680 });
+    await expect.poll(columns).toEqual(expected);
+    expect(await page.locator('.editor-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await editor!.evaluate(el => el.isConnected)).toBe(true);
+  }
+  await page.getByLabel('Hiện danh sách ghi chú').click();
+  await expect(page.locator('.note-card').first()).toBeVisible();
+  await page.locator('.note-card').first().click();
+  await expect(documentInput(page)).toBeVisible();
+  expect(await editor!.evaluate(el => el.isConnected)).toBe(true);
+  await page.keyboard.press('Control+k');
+  await expect(page.getByLabel('Tìm ghi chú', { exact: true })).toBeFocused();
+  await page.setViewportSize({ width: 1360, height: 820 });
+  await expect.poll(columns).toEqual([200, 320, 838]);
+  const divider = page.locator('.folder-panel [role=separator]');
+  await divider.press('Shift+ArrowRight');
+  await expect.poll(columns).toEqual([216, 320, 822]);
+  await divider.dblclick();
+  await expect.poll(columns).toEqual([200, 320, 838]);
+  await expect.poll(async () => (await preferences(page)).columnWidths).toEqual({});
+});
+
+test('preserves stored columns and color even when they equal the previous defaults', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({
+    accent: 'ocean', folders: true, theme: 'light', columnWidths: { folderWidth: 220, notesWidth: 300 },
+  })), PREFERENCES_KEY);
+  await page.goto('/');
+  await expect(titleInput(page)).toBeVisible();
+  await expect(page.locator('.folder-panel')).toHaveCSS('width', '220px');
+  await expect(page.locator('.notes-panel')).toHaveCSS('width', '300px');
+  await expect.poll(() => page.locator('html').evaluate(el =>
+    getComputedStyle(el).getPropertyValue('--p-accent').trim())).toBe('#1d5e91');
+  await page.locator('.theme-action').click();
+  await expect.poll(async () => (await preferences(page)).theme).toBe('dark');
+  await expect.poll(() => page.locator('html').evaluate(el =>
+    getComputedStyle(el).getPropertyValue('--p-accent').trim())).toBe('#79b9f1');
 });
