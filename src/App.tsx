@@ -55,7 +55,8 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
     const keydown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); }
-      if (event.key !== 'Tab') return;
+      // WebKitGTK reports Shift+Tab as key "Unidentified" with code "Tab".
+      if (event.key !== 'Tab' && event.code !== 'Tab') return;
       const elements = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], [tabindex="0"]') || []);
       const first = elements[0]; const last = elements[elements.length - 1];
       // Native window controls stay usable while a dialog is open. Restore
