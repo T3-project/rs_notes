@@ -27,9 +27,8 @@ const accents: AccentOption[] = [
 export function accentColor(
   id: string,
   theme: AccentTheme,
-  style: 'pleiades' | 'modern' = 'pleiades',
 ): string | undefined {
-  if (id === 'pleiades' && style === 'pleiades') return undefined;
+  if (id === 'pleiades') return undefined;
   return accents.find((accent) => accent.id === id)?.[theme];
 }
 

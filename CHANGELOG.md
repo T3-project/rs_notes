@@ -1,5 +1,13 @@
 # Thay đổi
 
+## Rolling sau 0.3.0+17
+
+- Hợp nhất giao diện Pleiades, thay biểu tượng bằng chữ N gấp giấy, rút gọn thanh tiêu đề và ô ghi chú.
+- Chọn nhiều thẻ theo phép giao, hỗ trợ 24 màu. Tìm nhanh với Ctrl+P và tìm nâng cao với Ctrl+Shift+P.
+- Mở liên kết theo thư mục hiện tại, xem đường dẫn và quay lại bằng Alt+←. Giữ liên kết trong nhóm bản sao.
+- Xoá vĩnh viễn thư mục có xác nhận và giữ thùng rác cũ. Kiểm tra kết quả lưu trước khi báo thành công.
+- Giữ khác biệt dấu tiếng Việt khi nhập, xác nhận di chuyển tệp Markdown ngoài ứng dụng và bảo vệ dữ liệu khi nhập lỗi.
+
 ## 0.3.0
 
 - Tiêu đề dùng cùng trình soạn thảo với nội dung để hỗ trợ gõ tiếng Việt. Kết quả tìm kiếm mở trong danh sách thả xuống, giữ nguyên bố cục khi gõ.

@@ -1,4 +1,4 @@
-import type { VaultData, VaultIndex } from './vault';
+import type { Relocation, VaultData, VaultIndex } from './vault';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Workspace } from '../types';
 import { t } from './i18n';
@@ -12,12 +12,20 @@ let current: VaultIndex | null = null;
 
 export interface BackupInfo { path: string; bytes: number }
 
-export async function loadWorkspace(onBackup: (backup: BackupInfo) => void): Promise<Workspace | null> {
+export async function loadWorkspace(onBackup: (backup: BackupInfo) => void, resolve: (item: Relocation) => Promise<string>): Promise<Workspace | null> {
   if (native) {
-    const { readVault } = await import('./vault');
+    const { readVault, findRelocations } = await import('./vault');
     const data = await invoke<VaultData>('load_workspace');
     // Validate Tiptap and prepare reconciliation before allowing any native write.
-    const preview = readVault(data);
+    const moves = new Map<string,string>();
+    const taken = new Set<string>();
+    for (const item of findRelocations(data)) {
+      const choices = item.choices.filter(path => !taken.has(path));
+      if (!choices.length) continue;
+      const match = await resolve({ ...item, choices });
+      if (match) { moves.set(item.id, match); taken.add(match); }
+    }
+    const preview = readVault(data, moves);
     if (preview && new TextEncoder().encode(JSON.stringify(preview.workspace)).length > MAX_SNAPSHOT_BYTES) {
       throw new Error(t('Workspace exceeds 64 MiB.', 'Thư viện vượt 64 MiB.'));
     }
@@ -38,24 +46,32 @@ export async function loadWorkspace(onBackup: (backup: BackupInfo) => void): Pro
 }
 
 export async function saveWorkspace(workspace: Workspace): Promise<void> {
+  await persist(workspace);
+}
+
+// A false result means the workspace was committed but the directory
+// could not be safely removed. Never replay an acknowledged deletion.
+export async function persist(workspace: Workspace, removeFolderId?: string): Promise<boolean> {
   if (native) {
     const { planVault } = await import('./vault');
     const next = planVault(workspace, current);
     const base = current?.workspace;
     // Compare against the last acknowledged snapshot, never the last keystroke.
-    if (base && workspace !== base && base.tags === workspace.tags && base.folders === workspace.folders &&
+    let removed = true;
+    if (!removeFolderId && base && workspace !== base && base.tags === workspace.tags && base.folders === workspace.folders &&
         workspace.notes.length === base.notes.length &&
         workspace.notes.every((note, i) => note.id === base.notes[i].id)) {
       const notes = workspace.notes.filter((note, i) => note !== base.notes[i]);
       const ids = new Set(notes.map(note => note.id));
       await invoke('save_changes', { notes, documents: next.documents.filter(doc => ids.has(doc.id)) });
     } else {
-      await invoke('save_workspace', { workspace, documents: next.documents });
+      removed = await invoke<boolean>('save_workspace', { workspace, documents: next.documents, removeFolderId });
     }
     current = next;
-    return;
+    return removed;
   }
   saveBrowserSnapshot(workspace);
+  return true;
 }
 
 export function saveBrowserSnapshot(workspace: Workspace) {

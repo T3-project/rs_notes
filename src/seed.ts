@@ -37,7 +37,7 @@ export function initialWorkspace(): Workspace {
         heading(t('A few shortcuts', 'Một vài lối tắt')),
         { type: 'bulletList', content: [
           { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + N', true), text(t(' — a fresh page for a new idea', ' — một trang mới cho ý tưởng mới'))] }] },
-          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + Shift + F', true), text(t(' — find what you wrote', ' — tìm lại điều đã viết'))] }] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + P / Ctrl + Shift + P', true), text(t(' — find what you wrote', ' — tìm lại điều đã viết'))] }] },
           { type: 'listItem', content: [{ type: 'paragraph', content: [text('Ctrl + B / I / U', true), text(t(' — bold, italic, underline', ' — đậm, nghiêng, gạch chân'))] }] },
         ] },
         p(t('You can edit or delete these sample notes anytime.', 'Bạn có thể sửa hoặc xoá những ghi chú mẫu này bất cứ lúc nào.')),

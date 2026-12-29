@@ -117,6 +117,7 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
             disabled={item.disabled}
             role="menuitem"
             aria-label={item.label}
+            aria-current={item.color && item.checked ? 'true' : undefined}
             aria-haspopup={item.children ? 'menu' : undefined}
             className={item.danger ? 'danger' : undefined}
             onClick={() => {
@@ -133,7 +134,7 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
               item.icon && <item.icon size={15} />
             )}
             <span>{item.label}</span>
-            {item.checked && <Check size={15} />}
+            {item.checked && !item.color && <Check size={15} />}
             {item.shortcut && <kbd>{item.shortcut}</kbd>}
             {item.children && <ChevronRight size={15} />}
           </button>

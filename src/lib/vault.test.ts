@@ -1,7 +1,7 @@
 import { deleteFolder, ROOT_FOLDER } from './model';
 import { expect, test } from 'vitest';
 import { initialWorkspace } from '../seed';
-import { readVault, planVault, type VaultData } from './vault';
+import { findRelocations, readVault, planVault, type VaultData } from './vault';
 
 const empty: VaultData = { files: {}, legacy: null, index: null };
 
@@ -119,4 +119,27 @@ test('folder deletion preserves Markdown, resolves path collisions and retains r
   expect(restored.documents.find(d => d.id === source.id)).toMatchObject({ markdown: '# Keep me' });
   expect(restored.documents.every(d => d.path && !d.path.includes('/'))).toBe(true);
   expect(new Set(restored.documents.map(d => d.path)).size).toBe(2);
+});
+
+test('explicit external moves preserve ID and metadata even with duplicate bodies', () => {
+  const index = readVault({ ...empty, files: {'A/Before.md':'body'} })!;
+  const original = index.workspace.notes[0];
+  original.pinned = true;
+  original.createdAt = '2020-02-02T01:00:00Z';
+  const data = { ...empty, index, files:{'B/After.md':'body','A/New.md':'body'} };
+  expect(findRelocations(data)[0].choices).toHaveLength(2);
+  const result = readVault(data, new Map([[original.id,'B/After.md']]))!;
+  const moved = result.workspace.notes.find(n=>n.id===original.id)!;
+  expect(moved).toMatchObject({pinned:true, title:'After',createdAt:original.createdAt});
+  expect(result.workspace.folders.find(f=>f.id===moved.folderId)?.name).toBe('B');
+  expect(planVault(result.workspace,result).documents).toEqual(result.documents);
+});
+
+test('permanent deletion keeps old Trash restorable', () => {
+  const index = readVault({ ...empty, files:{'Test/A.md':'A','Test/B.md':'B'} })!;
+  const [a,b] = index.workspace.notes;
+  b.deletedAt = b.createdAt;
+  const next = deleteFolder(index.workspace, a.folderId, ROOT_FOLDER, 'permanent');
+  expect(next.notes).toEqual([{...b,folderId:ROOT_FOLDER}]);
+  expect(planVault(next,index).documents[0].path).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { directoryKey, folderNameKey } from './folder-path';
 import { imagePattern } from './images';
 import { currentLanguage, t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
@@ -18,17 +19,17 @@ export function folderDestinations(workspace: Workspace, id: string) {
 }
 
 export function deleteFolder(
-  workspace: Workspace, id: string, destination: string, trash: boolean,
+  workspace: Workspace, id: string, destination: string, trash: boolean | 'permanent',
   now = new Date().toISOString(),
 ): Workspace {
   if (id === ROOT_FOLDER || !workspace.folders.some(folder => folder.id === id)) return workspace;
   const folders = folderDestinations(workspace, id);
   if (!folders.some(folder => folder.id === destination)) return workspace;
-  const notes = workspace.notes.map(note => {
+  const notes = workspace.notes.filter(note => trash !== 'permanent' || note.folderId !== id || !!note.deletedAt).map(note => {
     if (note.folderId !== id) return note;
     // A trashed note still needs a valid folder for a later restore.
     if (note.deletedAt) return { ...note, folderId: destination };
-    return { ...note, folderId: destination, deletedAt: trash ? now : null, updatedAt: now };
+    return { ...note, folderId: destination, deletedAt: trash ? now : null };
   });
   return { ...workspace, folders, notes };
 }
@@ -70,14 +71,53 @@ export function matchesTag(note: Note, view: View) {
   return !view.startsWith('tag:') || !!note.tagIds?.includes(view.slice(4));
 }
 
-export function visibleNotes(workspace: Workspace, view: View, query: string, sort: 'updated' | 'title' = 'updated'): Note[] {
+export type SortOrder = 'created' | 'updated' | 'title';
+export interface Filters {
+  tags: string[];
+  field?: 'both' | 'title' | 'body';
+  pinned?: boolean;
+  includeTrash?: boolean;
+  createdFrom?: string;
+  createdTo?: string;
+  updatedFrom?: string;
+  updatedTo?: string;
+}
+
+export function toggleId(ids: string[], id: string) {
+  return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+export function creationTime(iso: string) {
+  const d = new Date(iso);
+  return two(d.getHours()) + ':' + two(d.getMinutes()) + ' ' + two(d.getDate()) + '/' +
+    two(d.getMonth()+1) + '/' + two(d.getFullYear()%100);
+}
+function within(iso: string, from?: string, to?: string) {
+  if (!from && !to) return true;
+  const d = new Date(iso);
+  const local = String(d.getFullYear()).padStart(4,'0') + '-' + two(d.getMonth()+1) + '-' + two(d.getDate());
+  return (!from || local >= from) && (!to || local <= to);
+}
+
+export function inScope(note: Note, view: View, filters: Filters) {
+  return (view === 'trash' ? !!note.deletedAt : !note.deletedAt || !!filters.includeTrash)
+    && matchesTag(note, view) && filters.tags.every(id => note.tagIds?.includes(id))
+    && (!(view === 'pinned' || filters.pinned) || note.pinned)
+    && (!view.startsWith('folder:') || note.folderId === view.slice(7))
+    && within(note.createdAt, filters.createdFrom, filters.createdTo)
+    && within(note.updatedAt, filters.updatedFrom, filters.updatedTo);
+}
+
+export function visibleNotes(workspace: Workspace, view: View, query: string, sort: SortOrder = 'updated', filters: Filters = {tags:[]}): Note[] {
   const words = normalizeSearch(query).split(/\s+/).filter(Boolean);
   return workspace.notes.filter(note => {
-    if (view === 'trash' ? !note.deletedAt : !!note.deletedAt) return false;
-    if (!matchesTag(note, view)) return false;
-    if (view === 'pinned' && !note.pinned) return false;
-    if (view.startsWith('folder:') && note.folderId !== view.slice(7)) return false;
+    if (!inScope(note,view,filters)) return false;
     if (!words.length) return true;
+    if (filters.field && filters.field !== 'both') {
+      const text = normalizeSearch(filters.field === 'title' ? note.title : note.plainText);
+      return words.every(word => text.includes(word));
+    }
     let haystack = searchText.get(note);
     if (haystack === undefined) {
       haystack = normalizeSearch(note.title + ' ' + note.plainText);
@@ -87,15 +127,16 @@ export function visibleNotes(workspace: Workspace, view: View, query: string, so
   }).sort((a, b) => {
     if (view !== 'trash' && a.pinned !== b.pinned) return Number(b.pinned) - Number(a.pinned);
     if (sort === 'title') return (a.title || t('New note', 'Ghi chú mới')).localeCompare(b.title || t('New note', 'Ghi chú mới'), currentLanguage());
-    return Date.parse(view === 'trash' ? b.deletedAt! : b.updatedAt) - Date.parse(view === 'trash' ? a.deletedAt! : a.updatedAt);
+    const date = (n: Note) => Date.parse(view === 'trash' ? n.deletedAt! : sort === 'created' ? n.createdAt : n.updatedAt);
+    return date(b) - date(a);
   });
 }
 
 const monthLabels = new Map<string, Intl.DateTimeFormat>();
 
-export function noteGroup(note: Note, view: View, now = new Date()): string {
+export function noteGroup(note: Note, view: View, now = new Date(), sort: SortOrder = 'updated'): string {
   if (note.pinned && view !== 'trash') return t('Pinned', 'Đã ghim');
-  const date = new Date(view === 'trash' ? note.deletedAt! : note.updatedAt);
+  const date = new Date(view === 'trash' ? note.deletedAt! : sort === 'created' ? note.createdAt : note.updatedAt);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const diff = Math.round((today - day) / 86_400_000);
@@ -159,7 +200,8 @@ export function validateWorkspace(value: unknown): Workspace {
     for (const tag of value.tags) {
       if (!object(tag) || typeof tag.id !== 'string' || !validId(tag.id) || tagIds.has(tag.id)
         || typeof tag.name !== 'string' || !tag.name.trim() || tag.name.length > 64
-        || typeof tag.color !== 'number' || !Number.isInteger(tag.color) || tag.color < 0 || tag.color >= 8)
+        || typeof tag.color !== 'number' || !Number.isInteger(tag.color) || tag.color < 0 || tag.color >= 8
+        || (tag.shade !== undefined && (typeof tag.shade !== 'number' || !Number.isInteger(tag.shade) || tag.shade < 8 || tag.shade >= 24)))
         throw new Error(t('Invalid tag.', 'Thẻ không hợp lệ.'));
       tagIds.add(tag.id);
     }
@@ -190,13 +232,43 @@ function validId(value: string): boolean {
   return value.length > 0 && new TextEncoder().encode(value).length <= 128 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 
+export function conflictsWithFolder(folders: Workspace['folders'], name: string, except?: string) {
+  const key = directoryKey(name);
+  return folders.some(f => f.id !== except && (folderNameKey(f.name) === folderNameKey(name) ||
+    (f.id !== ROOT_FOLDER && directoryKey(f.name) === key)));
+}
+
+// Remap only links within a copied group. A foreign ID is never enough
+// evidence to attach an imported link to an unrelated local document.
+export function copyContent(note: Note, ids: Map<string,string>, outside?: Map<string,string>) {
+  const content = structuredClone(note.content);
+  const visit = (node: JSONContent) => {
+    if (node.type === 'noteLink' && node.attrs) {
+      const target = node.attrs.id as string;
+      if (ids.has(target)) node.attrs.id = ids.get(target);
+      else if (outside) {
+        if (!outside.has(target)) outside.set(target, 'unresolved-' + crypto.randomUUID());
+        node.attrs.id = outside.get(target);
+      }
+    }
+    node.content?.forEach(visit);
+  };
+  visit(content);
+  return content;
+}
+
 /** Backups are merged as copies; existing notes and IDs are never overwritten. */
 export function mergeBackup(current: Workspace, backup: Workspace): Workspace {
   const folderMap = new Map<string, string>();
   const folders = [...current.folders];
   for (const folder of backup.folders) {
-    const existing = folders.find(f => normalizeSearch(f.name) === normalizeSearch(folder.name));
-    const id = existing?.id ?? crypto.randomUUID();
+    const root = folder.id === ROOT_FOLDER;
+    const existing = folders.find(f => root ? f.id === ROOT_FOLDER
+      : f.id !== ROOT_FOLDER && folderNameKey(f.name) === folderNameKey(folder.name));
+    if (!existing && !root && conflictsWithFolder(folders, folder.name)) {
+      throw Error(t('Conflicting folder path', 'Trùng đường dẫn thư mục') + ': ' + folder.name);
+    }
+    const id = existing?.id ?? (root ? ROOT_FOLDER : crypto.randomUUID());
     folderMap.set(folder.id, id);
     if (!existing) folders.push({ id, name: folder.name });
   }
@@ -209,13 +281,9 @@ export function mergeBackup(current: Workspace, backup: Workspace): Workspace {
     tagMap.set(tag.id,id);
   }
   const ids = new Map(backup.notes.map(note => [note.id, crypto.randomUUID()]));
+  const outside = new Map<string,string>();
   const copies = backup.notes.map(note => {
-    const content = structuredClone(note.content);
-    const visit = (node: JSONContent) => {
-      if (node.type === 'noteLink' && node.attrs && ids.has(node.attrs.id)) node.attrs.id = ids.get(node.attrs.id);
-      node.content?.forEach(visit);
-    };
-    visit(content);
+    const content = copyContent(note, ids, outside);
     return {...note, content, id: ids.get(note.id)!, folderId: folderMap.get(note.folderId)!,
       tagIds: note.tagIds && [...new Set(note.tagIds.map(id => tagMap.get(id)!))]};
   });

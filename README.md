@@ -22,7 +22,7 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 Bản cài đặt mới mặc định dùng **English** và màu nhấn tím **Pleiades**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
 
-Trong **Cài đặt → Kiểu giao diện** (**Settings → Interface style**), chọn **Pleiades** để dùng các cột liền nhau hoặc **Modern** để dùng các khung bo góc tách rời và chữ gọn hơn. Pleiades là mặc định. Ứng dụng nhớ lựa chọn này riêng với chế độ sáng/tối, màu nhấn, mức thu phóng và độ rộng các cột.
+Notes dùng Pleiades với các cột bo góc, tách nhau 8 px và có bóng nhẹ. Thiết lập Modern cũ được chuyển tự động, giữ màu nhấn, sáng/tối, thu phóng, thứ tự và độ rộng cột. Chọn sáng/tối trong **Cài đặt → Giao diện**. Biểu tượng chữ N gấp giấy dùng cho ứng dụng và bộ cài.
 
 Ô tìm kiếm nằm giữa thanh tiêu đề. Nút thư mục bên trái đóng hoặc mở cột thư mục. Dưới 960 px, nút này mở trình đơn thư mục và thẻ. Dưới 720 px, dùng nút danh sách để chuyển giữa danh sách và trang viết. Khi chỉ hiện trang viết, nút cài đặt nằm trên thanh tiêu đề. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
 
@@ -103,7 +103,9 @@ Nhấp phải vào một ghi chú đã chọn hoặc bấm nút đếm ở đầ
 | Phím tắt trong ứng dụng desktop | Thao tác |
 | --- | --- |
 | `Ctrl+N` | Tạo ghi chú |
-| `Ctrl+K` hoặc `Ctrl+Shift+F` | Tìm ghi chú |
+| `Ctrl+P` | Tìm nhanh trong danh sách đang xem |
+| `Ctrl+Shift+P` | Chọn phạm vi, thẻ, thời gian và nội dung tìm kiếm |
+| `Alt+←` / `Alt+→` | Trở lại / đi tới sau khi mở liên kết |
 | `Ctrl+S` | Lưu ngay |
 | `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú hoặc nhóm đang chọn |
 | `Ctrl+\` | Hiện/ẩn thanh thư mục |
@@ -208,8 +210,8 @@ Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu
 
 ### Làm việc với các tệp
 
-- Mỗi ghi chú đang dùng có một tệp `.md` UTF-8. Tên tệp dựa trên tiêu đề, có thể rút gọn, thay ký tự cấm và thêm số để tránh trùng. Thư mục con được tạo khi lưu ghi chú đầu tiên. Đổi tên hoặc chuyển ghi chú sẽ cập nhật đường dẫn. Ứng dụng giữ lại thư mục trống trên đĩa.
-- Khi mở thư viện hoặc chọn **Đọc lại tệp Markdown**, ứng dụng đọc các tệp được thêm và sửa bên ngoài. Đổi tên tệp bên ngoài được hiểu là xóa tệp cũ và thêm tệp mới. Thư mục và tệp bắt đầu bằng dấu chấm cùng liên kết tượng trưng được bỏ qua.
+- Mỗi ghi chú đang dùng có một tệp `.md` UTF-8. Tên tệp dựa trên tiêu đề, có thể rút gọn, thay ký tự cấm và thêm số để tránh trùng. Thư mục con được tạo khi lưu ghi chú đầu tiên. Đổi tên hoặc chuyển ghi chú sẽ cập nhật đường dẫn. Khi chuyển ghi chú, thư mục cũ có thể vẫn còn trên đĩa.
+- Khi mở thư viện hoặc chọn **Đọc lại tệp Markdown**, ứng dụng đọc các tệp được thêm và sửa bên ngoài. Nếu tệp biến mất và có tệp mới với nội dung giống hệt, chọn đường dẫn mới để giữ mã ghi chú, liên kết, thẻ, ghim và ngày tạo. Có thể huỷ mở để kiểm tra lại. Chọn coi là tệp mới sẽ bỏ thông tin của tệp cũ. Khi vừa đổi tên vừa sửa nội dung, ứng dụng không thể nhận diện bằng cách này. Nên chuyển và đổi tên trong ứng dụng. Thư mục và tệp bắt đầu bằng dấu chấm cùng liên kết tượng trưng được bỏ qua.
 - **Xóa trong rs_notes** sẽ chuyển ghi chú vào thùng rác. Bạn có thể khôi phục ghi chú kể cả sau khi đọc lại thư mục.
 - **Xóa tệp Markdown bên ngoài rs_notes** sẽ xóa hẳn ghi chú và thông tin của nó khỏi chỉ mục khi đọc lại thư mục. Ghi chú này không vào thùng rác và tự động lưu sẽ không tạo lại tệp. Các ghi chú có sẵn trong thùng rác vẫn được giữ.
 - Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
@@ -222,7 +224,8 @@ Nhấn **…** cạnh thư mục hoặc nhấp chuột phải rồi chọn **Xo�
 
 - Mặc định, ứng dụng chuyển các ghi chú đang dùng sang thư mục đích bạn chọn. Bạn cũng có thể chọn **Chuyển vào thùng rác** và chỉ định nơi khôi phục.
 - Ghi chú đã ở thùng rác vẫn ở đó. Khi khôi phục, chúng sẽ về thư mục đích mới. Nếu xoá thư mục cuối cùng, ứng dụng dùng thư mục gốc.
-- Kiểm tra tên thư mục và xác nhận **Xoá thư mục**. Ứng dụng bỏ thư mục khỏi danh sách và giữ lại thư mục trống trên ổ đĩa.
+- **Xoá vĩnh viễn** sẽ gỡ các ghi chú đang dùng trực tiếp trong thư mục và các tệp Markdown tương ứng. Kiểm tra số ghi chú và liên kết bị ảnh hưởng trước khi xác nhận. Ghi chú đã ở thùng rác vẫn có thể khôi phục. Thao tác này không có nút hoàn tác.
+- Khi xoá vĩnh viễn hoặc xoá thư mục không còn ghi chú đang dùng, Notes chỉ gỡ thư mục vật lý nếu rỗng. Thư mục con, tệp lạ, ảnh dùng chung, bản gốc và bản sao lưu được giữ lại. Notes báo riêng nếu đã lưu dữ liệu nhưng chưa gỡ được thư mục trên đĩa.
 
 ### Viết và tìm ghi chú
 
@@ -232,12 +235,16 @@ Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình 
 
 Nút **Ghi chú mới** và Ctrl+N đưa con trỏ về tiêu đề nếu ghi chú đang mở còn trống. Ghi chú chỉ có ảnh, bảng hoặc đường phân cách vẫn được tính là có nội dung.
 
-Nhấn Ctrl+K hoặc Ctrl+Shift+F để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
+Mỗi ô ghi chú hiển thị tên, thời điểm tạo theo giờ địa phương (`HH:mm dd/mm/yy`) và thẻ. Nhấn `+N` để xem các thẻ còn lại. Mặc định danh sách xếp theo ngày tạo, ưu tiên ghi chú đã ghim. Có thể đổi sang ngày chỉnh sửa hoặc tiêu đề. Thùng rác dùng ngày xoá. Với tệp Markdown chưa từng được lập chỉ mục, ngày tạo là ngày Notes đọc tệp lần đầu.
 
-- Mở cột thư mục để tạo thẻ và lọc theo thẻ. **Chưa phân loại** luôn hiển thị ghi chú chưa có thẻ. Chọn nhiều ghi chú bằng Ctrl hoặc Shift rồi nhấp chuột phải và chọn **Gắn thẻ**. Chọn lại một thẻ đã đánh dấu để gỡ khỏi cả nhóm.
+Nhấn **Ctrl+Shift+P** để tìm trong một thư mục hoặc toàn bộ kho, giới hạn theo tiêu đề, nội dung, thẻ, trạng thái ghim, ngày tạo hoặc ngày chỉnh sửa. Hai đầu khoảng ngày đều được tính. Muốn tìm cả trong thùng rác, bật **Bao gồm Thùng rác**. Chọn nhiều chỉ tác động đến những ghi chú đang hiển thị cùng trạng thái xoá với ghi chú đang mở.
+
+Nhấn **Ctrl+P** để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
+
+- Chọn một thẻ trong cột thư mục để lọc toàn kho. Nhấn thêm thẻ để chỉ giữ ghi chú có đủ các thẻ đã chọn, nhấn lại để bỏ chọn. Thẻ đang lọc có nền sáng. Nhấn **Bỏ lọc** để trở về toàn bộ danh sách. Ghi chú mới trong bộ lọc được gắn các thẻ đang chọn. Có 24 màu thẻ, độc lập với màu chữ và màu nền. Bản cũ có thể hiển thị màu gần nhất và bỏ màu mở rộng khi ghi lại. **Chưa phân loại** luôn hiển thị ghi chú chưa có thẻ. Chọn nhiều ghi chú bằng Ctrl hoặc Shift rồi nhấp chuột phải và chọn **Gắn thẻ**. Chọn lại một thẻ đã đánh dấu để gỡ khỏi cả nhóm.
 - Trỏ vào một ghi chú trong danh sách và nhấn biểu tượng thẻ kèm dấu + để gắn hoặc tạo thẻ ngay tại đó. Nhấn tên thẻ trong danh sách hoặc dưới tiêu đề rồi chọn thẻ thay thế. Nhấp chuột phải để xem ghi chú cùng thẻ, gỡ thẻ, đổi tên hoặc đổi màu. Nút **+N** mở các thẻ còn lại. Đổi tên và xóa thẻ áp dụng cho cả kho. Gỡ hoặc thay thẻ chỉ áp dụng cho ghi chú đó.
 - Bôi đen văn bản để chọn màu chữ hoặc màu nền. Nhấp chuột phải để mở lệnh phù hợp với văn bản, liên kết, ảnh hoặc bảng. Dùng → và ← để vào và ra khỏi menu con.
-- Gõ `[[` và một phần tên để liên kết hoặc tạo ghi chú. Nhấp vào liên kết để mở đích, rồi mở **Được liên kết từ** để quay về. Liên kết dùng mã ghi chú nên vẫn mở được sau khi đổi tên hoặc di chuyển trong ứng dụng. Nhãn hiển thị giữ tên lúc chèn.
+- Gõ `[[` rồi nhập một phần tên hoặc đường dẫn, ví dụ `Du lịch / Lịch trình`. Dùng **Xem thêm** để tìm các đích khác. Dòng tạo ghi chú mới hiển thị riêng. Khi mở liên kết, Notes chuyển đến thư mục hiện tại của đích và cuộn đến ghi chú. Dùng **Alt+←** hoặc **Alt+→** để quay lại hoặc đi tới. Nhấp vào liên kết để mở đích, rồi mở **Được liên kết từ** để quay về. Liên kết dùng mã ghi chú nên vẫn mở được sau khi đổi tên hoặc di chuyển trong ứng dụng. Nhãn hiển thị giữ tên lúc chèn. Trỏ vào liên kết để xem đường dẫn mới. Khi nhân bản một nhóm, liên kết giữa các ghi chú trong nhóm được chuyển sang bản sao. Khi nhập JSON, liên kết đến ghi chú ngoài gói được đánh dấu chưa có đích để tránh mở nhầm.
 - Dán ảnh, kéo ảnh vào nội dung hoặc dùng **Chèn → Hình ảnh**. Hỗ trợ PNG, JPEG, GIF và WebP tối đa 12 MiB mỗi ảnh. Nhấp để xem lớn, nhấp chuột phải để thêm chú thích, đổi kích thước, sao chép, lưu hoặc gỡ ảnh.
 - Ảnh dùng chung nằm trong `.rs_notes/assets/`. Gỡ ảnh khỏi ghi chú vẫn giữ tệp để các bản sao và thao tác hoàn tác sử dụng. Bản Markdown xuất riêng nhúng ảnh dưới dạng dữ liệu, khả năng hiển thị tùy trình đọc. JSON mang theo các ảnh được tham chiếu và có giới hạn tổng 64 MiB. Với kho lớn hơn, hãy sao chép cả thư mục.
 
