@@ -6,7 +6,7 @@
 
 ![Giao diện rs_notes](.agent-work/ocean/workspace.png)
 
-Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng 0.2.0. Lần mở đầu cần thêm dung lượng cho một bản sao toàn kho. Khi ứng dụng báo tệp đã đổi bên ngoài, hãy xuất bản nháp nếu cần rồi tải lại.
+Xem [sao lưu và khôi phục khi nâng cấp](docs/RECOVERY.md) trước khi mở kho bằng 0.3.0. Hãy sao chép toàn bộ kho, gồm cả thư mục ẩn .rs_notes. Khi ứng dụng báo tệp đã đổi bên ngoài, hãy xuất bản nháp nếu cần rồi tải lại.
 
 ## Tải và cập nhật trên x86_64
 
@@ -212,11 +212,26 @@ Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu
 - **Xóa tệp Markdown bên ngoài rs_notes** sẽ xóa hẳn ghi chú và thông tin của nó khỏi chỉ mục khi đọc lại thư mục. Ghi chú này không vào thùng rác và tự động lưu sẽ không tạo lại tệp. Các ghi chú có sẵn trong thùng rác vẫn được giữ.
 - Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
 - Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
-- Hỗ trợ Markdown thông dụng. Một số nội dung như YAML đầu tệp, HTML và ảnh mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
+- Hỗ trợ Markdown thông dụng. YAML đầu tệp, HTML ngoài các định dạng được hỗ trợ và ảnh ngoài kho mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
+
+### Viết và tìm ghi chú
+
+Tiêu đề là trường riêng dùng để đặt tên tệp Markdown. Nhấn Enter sau khi gõ tiêu đề để chuyển xuống nội dung. Chọn một ghi chú trong danh sách rồi nhấn F2 để đổi tên.
+
+Trong **Cài đặt → Bố cục các cột**, chọn một trong bốn hình xem trước. Cũng có thể nhấp chuột phải vào khoảng trống trong danh sách và chọn **Bố cục các cột**. Cửa sổ ghi nhớ bố cục và độ rộng. Kéo mép cột hướng vào vùng soạn thảo để đổi độ rộng. Khi thu nhỏ cửa sổ, ứng dụng tạm ẩn cột thiếu chỗ.
+
+Nhấn Ctrl+Shift+F để tìm trong danh sách hiện tại. Khi gõ, ứng dụng giữ nguyên trang đang viết. Dùng ↑ và ↓ để chọn gợi ý, Enter để mở hoặc Esc để đóng. Chọn **Xem tất cả kết quả** khi muốn lọc danh sách.
+
+- Mở cột thư mục để tạo thẻ và lọc theo thẻ. **Chưa phân loại** luôn hiển thị ghi chú chưa có thẻ. Chọn nhiều ghi chú bằng Ctrl hoặc Shift rồi nhấp chuột phải và chọn **Gắn thẻ**. Chọn lại một thẻ đã đánh dấu để gỡ khỏi cả nhóm.
+- Trỏ vào một ghi chú trong danh sách và nhấn biểu tượng thẻ kèm dấu + để gắn hoặc tạo thẻ ngay tại đó. Nhấn tên thẻ để gỡ, đổi sang thẻ khác, đổi tên hoặc màu. Nút **+N** mở các thẻ còn lại. Đổi tên và xóa thẻ áp dụng cho cả kho. Gỡ hoặc thay thẻ chỉ áp dụng cho ghi chú đó.
+- Bôi đen văn bản để chọn màu chữ hoặc màu nền. Nhấp chuột phải để mở lệnh phù hợp với văn bản, liên kết, ảnh hoặc bảng. Dùng → và ← để vào và ra khỏi menu con.
+- Gõ `[[` và một phần tên để liên kết hoặc tạo ghi chú. Nhấp vào liên kết để mở đích, rồi mở **Được liên kết từ** để quay về. Liên kết dùng mã ghi chú nên vẫn mở được sau khi đổi tên hoặc di chuyển trong ứng dụng. Nhãn hiển thị giữ tên lúc chèn.
+- Dán ảnh, kéo ảnh vào nội dung hoặc dùng **Chèn → Hình ảnh**. Hỗ trợ PNG, JPEG, GIF và WebP tối đa 12 MiB mỗi ảnh. Nhấp để xem lớn, nhấp chuột phải để thêm chú thích, đổi kích thước, sao chép, lưu hoặc gỡ ảnh.
+- Ảnh dùng chung nằm trong `.rs_notes/assets/`. Gỡ ảnh khỏi ghi chú vẫn giữ tệp để các bản sao và thao tác hoàn tác sử dụng. Bản Markdown xuất riêng nhúng ảnh dưới dạng dữ liệu, khả năng hiển thị tùy trình đọc. JSON mang theo các ảnh được tham chiếu và có giới hạn tổng 64 MiB. Với kho lớn hơn, hãy sao chép cả thư mục.
 
 ### Sao lưu và khôi phục
 
-Đóng ứng dụng rồi sao chép **cả thư mục, gồm thư mục ẩn `.rs_notes/`**. Chỉ mục `.rs_notes/workspace.json` chứa tài liệu Tiptap, bản Markdown tương ứng, ghim, thùng rác và thông tin thư mục. Khi đưa ghi chú vào thùng rác, tệp Markdown được gỡ khỏi thư mục làm việc. Khôi phục sẽ tạo lại tệp. Bản sao trong `originals/` có thể còn sau khi xóa vĩnh viễn ghi chú.
+Đóng ứng dụng rồi sao chép **cả thư mục, gồm thư mục ẩn `.rs_notes/`**. Chỉ mục `.rs_notes/workspace.json` chứa tài liệu Tiptap, bản Markdown tương ứng, thẻ, ghim, thùng rác và thông tin thư mục. Khi đưa ghi chú vào thùng rác, tệp Markdown được gỡ khỏi thư mục làm việc. Khôi phục sẽ tạo lại tệp. Bản sao trong `originals/` có thể còn sau khi xóa vĩnh viễn ghi chú.
 
 Cũng có thể xuất bản sao lưu JSON trong Cài đặt. JSON giữ mô hình ghi chú của ứng dụng. Để giữ nguyên từng byte tệp ngoài và các bản gốc, hãy sao chép toàn bộ thư mục. Markdown, chỉ mục và bản sao lưu đều **chưa mã hóa**.
 

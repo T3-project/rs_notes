@@ -1,5 +1,12 @@
 # Thay đổi
 
+## 0.3.0
+
+- Tiêu đề dùng cùng trình soạn thảo với nội dung để hỗ trợ gõ tiếng Việt. Kết quả tìm kiếm mở trong danh sách thả xuống, giữ nguyên bố cục khi gõ.
+- Thêm màu chữ, tô sáng, chèn ảnh, liên kết giữa ghi chú và danh sách liên kết ngược. Bản sao JSON mang theo ảnh.
+- Tạo, đổi tên, đổi màu và xóa thẻ. Gắn hoặc gỡ thẻ ngay trên thẻ ghi chú hoặc cho nhiều ghi chú cùng lúc.
+- Chọn một trong bốn thứ tự cho thư mục, danh sách ghi chú và trình soạn thảo. Các nút và thanh kéo đổi kích thước đi theo bố cục. Cập nhật menu chuột phải.
+
 ## 0.2.0
 
 - Sao lưu trước nâng cấp, kiểm tra SHA-256 và khôi phục vào thư mục riêng. Giữ Markdown và chỉ mục v1.

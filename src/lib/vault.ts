@@ -1,3 +1,4 @@
+import { parseRich } from './rich-markdown';
 import { t } from './i18n';
 import { MarkdownManager } from '@tiptap/markdown';
 import { docToPlainText, markdownBody } from './export';
@@ -24,12 +25,9 @@ function parseFile(markdown: string, note: Note) {
   if (!markdown.trim()) return emptyDocument();
   // Keep unsupported Markdown visible, including embeds, YAML and raw HTML.
   try {
-    if (/^---\r?\n|!\[|<\/?[a-z][^>]*>/i.test(markdown)) throw new Error('Literal Markdown');
-    // The parser leaves optional keys like marks: undefined on text nodes.
-    // Validate the exact JSON representation sent over IPC.
-    const content: Note['content'] = JSON.parse(JSON.stringify(manager.parse(markdown)));
+    const content = parseRich(markdown, manager);
     if (!docToPlainText(content) && !content.content?.length) throw new Error('Empty parse');
-    validateWorkspace({ version: 1, folders: [{ id: note.folderId, name: 'Markdown' }], notes: [{ ...note, content }] });
+    validateWorkspace({ version: 1, folders: [{ id: note.folderId, name: 'Markdown' }], notes: [{ ...note, tagIds: undefined, content }] });
     return content;
   } catch {
     return { type: 'doc', content: [{ type: 'codeBlock', content: [{ type: 'text', text: markdown }] }] };
@@ -85,7 +83,7 @@ export function readVault({ index, files, legacy }: VaultData): VaultIndex | nul
     notes.push(note);
     documents.push({ id: note.id, path, markdown: files[path], external: true });
   }
-  return { workspace: validateWorkspace({ version: 1, folders, notes }), documents };
+  return { workspace: validateWorkspace({ version: 1, tags: old?.tags, folders, notes }), documents };
 }
 
 function segment(name: string) {
@@ -118,9 +116,8 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
     const sameContent = prior && old && (old.content === note.content || JSON.stringify(old.content) === JSON.stringify(note.content));
     // Real fenced blocks store only the inner code and still need fences.
     const literal = !sameContent && prior && old && literalSource(old) === prior.markdown;
-    const markdown = sameContent ? prior.markdown
+    let markdown = sameContent ? prior.markdown
       : (literal ? literalSource(note) : undefined) ?? markdownBody(note.content);
-    const external = Boolean(prior?.external && markdown === prior.markdown);
     let path = prior?.path ?? null;
     if (note.deletedAt) path = null;
     else if (!path || !old || old.title !== note.title || old.folderId !== note.folderId || oldFolders.get(note.folderId) !== folder) {
@@ -133,6 +130,12 @@ export function planVault(workspace: Workspace, previous: VaultIndex | null): Va
       suffixes.set(key, suffix);
       reserved.add(path.toLowerCase());
     }
+    if (path && (!sameContent || prior?.path !== path)) {
+      const prefix = '../'.repeat(path.split('/').length-1);
+      markdown = markdown.replace(/(\]\()(?:\.\.\/)*(\.rs_notes\/assets\/[a-f0-9]{64}\.(?:jpg|png|gif|webp) "\d+%"\))/g,
+        (_,start,key)=>start+prefix+key);
+    }
+    const external = Boolean(prior?.external && markdown === prior.markdown);
     return { id: note.id, path, markdown, external };
   });
   return { workspace, documents };

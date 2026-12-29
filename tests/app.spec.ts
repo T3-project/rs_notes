@@ -9,7 +9,7 @@ const noteCard = (page: Page, title: string) => page.getByRole('button', {
 
 async function createNote(page: Page, title: string, body: string) {
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
-  await expect(titleInput(page)).toHaveValue('');
+  await expect(titleInput(page)).toHaveText('');
   await titleInput(page).fill(title);
   await documentInput(page).fill(body);
 }
@@ -38,7 +38,7 @@ test('Vietnamese title and content survive autosave and reload', async ({ page }
   await saved(page);
   await page.reload();
   await noteCard(page, title).click();
-  await expect(titleInput(page)).toHaveValue(title);
+  await expect(titleInput(page)).toHaveText(title);
   await expect(documentInput(page)).toHaveText(body);
   await expect(noteCard(page, title)).toHaveAttribute('aria-pressed', 'true');
 });
@@ -64,12 +64,14 @@ test('rapid edits and note switches keep each document separate', async ({ page 
 test('accent-free search keeps the active editor mounted when its match is edited away', async ({ page }) => {
   await createNote(page, 'Trang đang viết', 'Cà phê ở Đà Lạt, một khoảng yên.');
   await page.getByRole('textbox', { name: 'Tìm ghi chú', exact: true }).fill('ca phe da lat');
+  await expect(page.locator('.matches small mark').first()).toHaveText('Cà');
+  await page.getByRole('option', { name: /Xem tất cả/ }).click();
   await expect(page.locator('.note-card')).toHaveCount(1);
-  await expect(titleInput(page)).toHaveValue('Trang đang viết');
+  await expect(titleInput(page)).toHaveText('Trang đang viết');
   const originalEditor = await documentInput(page).elementHandle();
   await documentInput(page).fill('Một nội dung hoàn toàn mới');
   await expect(page.locator('.note-card')).toHaveCount(0);
-  await expect(titleInput(page)).toHaveValue('Trang đang viết');
+  await expect(titleInput(page)).toHaveText('Trang đang viết');
   await expect(documentInput(page)).toBeFocused();
   expect(await originalEditor?.evaluate(element => element.isConnected)).toBe(true);
   await page.keyboard.insertText(' và vẫn viết tiếp được.');
@@ -147,7 +149,7 @@ test('Markdown exports and JSON backups round-trip; corrupt import cannot replac
   const backup = await readDownload(await backupDownload);
   const exported = JSON.parse(backup);
   expect(exported.notes).toHaveLength(5);
-  await page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await page.locator('input[type="file"][accept^=".json"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
   await expect(page.getByRole('status')).toContainText('Đã nhập 5 ghi chú thành các bản sao mới.');
   await saved(page);
   const merged = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), WORKSPACE_KEY);
@@ -158,7 +160,7 @@ test('Markdown exports and JSON backups round-trip; corrupt import cannot replac
   const corrupt = structuredClone(exported);
   corrupt.notes[0].content = { type: 'doc', content: [{ type: 'text', text: 'Structurally invalid document' }] };
   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
-  await page.locator('input[type="file"]').setInputFiles({ name: 'corrupt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(corrupt)) });
+  await page.locator('input[type="file"][accept^=".json"]').setInputFiles({ name: 'corrupt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(corrupt)) });
   await expect(page.getByRole('status')).toContainText('Không nhập được: Cấu trúc nội dung ghi chú không hợp lệ.');
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), WORKSPACE_KEY)).toEqual(merged);
 });
@@ -195,31 +197,31 @@ test('titlebar search and in-panel toolbar work with the persisted accent', asyn
 
 test('note menus target the clicked card, and folder actions accept keyboard and right-click', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
-  const original = await titleInput(page).inputValue();
+  const original = await titleInput(page).innerText();
   const card = page.locator('.note-row').nth(1);
   const name = await card.locator('.note-card-title span').innerText();
   await card.locator('.note-card').click({ button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toHaveAccessibleName(name);
   await menu.getByRole('menuitem', { name: 'Ghim ghi chú' }).click();
-  await expect(titleInput(page)).toHaveValue(original);
+  await expect(titleInput(page)).toHaveText(original);
   const pinned = page.locator('.note-row').filter({ hasText: name });
   await expect(pinned.locator('.card-pin')).toBeAttached();
   await pinned.hover();
   await pinned.locator('.note-more').click();
   await menu.getByText('Nhân bản').click();
-  await expect(titleInput(page)).toHaveValue(name + ' (bản sao)');
+  await expect(titleInput(page)).toHaveText(name + ' (bản sao)');
   await page.getByRole('button', { name: 'Hiện thư mục' }).click();
   const row = page.locator('.folder-row').filter({ hasText: 'Cá nhân' });
   await row.click({ button: 'right' });
   await expect(menu).toHaveAccessibleName('Cá nhân');
   await page.keyboard.press('End');
-  await expect(menu.getByText('Thêm thư mục')).toBeFocused();
+  await expect(menu.getByRole('menuitem',{name:'Thêm thư mục'})).toBeFocused();
   await page.keyboard.press('Escape');
   await row.hover();
   await row.locator('.folder-rename').click();
   await menu.getByText('Ghi chú mới ở đây').click();
-  await expect(titleInput(page)).toHaveValue('');
+  await expect(titleInput(page)).toHaveText('');
   await expect(page.locator('.list-heading h1')).toHaveText('Cá nhân');
 });
 
@@ -242,6 +244,7 @@ test('editor menus preserve the selection and apply formatting from either mouse
   const body = documentInput(page);
   await body.press('Control+a');
   await page.getByRole('button', { name: 'Menu chỉnh sửa' }).click();
+  await page.getByRole('menuitem', { name: 'Định dạng', exact: true }).click();
   await page.getByRole('menuitem', { name: 'In đậm', exact: true }).click();
   await expect(body.locator('strong')).toHaveText('Nội dung thử');
   await body.click({ button: 'right' });

@@ -83,7 +83,13 @@ Capability chỉ dành cho main. Nút đóng và Alt+F4 qua close_ready và clos
 
 ## Cảm giác soạn thảo từ 0.1.4
 
-`RichEditor` giữ một editor cho mỗi ID ghi chú. Thanh định dạng nằm ngay trên vùng cuộn trong panel soạn thảo. Tìm kiếm ở titlebar có thuộc tính `data-window-no-drag`. Đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi panel hẹp.
+Mỗi ghi chú có hai vùng Tiptap độc lập. Tiêu đề chỉ nhận văn bản và được lưu vào `note.title`. Nội dung dùng schema chung với trình đọc Markdown và kiểm tra bản sao lưu. Hai vùng dùng cùng `SmoothCaret` và cùng vùng cuộn, mỗi vùng có lớp CSS riêng để nhường lại con trỏ gốc khi cần. `NoteSearch` giữ từ khóa đang nhập tách khỏi truy vấn đã áp dụng. Chỉ khi chọn kết quả hoặc áp dụng bộ lọc mới thay đổi danh sách chính.
+
+Thẻ lưu trong `workspace.tags` và được tham chiếu bởi `note.tagIds`. Cả hai đều tùy chọn để mở kho cũ. Thay đổi danh mục thẻ cần lưu toàn bộ chỉ mục. Khi nhập bản sao JSON, tạo lại mã ghi chú và cập nhật các liên kết giữa các bản sao trong cùng lần nhập.
+
+Ảnh được ghi thành tệp bất biến trước khi chèn nút `noteImage`. Rust dùng SHA-256 của nội dung để đặt tên, kiểm tra loại ảnh, giới hạn kích thước và chỉ đọc tệp thường đúng mã trong `.rs_notes/assets/`. Bản xem trước web dùng IndexedDB. Tệp Markdown trong kho dùng đường dẫn tương đối theo độ sâu thư mục. Trình đọc chỉ nhận cú pháp ảnh do ứng dụng quản lý và các thẻ định dạng cho phép. Nội dung không hỗ trợ vẫn đi qua cơ chế giữ nguyên nguồn.
+
+`RichEditor` giữ lịch sử hoàn tác riêng cho từng ghi chú. Thanh định dạng nằm ngay trên vùng cuộn trong panel soạn thảo. Tìm kiếm ở titlebar có thuộc tính `data-window-no-drag`. Đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi panel hẹp.
 
 `SmoothCaret` đọc `coordsAtPos` và vẽ một span ngoài `contenteditable`. Nó chỉ ẩn caret native sau khi đã có vị trí hợp lệ, selection văn bản thu gọn và editor còn focus; ngoài composition, vị trí DOM phải khớp selection của ProseMirror. Mọi class/attribute của hiệu ứng nằm trên scroller hoặc span bên ngoài cây DOM editor để không kích hoạt DOMObserver của ProseMirror. Blur, selection vùng/bảng, chế độ chỉ đọc và reduced motion khôi phục caret native ngay. Từ 0.1.7, composition/key229 không tự tắt hiệu ứng: khi IME đang ghép từ, lớp vẽ đọc collapsed DOM Range trên màn hình, bỏ qua mapping tới PM selection có thể còn cũ; geometry trống/không hợp lệ vẫn dùng caret native. Không dispatch transaction, không gọi focus, không sửa nội dung hoặc ngăn sự kiện input. Observer/listener được dọn khi đổi ghi chú; requestAnimationFrame chỉ được lên lịch khi có sự kiện cần cập nhật vị trí. Từ 0.1.5, duration 150ms và easing dùng chung cho CSS transition/Web Animation; gõ liên tiếp nối từ visual position hiện tại, không trì hoãn input hoặc autosave.
 

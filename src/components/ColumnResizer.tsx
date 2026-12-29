@@ -11,6 +11,7 @@ interface ColumnResizerProps {
   onChange: (value: number) => void;
   onReset: () => void;
   className?: string;
+  right?: boolean;
 }
 
 interface DragSession {
@@ -24,7 +25,9 @@ interface DragSession {
 }
 
 /** An overlay separator: it consumes no additional column width. */
-export function ColumnResizer({ label, controls, value, min, max, onChange, onReset, className = '' }: ColumnResizerProps) {
+export function ColumnResizer({ label, controls, value, min, max, onChange, onReset, right = false, className = '' }: ColumnResizerProps) {
+  // A pane docked on the right grows when its left edge moves left.
+  const direction = right ? -1 : 1;
   const [dragging, setDragging] = useState(false);
   const session = useRef<DragSession | null>(null);
   const latest = useRef({ value, min, max, onChange, onReset });
@@ -57,7 +60,7 @@ export function ColumnResizer({ label, controls, value, min, max, onChange, onRe
       document.removeEventListener('visibilitychange', hidden);
       finish();
     };
-  }, [finish]);
+  }, [finish, right]);
 
   const begin = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !event.isPrimary || latest.current.max <= latest.current.min) return;
@@ -90,7 +93,7 @@ export function ColumnResizer({ label, controls, value, min, max, onChange, onRe
     const active = session.current;
     if (!active || event.pointerId !== active.pointerId) return;
     event.preventDefault();
-    changeWidth(active.startWidth + (event.clientX - active.startX) / active.scale);
+    changeWidth(active.startWidth + direction * (event.clientX - active.startX) / active.scale);
   };
 
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -99,7 +102,7 @@ export function ColumnResizer({ label, controls, value, min, max, onChange, onRe
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       event.stopPropagation();
-      changeWidth(latest.current.value + (event.key === 'ArrowLeft' ? -step : step));
+      changeWidth(latest.current.value + direction * (event.key === 'ArrowLeft' ? -step : step));
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       event.stopPropagation();

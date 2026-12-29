@@ -1,9 +1,12 @@
+import { palette } from './palette';
 import { t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
 
 /** Plain text is derived from the document, never from untrusted HTML. */
 export function docToPlainText(content: JSONContent): string {
   const walk = (node: JSONContent): string => {
+    if (node.type === 'noteLink') return node.attrs?.label ?? '';
+    if (node.type === 'noteImage') return node.attrs?.caption ?? '';
     if (node.type === 'text') return node.text ?? '';
     if (node.type === 'hardBreak') return '\n';
     if (node.type === 'horizontalRule') return '\n';
@@ -47,6 +50,8 @@ function escapeText(text: string): string {
 
 function inline(node: JSONContent): string {
   if (node.type === 'hardBreak') return '  \n';
+  if (node.type === 'noteLink') return '['+escapeText(node.attrs!.label)+'](#note-'+encodeURIComponent(node.attrs!.id).replace(/\(/g,'%28').replace(/\)/g,'%29')+')';
+  if (node.type === 'noteImage') return '!['+escapeText(node.attrs!.caption)+'](.rs_notes/assets/'+node.attrs!.key+' "'+node.attrs!.width+'%")';
   if (node.type !== 'text') return (node.content ?? []).map(inline).join('');
   const raw = node.text ?? '';
   const marks = node.marks ?? [];
@@ -62,6 +67,13 @@ function inline(node: JSONContent): string {
   }
   for (const mark of marks) {
     switch (mark.type) {
+      case 'ink':
+      case 'highlight': {
+        const color = Number(mark.attrs?.color);
+        const style = mark.type === 'ink' ? 'color:'+palette[color][0] : 'background-color:'+palette[color][1];
+        value = '<span data-'+mark.type+'="'+color+'" style="'+style+'">'+value+'</span>';
+        break;
+      }
       case 'bold': value = wrapInline(value, '**'); break;
       case 'italic': value = wrapInline(value, '*'); break;
       case 'strike': value = wrapInline(value, '~~'); break;

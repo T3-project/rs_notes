@@ -1,5 +1,9 @@
 # Khôi phục dữ liệu khi nâng cấp rs_notes
 
+## Nâng lên 0.3.0
+
+Đóng ứng dụng và sao chép toàn bộ kho, kể cả thư mục ẩn .rs_notes chứa chỉ mục và ảnh, sang một nơi riêng trước khi nâng cấp. Nếu đã có bản sao tự động từ 0.2.0 cho đường dẫn này, ứng dụng giữ lại bản đó và không chụp lại trạng thái hiện tại. Khi cần quay lại phiên bản cũ, hãy mở bản sao trước nâng cấp để tránh mất thẻ hoặc định dạng mới.
+
 ## Lần mở đầu tiên
 
 Trên desktop, trước khi tự lưu hoặc đổi cấu hình sang kho đã chọn, ứng dụng kiểm tra dữ liệu v1 và tạo một bản sao cho mỗi đường dẫn kho trong đợt 0.2.0. Hãy đóng các trình sửa khác và để đủ dung lượng cho **toàn bộ cây thư mục**, gồm cả tệp ẩn và tệp đính kèm. Chỉ chọn thư mục dành riêng cho ghi chú. Ứng dụng dừng khi gặp liên kết tượng trưng, tệp đặc biệt, lỗi đọc hoặc thiếu chỗ.

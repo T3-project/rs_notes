@@ -13,13 +13,13 @@
     }
   };
   try {
-    await wait(() => get('.ProseMirror[contenteditable=true]') && get('.editor-title'));
-    const editor = get('.ProseMirror');
+    await wait(() => get('.moc-document[contenteditable=true]') && get('.editor-title'));
+    const editor = get('.moc-document');
     editor.focus();
     await frame();
     await frame();
     if (document.activeElement !== editor) throw Error('editor focus');
-    send({event:'ready', title:get('.editor-title').value});
+    send({event:'ready', title:get('.editor-title').textContent});
     if (window.cycles) {
       const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
       const idle = window.cycles === 40 && !localStorage.benchIdle;

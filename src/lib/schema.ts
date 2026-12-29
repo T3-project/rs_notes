@@ -1,3 +1,4 @@
+import { ink, noteLink, noteImage } from './rich-nodes';
 import { t } from './i18n';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -13,6 +14,7 @@ export function richContentExtensions() {
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
     }),
+    ink('ink'), ink('highlight'), noteLink, noteImage,
     TaskList.configure(),
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true, lastColumnResizable: false } }),

@@ -1,3 +1,4 @@
+pub(crate) mod assets;
 pub(crate) mod backup;
 mod journal;
 use crate::i18n::t;

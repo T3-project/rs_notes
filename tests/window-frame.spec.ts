@@ -509,13 +509,13 @@ test('a failed snapshot blocks initial saves and sample notes', async ({ page })
 
 test('restore creates a separate copy without switching libraries', async ({ page }) => {
   await installNativeWindowMock(page);
-  const title = await titleInput(page).inputValue();
+  const title = await titleInput(page).innerText();
   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
   await page.getByText(/Bản sao trước nâng cấp/).click();
   await page.getByRole('button', { name: 'Khôi phục bản sao…' }).click();
   await expect(page.getByText(/Đã khôi phục tại/)).toContainText('/test/recovered');
   await page.keyboard.press('Escape');
-  await expect(titleInput(page)).toHaveValue(title);
+  await expect(titleInput(page)).toHaveText(title);
   const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c => c.command));
   expect(commands.indexOf('confirm_workspace')).toBeLessThan(commands.indexOf('save_workspace'));
   expect(commands).not.toContain('choose_vault');

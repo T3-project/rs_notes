@@ -1,3 +1,4 @@
+import { useWritingTools, type WritingTools } from './WritingTools';
 import { TitleInput } from './TitleInput';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Editor, JSONContent } from '@tiptap/core';
@@ -19,10 +20,11 @@ export interface RichEditorProps {
   title?: string;
   onTitleChange?: (title: string) => void;
   meta?: ReactNode;
+  tags?: ReactNode;
   toolbarEnd?: ReactNode;
   editable?: boolean;
   onChange: (content: JSONContent, plainText: string) => void;
-  onEditorMenu?: (event: React.MouseEvent<HTMLElement>, editor: Editor) => void;
+  tools: WritingTools;
   onReady?: (editor: Editor | null) => void;
 }
 
@@ -56,7 +58,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
  * history; normal content updates never call setContent or disturb an IME session.
  */
 export function RichEditor({
-  noteId, content, title, onTitleChange, meta, toolbarEnd, editable = true, onChange, onReady, onEditorMenu,
+  noteId, content, title, onTitleChange, meta, tags, toolbarEnd, editable = true, onChange, onReady, tools,
 }: RichEditorProps) {
   const changeRef = useRef(onChange);
   const readyRef = useRef(onReady);
@@ -98,6 +100,7 @@ export function RichEditor({
     if (editor && !editor.isDestroyed) editor.view.updateState(editor.state);
   }, [editor, language]);
 
+  const writing = useWritingTools(editor,tools,noteId);
   const selection = useEditorState({
     editor,
     selector: ({ editor: instance }) => ({
@@ -290,9 +293,9 @@ export function RichEditor({
           <ToolButton label={t('Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)')} disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label={t('Redo (Ctrl+Shift+Z)', 'Làm lại (Ctrl+Shift+Z)')} disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
         </div>
-        {onEditorMenu && editor && <button className="editor-tool editor-more" type="button" aria-haspopup="menu"
+        {editor && <button className="editor-tool editor-more" type="button" aria-haspopup="menu"
           aria-label={t('Editing menu', 'Menu chỉnh sửa')} onMouseDown={event => event.preventDefault()}
-          onClick={event => { setMenu(null); onEditorMenu(event, editor); }}><MoreHorizontal size={17} /></button>}
+          onClick={event => { setMenu(null); writing.menu(event); }}><MoreHorizontal size={17} /></button>}
         {toolbarEnd}
       </div>
   );
@@ -300,30 +303,24 @@ export function RichEditor({
   return (
     <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label={t('Note editor', 'Trình soạn thảo ghi chú')}>
       {toolbar}
+      {writing.controls}
       <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">
           {meta && <div className="editor-meta">{meta}</div>}
           {title !== undefined && (
-            <TitleInput
-              className="editor-title" value={title} onChange={(event) => onTitleChange?.(event.target.value)}
-              placeholder={t('New note', 'Ghi chú mới')} aria-label={t('Note title', 'Tiêu đề ghi chú')} readOnly={!editable}
-              maxLength={300} spellCheck
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
-                  event.preventDefault();
-                  editor?.chain().focus('start').run();
-                }
-              }}
-            />
+            <TitleInput title={title} editable={editable} onChange={onTitleChange}
+              scrollRef={pageScrollRef} enter={() => editor?.chain().focus('start').run()} />
           )}
+          {tags}
+          {writing.backlinks}
           <EditorContent editor={editor} className="editor-document-host"
             onContextMenu={event => {
-              if (!editor || editor.view.composing || event.shiftKey || !onEditorMenu) {
+              if (!editor || editor.view.composing || event.shiftKey) {
                 event.stopPropagation();
                 return;
               }
               setMenu(null);
-              onEditorMenu(event, editor);
+              writing.menu(event);
             }} />
         </div>
         <SmoothCaret editor={editor} scrollRef={pageScrollRef} enabled={editable} />

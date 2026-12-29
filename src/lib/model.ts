@@ -1,3 +1,4 @@
+import { imagePattern } from './images';
 import { currentLanguage, t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
 import type { Note, View, Workspace } from '../types';
@@ -17,10 +18,30 @@ export const normalizeSearch = (value: string) => value.normalize('NFD').replace
 
 const searchText = new WeakMap<Note, string>();
 
+export function updateTags(notes: Note[], keys: Set<string>, remove?: string, add?: string): Note[] {
+  return notes.map(note => {
+    if (!keys.has(note.id) || note.deletedAt) return note;
+    const current = note.tagIds ?? [];
+    const next = current.filter(id => id !== remove);
+    if (add && !next.includes(add)) {
+      const position = remove ? current.indexOf(remove) : -1;
+      next.splice(position < 0 ? next.length : position, 0, add);
+    }
+    if (next.length === current.length && current.every((id, i) => id === next[i])) return note;
+    return { ...note, tagIds: next };
+  });
+}
+
+export function matchesTag(note: Note, view: View) {
+  if (view === 'untagged') return !note.tagIds?.length;
+  return !view.startsWith('tag:') || !!note.tagIds?.includes(view.slice(4));
+}
+
 export function visibleNotes(workspace: Workspace, view: View, query: string, sort: 'updated' | 'title' = 'updated'): Note[] {
   const words = normalizeSearch(query).split(/\s+/).filter(Boolean);
   return workspace.notes.filter(note => {
     if (view === 'trash' ? !note.deletedAt : !!note.deletedAt) return false;
+    if (!matchesTag(note, view)) return false;
     if (view === 'pinned' && !note.pinned) return false;
     if (view.startsWith('folder:') && note.folderId !== view.slice(7)) return false;
     if (!words.length) return true;
@@ -62,18 +83,26 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const nodeTypes = new Set(['doc', 'paragraph', 'text', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'hardBreak', 'horizontalRule', 'table', 'tableRow', 'tableCell', 'tableHeader']);
-const markTypes = new Set(['bold', 'italic', 'underline', 'strike', 'code', 'link']);
+const nodeTypes = new Set(['noteImage','noteLink','doc', 'paragraph', 'text', 'heading', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem', 'blockquote', 'codeBlock', 'hardBreak', 'horizontalRule', 'table', 'tableRow', 'tableCell', 'tableHeader']);
+const markTypes = new Set(['ink','highlight','bold', 'italic', 'underline', 'strike', 'code', 'link']);
 
 function validateDocument(value: unknown, depth = 0): asserts value is JSONContent {
   if (depth > 80 || !object(value) || typeof value.type !== 'string' || !nodeTypes.has(value.type)) throw new Error(t('Unsupported note format.', 'Định dạng nội dung ghi chú không được hỗ trợ.'));
   if ('text' in value && typeof value.text !== 'string') throw new Error(t('Invalid text content.', 'Nội dung văn bản không hợp lệ.'));
   if (value.type === 'text' && typeof value.text !== 'string') throw new Error(t('Missing text content.', 'Nội dung văn bản bị thiếu.'));
   if ('attrs' in value && !object(value.attrs)) throw new Error(t('Invalid content attributes.', 'Thuộc tính nội dung không hợp lệ.'));
+  const attrs = value.attrs;
+  if (value.type === 'noteImage' && (!object(attrs) || typeof attrs.key !== 'string' || !imagePattern.test(attrs.key)
+    || typeof attrs.caption !== 'string' || attrs.caption.length>1000 || typeof attrs.width !== 'number'
+    || !Number.isInteger(attrs.width) || attrs.width<10 || attrs.width>100)) throw Error('Invalid image');
+  if (value.type === 'noteLink' && (!object(attrs) || typeof attrs.id !== 'string' || !validId(attrs.id)
+    || typeof attrs.label !== 'string' || attrs.label.length>1000)) throw Error('Invalid note link');
   if ('marks' in value) {
     if (!Array.isArray(value.marks)) throw new Error(t('Invalid text formatting.', 'Định dạng văn bản không hợp lệ.'));
     for (const mark of value.marks) {
       if (!object(mark) || typeof mark.type !== 'string' || !markTypes.has(mark.type)) throw new Error(t('Unsupported text formatting.', 'Định dạng văn bản không được hỗ trợ.'));
+      if ((mark.type==='ink'||mark.type==='highlight') && (!object(mark.attrs) || typeof mark.attrs.color!=='number'
+        || !Number.isInteger(mark.attrs.color) || mark.attrs.color<0 || mark.attrs.color>=8)) throw Error('Invalid color');
       if (mark.type === 'link' && object(mark.attrs) && typeof mark.attrs.href === 'string' && !/^(https?:\/\/|mailto:|tel:|#)/i.test(mark.attrs.href)) throw new Error('Bản sao lưu chứa liên kết không an toàn.');
     }
   }
@@ -91,6 +120,17 @@ export function validateWorkspace(value: unknown): Workspace {
     if (!object(folder) || typeof folder.id !== 'string' || !validId(folder.id) || typeof folder.name !== 'string' || !folder.name.trim() || folder.name.length > 120 || folderIds.has(folder.id)) throw new Error(t('Invalid folder or duplicate folder ID.', 'Thư mục không hợp lệ hoặc trùng mã.'));
     folderIds.add(folder.id);
   }
+  const tagIds = new Set<string>();
+  if (value.tags !== undefined) {
+    if (!Array.isArray(value.tags)) throw new Error('Invalid tags');
+    for (const tag of value.tags) {
+      if (!object(tag) || typeof tag.id !== 'string' || !validId(tag.id) || tagIds.has(tag.id)
+        || typeof tag.name !== 'string' || !tag.name.trim() || tag.name.length > 64
+        || typeof tag.color !== 'number' || !Number.isInteger(tag.color) || tag.color < 0 || tag.color >= 8)
+        throw new Error(t('Invalid tag.', 'Thẻ không hợp lệ.'));
+      tagIds.add(tag.id);
+    }
+  }
   const ids = new Set<string>();
   for (const note of value.notes) {
     if (!object(note) || typeof note.id !== 'string' || !validId(note.id) || ids.has(note.id) || typeof note.folderId !== 'string' || !folderIds.has(note.folderId)) throw new Error(t('Invalid note or missing folder.', 'Ghi chú không hợp lệ hoặc tham chiếu thư mục bị thiếu.'));
@@ -99,6 +139,8 @@ export function validateWorkspace(value: unknown): Workspace {
       if (!validTimestamp(note[key])) throw new Error(t('Note dates must use ISO format, for example 2026-12-08T10:00:00.000Z.', 'Ngày của ghi chú phải có định dạng ISO, ví dụ 2026-12-08T10:00:00.000Z.'));
     }
     if (note.deletedAt !== null && !validTimestamp(note.deletedAt)) throw new Error(t('Invalid deletion date.', 'Ngày xoá ghi chú không hợp lệ.'));
+    if (note.tagIds !== undefined && (!Array.isArray(note.tagIds) || note.tagIds.some(id => !tagIds.has(id)) ||
+      new Set(note.tagIds).size !== note.tagIds.length)) throw new Error(t('Invalid tags.', 'Thẻ không hợp lệ.'));
     validateDocument(note.content);
     if (note.content.type !== 'doc') throw new Error(t('Missing note document.', 'Thiếu nội dung gốc của ghi chú.'));
     validateRichDocument(note.content);
@@ -125,5 +167,24 @@ export function mergeBackup(current: Workspace, backup: Workspace): Workspace {
     folderMap.set(folder.id, id);
     if (!existing) folders.push({ id, name: folder.name });
   }
-  return { version: 1, folders, notes: [...current.notes, ...backup.notes.map(note => ({ ...note, id: crypto.randomUUID(), folderId: folderMap.get(note.folderId)! }))] };
+  const tags = [...current.tags ?? []];
+  const tagMap = new Map<string,string>();
+  for (const tag of backup.tags ?? []) {
+    const existing = tags.find(x => x.name.toLowerCase() === tag.name.toLowerCase());
+    const id = existing?.id ?? crypto.randomUUID();
+    if (!existing) tags.push({...tag,id});
+    tagMap.set(tag.id,id);
+  }
+  const ids = new Map(backup.notes.map(note => [note.id, crypto.randomUUID()]));
+  const copies = backup.notes.map(note => {
+    const content = structuredClone(note.content);
+    const visit = (node: JSONContent) => {
+      if (node.type === 'noteLink' && node.attrs && ids.has(node.attrs.id)) node.attrs.id = ids.get(node.attrs.id);
+      node.content?.forEach(visit);
+    };
+    visit(content);
+    return {...note, content, id: ids.get(note.id)!, folderId: folderMap.get(note.folderId)!,
+      tagIds: note.tagIds && [...new Set(note.tagIds.map(id => tagMap.get(id)!))]};
+  });
+  return { version: 1, folders, tags, notes: [...current.notes, ...copies] };
 }

@@ -6,7 +6,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 test('English and Ocean are defaults, language changes preserve notes and the live editor', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByLabel('Note title')).toHaveValue('A quiet space for ideas');
+  await expect(page.getByLabel('Note title')).toHaveText('A quiet space for ideas');
   const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());
   await expect.poll(accent).toBe('#79b9f1');
   await button(page, 'New note (Ctrl+N)').click();
@@ -28,12 +28,12 @@ test('English and Ocean are defaults, language changes preserve notes and the li
   await page.reload();
   await expect(page.getByLabel('Tiêu đề ghi chú')).toBeVisible();
   await page.locator('.note-card').filter({ hasText: 'Giữ nguyên tên' }).click();
-  await expect(page.getByLabel('Tiêu đề ghi chú')).toHaveValue('Giữ nguyên tên');
+  await expect(page.getByLabel('Tiêu đề ghi chú')).toHaveText('Giữ nguyên tên');
   await settings(page).click();
   await button(page, 'English').click();
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Settings');
   await page.keyboard.press('Escape');
-  await expect(page.getByLabel('Note title')).toHaveValue('Giữ nguyên tên');
+  await expect(page.getByLabel('Note title')).toHaveText('Giữ nguyên tên');
 });
 
 test('an existing Amber preference remains selected', async ({ page }) => {

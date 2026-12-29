@@ -25,7 +25,7 @@ pub(crate) struct Info {
     pub bytes: u64,
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut text = String::with_capacity(bytes.len() * 2);
     for b in bytes {

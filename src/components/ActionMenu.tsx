@@ -1,8 +1,16 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { ChevronRight, ArrowLeft, Check, type LucideIcon } from 'lucide-react';
+import { t } from '../lib/i18n';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 
 export interface Action {
   label: string;
-  run: () => void;
+  run?: () => void;
+  icon?: LucideIcon;
+  shortcut?: string;
+  group?: boolean;
+  children?: Action[];
+  color?: string;
+  checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
 }
@@ -16,6 +24,9 @@ export interface Popup {
 }
 
 export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }) {
+  const [path, setPath] = useState<Action[]>([]);
+  const level = path.at(-1);
+  const back = () => setPath(path.slice(0, -1));
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const menu = ref.current!;
@@ -32,9 +43,11 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
     const observer = new ResizeObserver(position);
     observer.observe(shell);
     observer.observe(menu);
-    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    menu.scrollTop = 0;
+    const choices = menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+    choices[level && choices.length > 1 ? 1 : 0]?.focus({ preventScroll: true });
     return () => observer.disconnect();
-  }, [popup]);
+  }, [popup, level]);
 
   useEffect(() => {
     const outside = (event: Event) => {
@@ -54,25 +67,78 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
     close();
     popup.trigger.focus({ preventScroll: true });
   };
-  return <div ref={ref} className="dropdown action-menu" role="menu" aria-label={popup.label}
-    onContextMenu={event => event.preventDefault()}
-    onKeyDown={event => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Escape' || event.key === 'Tab') {
-        event.stopPropagation();
-        if (event.key === 'Escape') event.preventDefault();
-        dismiss();
-        return;
-      }
-      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
-      if (typeof next !== 'number') return;
-      event.preventDefault();
-      buttons[(next + buttons.length) % buttons.length].focus();
-    }}>
-    <div className="menu-heading">{popup.label}</div>
-    {popup.items.map(item => <button key={item.label} disabled={item.disabled} role="menuitem" className={item.danger ? 'danger' : undefined}
-      onClick={() => { dismiss(); item.run(); }}>{item.label}</button>)}
-  </div>;
+  return (
+    <div
+      ref={ref}
+      className="dropdown action-menu"
+      role="menu"
+      aria-label={level?.label ?? popup.label}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.key === 'ArrowLeft' && level) {
+          event.preventDefault();
+          back();
+          return;
+        }
+        if (event.key === 'ArrowRight' && (event.target as Element).hasAttribute('aria-haspopup')) {
+          event.preventDefault();
+          (event.target as HTMLButtonElement).click();
+          return;
+        }
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          event.stopPropagation();
+          if (event.key === 'Escape') event.preventDefault();
+          dismiss();
+          return;
+        }
+        const buttons = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+        );
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+        if (typeof next !== 'number') return;
+        event.preventDefault();
+        buttons[(next + buttons.length) % buttons.length].focus();
+      }}
+    >
+      {level ? (
+        <button role="menuitem" onClick={back}>
+          <ArrowLeft size={15} />
+          {t('Back', 'Quay lại')} · {level.label}
+        </button>
+      ) : (
+        <div className="menu-heading">{popup.label}</div>
+      )}
+      {(level?.children ?? popup.items).map((item, i) => (
+        <div key={i}>
+          {(item.group || item.danger) && i > 0 && <hr />}
+          <button
+            disabled={item.disabled}
+            role="menuitem"
+            aria-label={item.label}
+            aria-haspopup={item.children ? 'menu' : undefined}
+            className={item.danger ? 'danger' : undefined}
+            onClick={() => {
+              if (item.children) setPath([...path, item]);
+              else {
+                dismiss();
+                item.run?.();
+              }
+            }}
+          >
+            {item.color ? (
+              <i className="tag-dot" style={{ background: item.color }} />
+            ) : (
+              item.icon && <item.icon size={15} />
+            )}
+            <span>{item.label}</span>
+            {item.checked && <Check size={15} />}
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            {item.children && <ChevronRight size={15} />}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }

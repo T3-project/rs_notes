@@ -1,7 +1,7 @@
 {
   "name": "rs_notes",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A quiet, local-first notes app for Linux.",
   "type": "module",
   "engines": {
