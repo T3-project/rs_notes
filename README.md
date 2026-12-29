@@ -22,6 +22,8 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 Bản cài đặt mới mặc định dùng **English** và màu nhấn tím **Pleiades**. Trên màn hình chọn thư mục lần đầu, chọn **Tiếng Việt** để dùng tiếng Việt ngay, kể cả cho các ghi chú mẫu mới. Bạn có thể đổi lại bất kỳ lúc nào trong **Settings → Language**. Ghi chú và tên thư mục đã lưu giữ nguyên. Ứng dụng ưu tiên màu đã lưu trên máy, kể cả Amber. Để đổi màu, vào **Settings → Accent color**.
 
+Trong **Cài đặt → Kiểu giao diện** (**Settings → Interface style**), chọn **Pleiades** để dùng các cột liền nhau hoặc **Modern** để dùng các khung bo góc tách rời và chữ gọn hơn. Pleiades là mặc định. Ứng dụng nhớ lựa chọn này riêng với chế độ sáng/tối, màu nhấn, mức thu phóng và độ rộng các cột.
+
 Ô tìm kiếm nằm giữa thanh tiêu đề. Nút thư mục bên trái đóng hoặc mở cột thư mục. Dưới 960 px, nút này mở trình đơn thư mục và thẻ. Dưới 720 px, dùng nút danh sách để chuyển giữa danh sách và trang viết. Khi chỉ hiện trang viết, nút cài đặt nằm trên thanh tiêu đề. Hiệu ứng trượt khi đóng mở cột tự tắt nếu hệ thống bật giảm chuyển động.
 
 ## Lịch sử bản vá 0.1.7 — ổn định góc cửa sổ và caret khi gõ tiếng Việt
@@ -213,6 +215,14 @@ Nếu phát hiện SQLite của Mộc Notes và **thư mục chọn lần đầu
 - Tránh sửa cùng một ghi chú bằng hai ứng dụng cùng lúc. Nếu phát hiện xung đột khi lưu, chọn **Giải quyết lỗi lưu…** để xuất bản sao JSON trước khi mở lại. Chưa có đồng bộ trực tiếp hoặc tự hợp nhất thay đổi.
 - Khi xuất bản sao, hãy chọn tên tệp mới hoặc thư mục khác. Ứng dụng chặn ghi đè tệp Markdown trong thư viện đang mở, tệp nội bộ trong `.rs_notes/`, cấu hình thư viện và cơ sở dữ liệu cũ.
 - Hỗ trợ Markdown thông dụng. YAML đầu tệp, HTML ngoài các định dạng được hỗ trợ và ảnh ngoài kho mở dưới dạng văn bản nguyên bản. Các cú pháp riêng và plugin của Obsidian chưa được hỗ trợ. Khi bạn chỉnh sửa, một số định dạng có thể được chuẩn hóa. Bản gốc của tệp ngoài được lưu trong `.rs_notes/originals/` trước lần ghi thay đổi đầu tiên, kể cả di chuyển hoặc đưa vào thùng rác.
+
+### Xoá thư mục
+
+Nhấn **…** cạnh thư mục hoặc nhấp chuột phải rồi chọn **Xoá thư mục**. Ở cửa sổ hẹp, mở thư mục rồi dùng **…** trên đầu danh sách ghi chú. Thư mục gốc được bảo vệ.
+
+- Mặc định, ứng dụng chuyển các ghi chú đang dùng sang thư mục đích bạn chọn. Bạn cũng có thể chọn **Chuyển vào thùng rác** và chỉ định nơi khôi phục.
+- Ghi chú đã ở thùng rác vẫn ở đó. Khi khôi phục, chúng sẽ về thư mục đích mới. Nếu xoá thư mục cuối cùng, ứng dụng dùng thư mục gốc.
+- Kiểm tra tên thư mục và xác nhận **Xoá thư mục**. Ứng dụng bỏ thư mục khỏi danh sách và giữ lại thư mục trống trên ổ đĩa.
 
 ### Viết và tìm ghi chú
 

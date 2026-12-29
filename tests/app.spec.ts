@@ -218,7 +218,9 @@ test('note menus target the clicked card, and folder actions accept keyboard and
   await row.click({ button: 'right' });
   await expect(menu).toHaveAccessibleName('Cá nhân');
   await page.keyboard.press('End');
-  await expect(menu.getByRole('menuitem',{name:'Thêm thư mục'})).toBeFocused();
+  await expect(menu.getByRole('menuitem', { name: 'Xoá thư mục' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('menuitem', { name: 'Thêm thư mục' })).toBeFocused();
   await page.keyboard.press('Escape');
   await row.hover();
   await row.locator('.folder-rename').click();

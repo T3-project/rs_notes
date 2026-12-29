@@ -10,6 +10,29 @@ export const MAX_NOTES = 20000;
 export const MAX_FOLDERS = 1000;
 export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
 
+// A workspace must retain at least one folder. A vault with only user-created
+// directories can fall back to its actual root when the last one is removed.
+export function folderDestinations(workspace: Workspace, id: string) {
+  const remaining = workspace.folders.filter(folder => folder.id !== id);
+  return remaining.length ? remaining : [{ id: ROOT_FOLDER, name: t('Root folder', 'Thư mục gốc') }];
+}
+
+export function deleteFolder(
+  workspace: Workspace, id: string, destination: string, trash: boolean,
+  now = new Date().toISOString(),
+): Workspace {
+  if (id === ROOT_FOLDER || !workspace.folders.some(folder => folder.id === id)) return workspace;
+  const folders = folderDestinations(workspace, id);
+  if (!folders.some(folder => folder.id === destination)) return workspace;
+  const notes = workspace.notes.map(note => {
+    if (note.folderId !== id) return note;
+    // A trashed note still needs a valid folder for a later restore.
+    if (note.deletedAt) return { ...note, folderId: destination };
+    return { ...note, folderId: destination, deletedAt: trash ? now : null, updatedAt: now };
+  });
+  return { ...workspace, folders, notes };
+}
+
 export function newNote(folderId: string, now = new Date().toISOString()): Note {
   return { id: crypto.randomUUID(), folderId, title: '', content: emptyDocument(), plainText: '', createdAt: now, updatedAt: now, pinned: false, deletedAt: null };
 }
