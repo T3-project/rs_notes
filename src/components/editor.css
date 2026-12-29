@@ -245,6 +245,8 @@
 .writing-popover button:is(:hover,.current,[aria-pressed=true]) { background:var(--hover); color:var(--accent); }
 .suggestions { width:320px; max-height:min(256px,calc(100% - 54px)); overflow:auto; flex-direction:column; }
 .suggestions input, .media-overlay input { display:block; width:100%; background:var(--panel); color:var(--text); padding:8px; border:1px solid var(--border); border-radius:var(--control-radius); }
+.suggestions button { flex-shrink:0; text-align:left; }
+.suggestions button small { display:block; color:var(--muted); margin-top:2px; }
 .suggestions button span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .moc-document .note-image { display:inline-flex; flex-direction:column; align-items:center; vertical-align:middle; cursor:zoom-in; margin-block:6px; }
 .note-image img { max-width:100%; height:auto; border-radius:var(--p-image-radius); }

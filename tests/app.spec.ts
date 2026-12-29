@@ -161,7 +161,7 @@ test('Markdown exports and JSON backups round-trip; corrupt import cannot replac
   corrupt.notes[0].content = { type: 'doc', content: [{ type: 'text', text: 'Structurally invalid document' }] };
   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
   await page.locator('input[type="file"][accept^=".json"]').setInputFiles({ name: 'corrupt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(corrupt)) });
-  await expect(page.getByRole('status')).toContainText('Không nhập được: Cấu trúc nội dung ghi chú không hợp lệ.');
+  await expect(page.getByRole('alert')).toContainText('Không nhập được: Cấu trúc nội dung ghi chú không hợp lệ.');
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), WORKSPACE_KEY)).toEqual(merged);
 });
 
@@ -182,7 +182,7 @@ test('titlebar search and in-panel toolbar work with the persisted accent', asyn
   const search = page.locator('.document-topbar .search-field');
   expect((await search.boundingBox())!.width).toBeGreaterThan(400);
   await expect(page.locator('.rich-editor > .editor-toolbar')).toBeVisible();
-  await page.keyboard.press('Control+Shift+f');
+  await page.keyboard.press('Control+p');
   await expect(search.locator('input')).toBeFocused();
   await page.getByRole('button', { name: 'Cài đặt và sao lưu' }).click();
   await expect(page.getByRole('radio')).toHaveCount(9);

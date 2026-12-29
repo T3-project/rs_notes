@@ -51,7 +51,7 @@ async function expectCaretAligned(page: Page) {
   })).toBeLessThan(2.5);
 }
 
-test('three flush surfaces align below the title bar, and folder cards omit redundant locations', async ({ page }) => {
+test('three floating surfaces align below the title bar, and folder cards omit redundant locations', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
   const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
@@ -61,11 +61,11 @@ test('three flush surfaces align below the title bar, and folder cards omit redu
     radius: parseFloat(getComputedStyle(element).borderTopLeftRadius),
   })));
   expect(Math.max(...bounds.map(value => value.top)) - Math.min(...bounds.map(value => value.top))).toBeLessThan(2);
-  expect(bounds.every(value => value.radius === 0)).toBe(true);
+  expect(bounds.every(value => value.radius === 8)).toBe(true);
 
   const cards = page.locator('.note-card');
   await expect(cards).toHaveCount(4);
-  await expect(cards.locator('.note-card-folder')).toHaveCount(4);
+  await expect(cards.locator('.note-card-time')).toHaveCount(4);
   const allHeight = (await cards.first().boundingBox())!.height;
   expect(allHeight).toBeLessThanOrEqual(92);
 
@@ -73,16 +73,16 @@ test('three flush surfaces align below the title bar, and folder cards omit redu
   await folders.getByRole('button', { name: /^Cá nhân/ }).click();
   await expect(cards).toHaveCount(2);
   await expect(cards.locator('.note-card-folder')).toHaveCount(0);
-  expect((await cards.first().boundingBox())!.height).toBeLessThan(allHeight - 10);
+  expect((await cards.first().boundingBox())!.height).toBe(allHeight);
 
   await folders.getByRole('button', { name: /^Đã ghim/ }).click();
   await expect(cards).toHaveCount(1);
-  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
+  await expect(cards.locator('.note-card-time')).toHaveCount(1);
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
   await folders.getByRole('button', { name: /^Thùng rác/ }).click();
   await expect(cards).toHaveCount(1);
-  await expect(cards.locator('.note-card-folder')).toHaveCount(1);
+  await expect(cards.locator('.note-card-time')).toHaveCount(1);
 });
 
 test('column dividers support pointer and keyboard resizing, retain preferences and recover after a narrow window', async ({ page }) => {
@@ -224,7 +224,7 @@ test('theme selection is accessible and persists after reload', async ({ page })
   await expect(appShell).toHaveCSS('background-color', 'rgb(27, 28, 36)');
 });
 
-test('Pleiades keeps flush panels, editor type and control geometry at 100%', async ({ page }) => {
+test('Pleiades keeps floating panels, editor type and control geometry at 100%', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openApp(page);
   const root = page.locator('html');
@@ -247,7 +247,7 @@ test('Pleiades keeps flush panels, editor type and control geometry at 100%', as
       radii: elements.map(element => getComputedStyle(element).borderTopLeftRadius),
     };
   });
-  expect(geometry).toEqual({ gaps: [0, 0], insets: [0, 0, 0], radii: ['0px', '0px', '0px'] });
+  expect(geometry).toEqual({ gaps: [8, 8], insets: [8, 8, 8], radii: ['8px', '8px', '8px'] });
 });
 
 test('compact list heading and keyboard folder creation remain usable at minimum window size', async ({ page }) => {
@@ -285,7 +285,7 @@ test('Pleiades follows the window grid and keeps one editor at the compact thres
   await page.locator('.note-card').first().click();
   await expect(documentInput(page)).toBeVisible();
   expect(await editor!.evaluate(el => el.isConnected)).toBe(true);
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Control+p');
   await expect(page.getByLabel('Tìm ghi chú', { exact: true })).toBeFocused();
   await page.setViewportSize({ width: 1360, height: 820 });
   await expect.poll(columns).toEqual([200, 320, 838]);
@@ -307,7 +307,8 @@ test('preserves stored columns and color even when they equal the previous defau
   await expect(page.locator('.notes-panel')).toHaveCSS('width', '300px');
   await expect.poll(() => page.locator('html').evaluate(el =>
     getComputedStyle(el).getPropertyValue('--p-accent').trim())).toBe('#1d5e91');
-  await page.locator('.theme-action').click();
+  await page.locator('.settings-button').click();
+  await page.getByRole('button',{name:/^(Dark theme|Giao diện tối)$/}).click();
   await expect.poll(async () => (await preferences(page)).theme).toBe('dark');
   await expect.poll(() => page.locator('html').evaluate(el =>
     getComputedStyle(el).getPropertyValue('--p-accent').trim())).toBe('#79b9f1');

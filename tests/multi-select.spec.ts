@@ -62,7 +62,8 @@ test('pin, unpin, export and move use the same selected IDs across reordering', 
   await expect(cards(page)).toHaveCount(3);
   await expect(page.locator('.save-state')).toHaveText('Saved');
   await page.reload();
-  await expect(page.locator('.note-card-folder').filter({hasText: 'Ideas'})).toHaveCount(3);
+  await page.locator('.folder-row .nav-item').filter({hasText:'Ideas'}).click();
+  await expect(cards(page)).toHaveCount(3);
 });
 
 test('batch trash supports undo, restore, and confirmed permanent deletion', async ({ page }) => {
