@@ -1,5 +1,6 @@
 import { version as appVersion } from '../package.json';
 import { defaultTagColor, tagPalette, tagSwatch } from './lib/palette';
+import { LibraryTooltip } from './components/LibraryTooltip';
 import { AdvancedSearch, NoteSearch } from './components/NoteSearch';
 import { changeLanguage, currentLanguage, t } from './lib/i18n';
 import { ActionMenu, type Action, type Popup } from './components/ActionMenu';
@@ -922,7 +923,7 @@ function NotesWorkspace({
       : []),
     ...manageTag(tag),
   ];
-  const tagMenuItem = (tag: Tag) => ({ label: tag.name, icon: TagIcon, color: tagSwatch(tag).tone });
+  const tagMenuItem = (tag: Tag) => ({ label: tag.name, tagId: tag.id, icon: TagIcon, color: tagSwatch(tag).tone });
   const replacements = (tag: Tag, note: Note, includeAssigned = false): Action[] => {
     const keys = new Set([note.id]);
     return [
@@ -986,7 +987,7 @@ function NotesWorkspace({
     <button
       key={tag.id}
       className={onCard ? 'card-tag' : undefined}
-      title={tag.name}
+      data-hint-tag={tag.id}
       style={{ '--tag-color': tagSwatch(tag).tone } as CSSProperties}
       disabled={onCard && !!note.archivedAt}
       aria-haspopup={note.archivedAt ? undefined : 'menu'}
@@ -1003,6 +1004,17 @@ function NotesWorkspace({
       <span>{tag.name}</span>
     </button>
   );
+  const noteHandlers = (note: Note) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag(event, note),
+    onClick: (event: React.MouseEvent<HTMLElement>) => {
+      if (event.currentTarget.classList.contains('card-folder')) {
+        event.currentTarget.closest('.note-row')?.querySelector<HTMLButtonElement>('.note-card')?.focus({ preventScroll: true });
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) setListRequested(false);
+      void select(note, event).catch(report);
+      setMenu(null);
+    },
+  });
   const cardDetails = (note: Note) => {
     const folder = display.folder ? folderNames.get(note.folderId) : undefined;
     const assigned = display.tags ? note.tagIds.filter((id) => tagsById.has(id)) : [];
@@ -1014,7 +1026,12 @@ function NotesWorkspace({
       <>
         <div className="card-details">
           {folder && (
-            <span className="card-folder" id={`card-folder-${note.id}`}>
+            <span
+              className="card-folder"
+              id={`card-folder-${note.id}`}
+              data-hint-folder={note.folderId}
+              {...noteHandlers(note)}
+            >
               <FolderIcon id={folderIcons[note.folderId]} size={14} />
               <span>{folder}</span>
             </span>
@@ -1025,7 +1042,7 @@ function NotesWorkspace({
               {assigned.length > limit && (
                 <button
                   className="tag-overflow"
-                  title={assigned
+                  data-hint-text={assigned
                     .slice(limit)
                     .map((id) => tagsById.get(id)?.name)
                     .join(', ')}
@@ -1191,7 +1208,13 @@ function NotesWorkspace({
   );
   const listHeading = (
     <div className="list-heading">
-      <h1 title={viewName}>{viewName}</h1>
+      <h1
+        data-hint-folder={folder?.id}
+        data-hint-tag={view === 'all' && filters.tags.length === 1 ? filters.tags[0] : undefined}
+        data-hint-text={viewName}
+      >
+        {viewName}
+      </h1>
       <p>
         {total}
         <span>
@@ -1261,6 +1284,7 @@ function NotesWorkspace({
           {workspace.folders.map((f) => (
             <button
               data-folder-target={f.id}
+              data-hint-folder={f.id}
               role="menuitem"
               key={f.id}
               onContextMenu={(event) => openActions(event, f.name, folderActions(f))}
@@ -1280,6 +1304,7 @@ function NotesWorkspace({
               key={tag.id}
               role="menuitemcheckbox"
               aria-checked={filters.tags.includes(tag.id)}
+              data-hint-tag={tag.id}
               onClick={() => toggleTag(tag.id)}
             >
               <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
@@ -1481,12 +1506,13 @@ function NotesWorkspace({
                 >
                   <button
                     data-folder-target={f.id}
+                    data-hint-folder={f.id}
                     className="nav-item"
                     aria-current={view === `folder:${f.id}` ? 'page' : undefined}
                     onClick={() => changeView(`folder:${f.id}`)}
                   >
                     <FolderIcon id={folderIcons[f.id]} size={17} />
-                    <span title={f.name}>{f.name}</span>
+                    <span>{f.name}</span>
                     <small>{f.count ?? 0}</small>
                   </button>
                   <button
@@ -1529,10 +1555,11 @@ function NotesWorkspace({
                     <button
                       className="nav-item"
                       aria-pressed={filters.tags.includes(tag.id)}
+                      data-hint-tag={tag.id}
                       onClick={() => toggleTag(tag.id)}
                     >
                       <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
-                      <span title={tag.name}>{tag.name}</span>
+                      <span>{tag.name}</span>
                       <small>{tag.count ?? 0}</small>
                     </button>
                     <button
@@ -1759,18 +1786,13 @@ function NotesWorkspace({
                               className={`note-card ${ids.has(note.id) ? 'selected' : ''}`}
                               aria-pressed={ids.has(note.id)}
                               aria-describedby={showDetails && display.folder ? `card-folder-${note.id}` : undefined}
-                              onPointerDown={(e) => drag(e, note)}
+                              {...noteHandlers(note)}
                               aria-current={selected?.id === note.id ? 'true' : undefined}
                               onKeyDown={(event) => {
                                 if (event.key === 'F2' && !note.archivedAt && !event.nativeEvent.isComposing) {
                                   event.preventDefault();
                                   rename(note.id);
                                 }
-                              }}
-                              onClick={(event) => {
-                                if (!event.ctrlKey && !event.metaKey && !event.shiftKey) setListRequested(false);
-                                void select(note, event).catch(report);
-                                setMenu(null);
                               }}
                             >
                               <div className="note-card-title">
@@ -1911,9 +1933,13 @@ function NotesWorkspace({
                 onChange={(content) => edit(selected.id, { content })}
                 meta={
                   <>
+                    <span className="editor-location" data-hint-folder={selected.folderId}>
+                      <FolderIcon id={folderIcons[selected.folderId]} size={15} />
+                      {folderOfSelected?.name}
+                    </span>
+                    <span>·</span>
                     <span
-                      className="editor-location"
-                      title={
+                      data-hint-text={
                         t('Created ', 'Ngày tạo ') +
                         creationTime(selected.createdAt) +
                         ' · ' +
@@ -1921,15 +1947,12 @@ function NotesWorkspace({
                         creationTime(selected.updatedAt)
                       }
                     >
-                      <FolderIcon id={folderIcons[selected.folderId]} size={15} />
-                      {folderOfSelected?.name}
+                      {new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
                     </span>
-                    <span>·</span>
-                    {new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), {
-                      day: 'numeric',
-                      month: 'long',
-                      year: 'numeric',
-                    })}
                     <span>·</span>
                     {new Date(selected.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), {
                       hour: '2-digit',
@@ -2039,7 +2062,7 @@ function NotesWorkspace({
                     type="button"
                     aria-pressed={swatch === tagSwatch(modal.draft)}
                     aria-label={swatch.name()}
-                    title={swatch.name()}
+                    data-hint-text={swatch.name()}
                     style={{ background: swatch.tone }}
                     onClick={() => setModal({ ...modal, draft: { ...modal.draft, ...swatch.value } })}
                   />
@@ -2150,6 +2173,7 @@ function NotesWorkspace({
               {workspace.folders.map((f) => (
                 <button
                   key={f.id}
+                  data-hint-folder={f.id}
                   onClick={() => {
                     moveNotes(modal.ids, f.id);
                   }}
@@ -2409,6 +2433,7 @@ function NotesWorkspace({
         )}
 
         {notification}
+        <LibraryTooltip library={workspace} icons={folderIcons} archived={view === 'archive'} />
       </div>
     </WindowFrame>
   );

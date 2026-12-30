@@ -18,6 +18,7 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 - Nút **Ghi chú mới** và **Ctrl+N** tạo ghi chú trong thư mục đang mở. Ở các màn hình khác, bài mới thuộc QuickNotes. Nếu ghi chú đang chọn trong thư mục đích còn trống, con trỏ quay về tiêu đề của bài đó. QuickNotes luôn có sẵn và được bảo vệ.
 - Chọn biểu tượng khi tạo thư mục hoặc mở menu **… → Đổi biểu tượng** cạnh tên thư mục, kể cả QuickNotes. Khi cột thư mục bị ẩn, mở thư mục rồi dùng menu **…** ở đầu danh sách. Chọn **Mặc định** để trở về biểu tượng ban đầu.
+- Trỏ chuột vào tên hoặc biểu tượng của thẻ và thư mục để xem tên đầy đủ và số ghi chú. Trong **Kho lưu trữ**, nhãn chỉ đếm các bài đã lưu trữ. Nhấn **Esc** để ẩn nhãn.
 - Chọn một hoặc nhiều thẻ ở thanh bên để xem các bài có đủ các thẻ đó. Chọn lại để bỏ lọc. Bài mới nhận các thẻ đang lọc. Mỗi thẻ có biểu tượng riêng theo màu, với 7 màu và 3 sắc độ nhạt, chuẩn, đậm.
 - Nhấn **Ctrl** khi chọn từng bài, **Shift** để chọn một khoảng hoặc **Ctrl+A** khi danh sách được lấy nét. Kéo một bài hoặc cả nhóm vào **Kho lưu trữ** để lưu trữ. Khi chuyển bài sang thư mục khác, thông báo trong 8 giây cho phép hoàn tác hoặc mở thư mục đích.
 - Mỗi hàng cao tối đa 90 px, gồm tiêu đề, thời gian và một dòng chung cho thư mục cùng các thẻ. Trong **Cài đặt → Danh sách ghi chú**, chọn thông tin muốn hiện. Bật **Danh sách gọn** trong menu dấu ba chấm để ẩn dòng thư mục và thẻ.

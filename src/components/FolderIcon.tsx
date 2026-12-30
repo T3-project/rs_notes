@@ -64,7 +64,7 @@ export function FolderIconPicker({ value, onChange }: {
           const [Icon, english, vietnamese] = icons[id];
           const name = t(english, vietnamese);
           return (
-            <label key={id} title={name}>
+            <label key={id} data-hint-text={name}>
               <input
                 type="radio"
                 name="folder-icon"

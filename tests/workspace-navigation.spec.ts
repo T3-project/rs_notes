@@ -25,6 +25,119 @@ const cards = (page:Page) => page.locator('.note-card');
 const heading = (page:Page) => page.locator('.list-heading h1');
 const tag = (page:Page,name:string) => page.locator('.tag-list .nav-item').filter({hasText:name});
 
+test('library tooltip follows sidebar icons and keyboard focus, then dismisses without filtering', async ({ page }) => {
+  await seed(page);
+  const tip = page.getByRole('tooltip');
+  const folder = page.locator('[data-folder-target=other]');
+  const red = tag(page, 'Alpha');
+  await folder.locator('svg').hover();
+  await expect(tip.locator('bdi')).toHaveText('Khác');
+  await expect(tip.locator('small')).toHaveText('Folder · 1 note');
+  await expect(folder).toHaveAttribute('aria-describedby', 'library-tooltip');
+  await red.locator('svg').hover();
+  await expect(tip.locator('bdi')).toHaveText('Alpha');
+  await expect(tip.locator('small')).toHaveText('Tag · 2 notes');
+  await expect(tip.locator('svg')).toHaveCSS('color', await red.locator('svg').evaluate(el => getComputedStyle(el).color));
+  await expect(folder).not.toHaveAttribute('aria-describedby');
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveCount(0);
+  await expect(red).not.toHaveAttribute('aria-describedby');
+  await page.mouse.move(1, 1);
+  await red.focus();
+  await expect(tip.locator('bdi')).toHaveText('Alpha');
+  await expect(red).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tip).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(4);
+  await folder.click();
+  await heading(page).hover();
+  await expect(tip.locator('small')).toHaveText('Folder · 1 note');
+  await page.keyboard.press('Control+p');
+  await page.locator('.search-field input').fill('Target');
+  await page.locator('.matches small bdi').first().hover();
+  await expect(tip.locator('bdi')).toHaveText('Khác');
+});
+
+test('card tooltip keeps selection and drag working and counts archived notes separately', async ({ page }) => {
+  await seed(page);
+  const tip = page.getByRole('tooltip');
+  const folder = page.locator('.note-group').nth(2).locator('.card-folder');
+  await folder.hover();
+  await expect(tip.locator('bdi')).toHaveText('Khác');
+  await folder.click();
+  await expect(tip).toHaveCount(0);
+  await expect(page.getByLabel('Note title')).toHaveText('Target 2');
+  await expect(cards(page).nth(2)).toBeFocused();
+  const archive = page.locator('.trash-nav');
+  await folder.dragTo(archive);
+  await expect(archive).toContainText('1');
+  await archive.click();
+  await expect(cards(page)).toHaveCount(1);
+  await page.locator('.card-tag').hover();
+  await expect(tip.locator('bdi')).toHaveText('Bravo');
+  await expect(tip.locator('small')).toHaveText('Tag · 1 archived note');
+  await page.locator('.editor-location').hover();
+  await expect(tip.locator('small')).toHaveText('Folder · 1 archived note');
+  await page.getByLabel('Note title').hover();
+  await expect(tip).toHaveCount(0);
+});
+
+test('library tooltip shows full Vietnamese names at zoom and clears on scroll', async ({ page }) => {
+  await seed(page, 35);
+  const name = 'Thư mục dự án ' + 'rấtdài'.repeat(12);
+  await page.evaluate((name) => {
+    const db = JSON.parse(localStorage.getItem('notes.demo.v3')!);
+    db.folders[1].name = name;
+    localStorage.setItem('notes.demo.v3', JSON.stringify(db));
+    localStorage.setItem('notes.language.v2', 'vi');
+    localStorage.setItem('notes.preferences.v2', JSON.stringify({zoom: 1.25, language: 'vi', folderIcons: {test: 'travel'}}));
+  }, name);
+  await page.reload();
+  const tip = page.getByRole('tooltip');
+  const row = page.locator('.note-group').first();
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--p-css-zoom').trim()
+  )).toBe('1.25');
+  // Reproduce the last queued scroll event arriving after the pointer settles.
+  await row.locator('.card-folder').evaluate(el => {
+    el.addEventListener('pointerover', () => el.closest('.notes-scroll')!.dispatchEvent(new Event('scroll')), { once: true });
+  });
+  await row.locator('.card-folder').hover();
+  await expect(tip.locator('bdi')).toHaveText(name);
+  await expect(tip.locator('small')).toHaveText('Thư mục · 34 ghi chú');
+  await expect(tip.locator('.lucide-plane')).toBeVisible();
+  await expect(tip).toBeInViewport({ratio: 1});
+  expect(await tip.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  await page.locator('.notes-scroll').evaluate(el => { el.scrollTop = 600; });
+  await expect(tip).toHaveCount(0);
+  await page.locator('.note-tags button').filter({hasText: 'Alpha'}).hover();
+  await expect(tip.locator('small')).toHaveText('Thẻ · 2 ghi chú');
+});
+
+test('tag and folder tooltips work in assignment, search and compact browse menus', async ({ page }) => {
+  await seed(page);
+  const tip = page.getByRole('tooltip');
+  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await page.getByRole('menuitem', {name: 'Bravo'}).hover();
+  await expect(tip.locator('bdi')).toHaveText('Bravo');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('dialog').getByRole('button', {name: 'Alpha'}).hover();
+  await expect(tip.locator('bdi')).toHaveText('Alpha');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 720, height: 480});
+  await page.getByRole('button', {name: 'Browse folders'}).click();
+  await page.getByRole('menuitem', {name: 'QuickNotes'}).hover();
+  await expect(tip.locator('small')).toHaveText('Folder · 0 notes');
+  const blue = page.getByRole('menuitemcheckbox', {name: 'Bravo'});
+  await blue.hover();
+  await expect(tip.locator('bdi')).toHaveText('Bravo');
+  await expect(tip).toBeInViewport({ratio: 1});
+  await blue.click();
+  await expect(tip).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(2);
+});
+
 for (const count of [149,150,151,1000]) test('link reveals its current folder and target among '+count, async ({page})=>{
   await seed(page,count);
   await page.locator('[data-note-id]').first().click();

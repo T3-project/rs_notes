@@ -13,7 +13,7 @@ export function useNoteDrag(
 ) {
   const cancel = useRef<() => void>(() => {});
   useEffect(() => () => cancel.current(), []);
-  return (e: React.PointerEvent<HTMLButtonElement>, note: NoteSummary) => {
+  return (e: React.PointerEvent<HTMLElement>, note: NoteSummary) => {
     if (!e.isPrimary || e.button || note.archivedAt) return;
     cancel.current();
     const button = e.currentTarget,
