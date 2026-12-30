@@ -20,12 +20,19 @@ pub(super) fn relink(v: &mut Value, map: &mut HashMap<String, String>, external:
         }
     }
 }
+fn has_details(c: &Connection) -> Result<bool> {
+    Ok(
+        c.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tag_details'")?
+            .exists([])?,
+    )
+}
 fn copy_selection(
     src: &Connection,
     dst: &mut Connection,
     ids: &[String],
     fresh: bool,
 ) -> Result<()> {
+    let details = has_details(src)?;
     let tx = dst.transaction()?;
     let mut map = HashMap::new();
     for id in ids {
@@ -38,11 +45,23 @@ fn copy_selection(
                 r.get(0)
             })?;
         named(&name, true)?;
-        let folder = if fresh { uuid() } else { n.folder_id };
-        tx.execute(
+        let folder = if fresh { uuid() } else { n.folder_id.clone() };
+        let inserted = tx.execute(
             "INSERT INTO folders VALUES(?,?,?) ON CONFLICT(name_key) DO NOTHING",
             params![folder, name, key(&name)],
         )?;
+        if details && (inserted == 1 || (!fresh && folder == QUICK)) {
+            let text: Option<String> = src
+                .query_row(
+                    "SELECT description FROM folder_descriptions WHERE folder=?",
+                    [&n.folder_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(text) = text {
+                set_folder_description(&tx, &folder, &text)?;
+            }
+        }
         n.folder_id = tx.query_row(
             "SELECT id FROM folders WHERE name_key=?",
             [key(&name)],
@@ -56,10 +75,23 @@ fn copy_selection(
             )?;
             named(&label, false)?;
             let new = if fresh { uuid() } else { tag.clone() };
-            tx.execute(
+            let inserted = tx.execute(
                 "INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING",
                 params![new, label, key(&label), color, shade],
             )?;
+            // Keep existing local details when imported names match.
+            if inserted == 1 && details {
+                let data: Option<(Option<String>, String)> = src
+                    .query_row(
+                        "SELECT group_name,description FROM tag_details WHERE tag=?",
+                        [&*tag],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                if let Some((group, text)) = data {
+                    set_tag_details(&tx, &new, group.as_deref(), &text)?;
+                }
+            }
             *tag = tx.query_row("SELECT id FROM tags WHERE name_key=?", [key(&label)], |r| {
                 r.get(0)
             })?;
@@ -90,6 +122,11 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     }
     let expected = Connection::open_in_memory()?;
     expected.execute_batch(include_str!("../schema.sql"))?;
+    // Check the complete schema before reading optional metadata.
+    let details = has_details(c)?;
+    if details {
+        expected.execute_batch(DETAILS)?;
+    }
     let schema = |db: &Connection| -> Result<Vec<String>> {
         let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let rows = stmt.query_map([], |r| r.get(0))?;
@@ -97,6 +134,17 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     };
     if schema(c)? != schema(&expected)? {
         return Err("Unexpected schema".into());
+    }
+    if details {
+        let mut groups =
+            c.prepare("SELECT DISTINCT group_name FROM tag_details WHERE group_name IS NOT NULL")?;
+        for name in groups.query_map([], |r| r.get::<_, String>(0))? {
+            named(&name?, false)?;
+        }
+        let mut descriptions = c.prepare("SELECT description FROM tag_details UNION ALL SELECT description FROM folder_descriptions")?;
+        for text in descriptions.query_map([], |r| r.get::<_, String>(0))? {
+            validate_description(&text?)?;
+        }
     }
     let mut stmt = c.prepare("SELECT id FROM notes")?;
     for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
@@ -156,6 +204,7 @@ pub fn receive(c: &mut Connection, path: &Path, backup: Option<&Path>) -> Result
     if let Some(previous) = backup {
         export(c, previous, None)?;
         Backup::new(&source, c)?.run_to_completion(128, Duration::from_millis(1), None)?;
+        c.execute_batch(DETAILS)?;
         return Ok(json!(previous));
     }
     let mut stmt = source.prepare("SELECT id FROM notes ORDER BY seq")?;

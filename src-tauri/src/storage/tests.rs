@@ -218,3 +218,151 @@ fn invalid_payload_is_atomic_and_backup_never_clobbers() -> Result<()> {
     assert_eq!(std::fs::read(&path)?, b"untouched");
     Ok(())
 }
+
+#[test]
+fn tag_groups_survive_transfers_and_do_not_override_local_tags() -> Result<()> {
+    let mut c = db();
+    let id = uuid();
+    let tag = uuid();
+    let mut n = note(&id);
+    let update =
+        |group: Value| json!({"op":"tag","id":tag,"name":"Đang làm","color":3,"group":group});
+    command(&mut c, update(json!("Tiến độ")))?;
+    n["tagIds"] = json!([tag]);
+    command(&mut c, json!({"op":"create","note":n}))?;
+    for invalid in [json!(" "), json!("a".repeat(65)), json!(78)] {
+        assert!(command(&mut c, update(invalid)).is_err());
+    }
+    assert_eq!(query::info(&c, false)?["tags"][0]["group"], "Tiến độ");
+    let dir = tempfile::tempdir()?;
+    let selection = dir.path().join("group.notes");
+    let backup = dir.path().join("group.notesbackup");
+    transfer::export(&c, &selection, Some(&[id]))?;
+    transfer::export(&c, &backup, None)?;
+    let mut imported = db();
+    transfer::receive(&mut imported, &selection, None)?;
+    let info = query::info(&imported, false)?;
+    assert_eq!(info["tags"][0]["group"], "Tiến độ");
+    assert_ne!(info["tags"][0]["id"], tag);
+    command(&mut c, update(json!("Công việc")))?;
+    transfer::receive(&mut c, &selection, None)?;
+    let info = query::info(&c, false)?;
+    assert_eq!(info["tags"][0]["group"], "Công việc");
+    assert_eq!(info["tags"][0]["count"], 2);
+    command(&mut c, update(Value::Null))?;
+    assert!(query::info(&c, false)?["tags"][0]["group"].is_null());
+    transfer::receive(
+        &mut c,
+        &backup,
+        Some(&dir.path().join("before.notesbackup")),
+    )?;
+    assert_eq!(query::info(&c, false)?["tags"][0]["group"], "Tiến độ");
+    command(&mut c, json!({"op":"removeTag","id":tag}))?;
+    assert!(!c.prepare("SELECT 1 FROM tag_details")?.exists([])?);
+    assert_eq!(query::info(&c, false)?["live"], 1);
+    Ok(())
+}
+
+#[test]
+fn legacy_libraries_and_transfers_without_groups_still_work() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.sqlite3");
+    let selection = dir.path().join("old.notes");
+    let backup = dir.path().join("old.notesbackup");
+    let id = uuid();
+    let tag = uuid();
+    let mut c = create(&path, "library")?;
+    let mut n = note(&id);
+    command(&mut c, json!({"op":"tag","id":tag,"name":"Old","color":1}))?;
+    n["tagIds"] = json!([tag]);
+    command(&mut c, json!({"op":"create","note":n}))?;
+    transfer::export(&c, &selection, Some(std::slice::from_ref(&id)))?;
+    open(&selection, false)?
+        .execute_batch("DROP TABLE tag_details; DROP TABLE folder_descriptions")?;
+    c.execute_batch("DROP TABLE tag_details; DROP TABLE folder_descriptions")?;
+    c.backup("main", &backup, None)?;
+    drop(c);
+    Library::new(path).with(|c| {
+        assert!(query::info(c, false)?["tags"][0]["group"].is_null());
+        transfer::receive(c, &selection, None)?;
+        assert_eq!(query::info(c, false)?["tags"][0]["count"], 2);
+        transfer::receive(c, &backup, Some(&dir.path().join("safety.notesbackup")))?;
+        assert_eq!(query::get(c, &id)?.tag_ids, vec![tag.clone()]);
+        command(
+            c,
+            json!({"op":"tag","id":tag,"name":"Old","color":1,"group":"Stage"}),
+        )?;
+        assert_eq!(query::info(c, false)?["tags"][0]["group"], "Stage");
+        Ok(())
+    })
+}
+
+#[test]
+fn user_descriptions_round_trip_and_can_be_cleared_independently() -> Result<()> {
+    let mut c = db();
+    let folder = uuid();
+    let id = uuid();
+    let tag = uuid();
+    let folder_text = "Tài liệu chung\nDùng cho cả nhóm";
+    let tag_text = "Việc cần duyệt trước thứ Sáu";
+    command(
+        &mut c,
+        json!({"op":"folder","id":folder,"name":"Work","description":folder_text}),
+    )?;
+    command(
+        &mut c,
+        json!({"op":"folder","id":QUICK,"name":"QuickNotes","description":"Capture here"}),
+    )?;
+    assert!(command(
+        &mut c,
+        json!({"op":"folder","id":QUICK,"name":"Rename","description":"Changed"})
+    )
+    .is_err());
+    command(
+        &mut c,
+        json!({"op":"tag","id":tag,"name":"Review","color":2,"group":"Status","description":tag_text}),
+    )?;
+    let mut n = note(&id);
+    n["folderId"] = json!(folder);
+    n["tagIds"] = json!([tag]);
+    command(&mut c, json!({"op":"create","note":n}))?;
+    let dir = tempfile::tempdir()?;
+    let selection = dir.path().join("descriptions.notes");
+    let backup = dir.path().join("descriptions.notesbackup");
+    transfer::export(&c, &selection, Some(&[id]))?;
+    transfer::export(&c, &backup, None)?;
+    let mut imported = db();
+    transfer::receive(&mut imported, &selection, None)?;
+    let info = query::info(&imported, false)?;
+    assert_eq!(info["tags"][0]["description"], tag_text);
+    assert_eq!(info["tags"][0]["group"], "Status");
+    assert_eq!(info["folders"][1]["description"], folder_text);
+    assert!(command(
+        &mut c,
+        json!({"op":"folder","id":folder,"name":"Oops","description":"a".repeat(501)})
+    )
+    .is_err());
+    assert_eq!(query::info(&c, false)?["folders"][1]["name"], "Work");
+    command(
+        &mut c,
+        json!({"op":"folder","id":folder,"name":"Work","description":"  "}),
+    )?;
+    command(
+        &mut c,
+        json!({"op":"tag","id":tag,"name":"Review","color":2,"description":""}),
+    )?;
+    let info = query::info(&c, false)?;
+    assert_eq!(info["folders"][1]["description"], "");
+    assert_eq!(info["tags"][0]["description"], "");
+    assert_eq!(info["tags"][0]["group"], "Status");
+    transfer::receive(
+        &mut c,
+        &backup,
+        Some(&dir.path().join("safety.notesbackup")),
+    )?;
+    let info = query::info(&c, true)?;
+    assert_eq!(info["folders"][0]["description"], "Capture here");
+    assert_eq!(info["folders"][1]["description"], folder_text);
+    assert_eq!(info["tags"][0]["description"], tag_text);
+    Ok(())
+}

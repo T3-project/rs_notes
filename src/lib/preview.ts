@@ -119,13 +119,14 @@ export function preview(r: Record<string, any>): unknown {
       });
       break;
     case 'folder':
-      if (id === QUICK) throw Error(QUICK);
+      if (id === QUICK && r.name !== 'QuickNotes') throw Error(QUICK);
       if (db.folders.some((f) => f.id !== id && f.name.toLowerCase() === r.name.toLowerCase()))
         throw Error('Duplicate folder');
       {
         const f = db.folders.find((f) => f.id === id);
-        if (f) f.name = r.name;
-        else db.folders.push({ id, name: r.name });
+        const folder = { id, name: r.name, description: r.description ?? f?.description };
+        if (f) Object.assign(f, folder);
+        else db.folders.push(folder);
       }
       break;
     case 'removeTag':
@@ -135,8 +136,12 @@ export function preview(r: Record<string, any>): unknown {
     case 'tag':
     case 'assign':
       if (r.op === 'tag') {
-        const tag = { id, name: r.name, color: r.color, shade: r.shade };
         const prev = db.tags.find((t) => t.id === id);
+        const tag = {
+          id, name: r.name, color: r.color, shade: r.shade,
+          group: r.group === undefined ? prev?.group : r.group,
+          description: r.description ?? prev?.description,
+        };
         if (prev) Object.assign(prev, tag);
         else db.tags.push(tag);
       }

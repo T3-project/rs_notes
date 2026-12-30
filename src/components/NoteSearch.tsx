@@ -1,6 +1,7 @@
 import { queryPage } from '../lib/storage';
 import { useState, useRef, useEffect, type RefObject } from 'react';
 import { Search, X, FileText, Tag } from 'lucide-react';
+import { groupTags, TagSections } from './TagGroups';
 import { tagSwatch } from '../lib/palette';
 import type { NoteSummary as Note, View, LibraryInfo, NotePage } from '../types';
 import { t } from '../lib/i18n';
@@ -282,18 +283,20 @@ export function AdvancedSearch({
       </label>
       {!!workspace.tags?.length && scope !== 'untagged' && (
         <div role="group" aria-label={t('Match all tags', 'Có đủ các thẻ')}>
-          {workspace.tags.map((tag) => (
-            <button
-              key={tag.id}
-              data-hint-tag={tag.id}
-              type="button"
-              aria-pressed={draft.tags.includes(tag.id)}
-              onClick={() => setDraft({ ...draft, tags: toggleId(draft.tags, tag.id) })}
-            >
-              <Tag size={14} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
-              {tag.name}
-            </button>
-          ))}
+          <TagSections sections={groupTags(workspace.tags)}>
+            {(tag) => (
+              <button
+                key={tag.id}
+                data-hint-tag={tag.id}
+                type="button"
+                aria-pressed={draft.tags.includes(tag.id)}
+                onClick={() => setDraft({ ...draft, tags: toggleId(draft.tags, tag.id) })}
+              >
+                <Tag size={14} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
+                {tag.name}
+              </button>
+            )}
+          </TagSections>
         </div>
       )}
       {dates.map(([field, label]) => (

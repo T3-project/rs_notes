@@ -148,7 +148,7 @@ test('tag assignment, batch selection, edit, filters and deletion retain notes',
   await save(page);
   await page.reload();
   await page.locator('.tag-list').getByText('Tới hạn').click({ button: 'right' });
-  await action(page, 'Rename or recolor');
+  await action(page, 'Edit tag');
   await page.getByLabel('Tag name').fill('Xong');
   await button(page, 'Green').click();
   await button(page, 'Save').click();

@@ -123,7 +123,7 @@ test('manage individual tags from a card while keeping the active note open',asy
   await add.click();
   await menu(page,'Urgent').click();
   await chip.first().click({button:'right'});
-  await menu(page,'Rename or recolor').click();
+  await menu(page,'Edit tag').click();
   await page.getByLabel('Tag name').fill('Priority');
   await button(page,'Save').click();
   await expect(chip).toHaveText('Priority');

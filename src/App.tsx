@@ -1,5 +1,6 @@
 import { version as appVersion } from '../package.json';
 import { defaultTagColor, tagPalette, tagSwatch } from './lib/palette';
+import { groupKey, groupTags, TagSections } from './components/TagGroups';
 import { LibraryTooltip } from './components/LibraryTooltip';
 import { AdvancedSearch, NoteSearch } from './components/NoteSearch';
 import { changeLanguage, currentLanguage, t } from './lib/i18n';
@@ -97,7 +98,7 @@ type Visit = {
 type Modal =
   | { type: 'search' }
   | { type: 'deleteFolder'; id: string }
-  | { type: 'tag'; draft: Tag; targets?: Set<string>; replace?: string }
+  | { type: 'tag'; draft: Tag; newGroup?: string; targets?: Set<string>; replace?: string }
   | { type: 'removeTag'; tag: Tag }
   | { type: 'restore' | 'settings' }
   | { type: 'folder'; id?: string; name: string; icon: FolderIconId; iconOnly: boolean }
@@ -146,13 +147,32 @@ function getPreferences(): {
   }
 }
 
+function DescriptionField({ value }: { value?: string }) {
+  return (
+    <label className="catalog-description">
+      {t('Description', 'Mô tả')}
+      <textarea
+        name="description"
+        defaultValue={value}
+        maxLength={500}
+        rows={2}
+        placeholder={t('Shown on hover (optional)', 'Hiện khi rê chuột (không bắt buộc)')}
+      />
+    </label>
+  );
+}
+
+function descriptionOf(form: HTMLFormElement) {
+  return String(new FormData(form).get('description') ?? '').trim();
+}
+
 function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    const inputs = 'input:not([type="radio"]), input[type="radio"]:checked';
+    const inputs = 'input:not([type="radio"]):not(:disabled), input[type="radio"]:checked, textarea';
     ref.current?.querySelector<HTMLElement>(`${inputs}, select, button:not(.dialog-close)`)?.focus();
     const keydown = (event: KeyboardEvent) => {
       if (ref.current?.closest('[inert]') || event.isComposing || event.keyCode === 229) return;
@@ -869,11 +889,11 @@ function NotesWorkspace({
     { label: t('Open folder', 'Mở thư mục'), run: () => changeView(`folder:${folder.id}`) },
     { label: t('New note here', 'Ghi chú mới ở đây'), run: () => createInFolder(folder.id) },
     { label: t('Export folder…', 'Xuất thư mục…'), run: () => exportFolder(folder.id) },
+    { label: t('Edit folder', 'Sửa thư mục'), icon: Pencil, run: () => editFolder(folder) },
     { label: changeIconLabel, icon: Shapes, run: () => editFolder(folder, true) },
     ...(folder.id === QUICK
       ? []
       : [
-          { label: t('Rename folder', 'Đổi tên thư mục'), run: () => editFolder(folder) },
           { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
           {
             label: t('Delete folder', 'Xoá thư mục'),
@@ -885,18 +905,29 @@ function NotesWorkspace({
         ]),
   ];
   const tags = workspace.tags;
+  const tagSections = useMemo(() => groupTags(tags), [tags, language]);
+  const tagGroups = tagSections.filter((section) => section.name);
+  const groupName = (name?: string | null) =>
+    tagGroups.find((section) => groupKey(section.name) === groupKey(name))?.name ?? name?.trim().normalize();
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
   const editTag = (tag?: Tag, targets?: Set<string>, replace?: string) => {
     setModal({
       type: 'tag',
-      draft: tag ?? { id: '', name: '', ...defaultTagColor(tags.length) },
+      draft: tag
+        ? { ...tag, group: groupName(tag.group) }
+        : {
+            id: '',
+            name: '',
+            group: replace ? groupName(tagsById.get(replace)?.group) : null,
+            ...defaultTagColor(tags.length),
+          },
       targets,
       replace,
     });
   };
 
   const manageTag = (tag: Tag): Action[] => [
-    { label: t('Rename or recolor', 'Đổi tên hoặc màu'), icon: Pencil, run: () => editTag(tag) },
+    { label: t('Edit tag', 'Sửa thẻ'), icon: Pencil, run: () => editTag(tag) },
     {
       label: t('Delete tag', 'Xoá thẻ'),
       icon: Trash2,
@@ -924,18 +955,28 @@ function NotesWorkspace({
     ...manageTag(tag),
   ];
   const tagMenuItem = (tag: Tag) => ({ label: tag.name, tagId: tag.id, icon: TagIcon, color: tagSwatch(tag).tone });
+  const groupedActions = (action: (tag: Tag) => Action | undefined, sections = tagSections): Action[] =>
+    sections.flatMap(({ heading, tags }) => {
+      const items = tags.map(action).filter((item): item is Action => !!item);
+      if (items.length) items[0].section = heading;
+      return items;
+    });
   const replacements = (tag: Tag, note: Note, includeAssigned = false): Action[] => {
     const keys = new Set([note.id]);
-    return [
-      ...tags
-        .filter((other) => other.id !== tag.id && (includeAssigned || !note.tagIds?.includes(other.id)))
-        .map((other) => ({
-          ...tagMenuItem(other),
-          checked: note.tagIds?.includes(other.id),
-          run: () => changeTags(keys, tag.id, other.id),
-        })),
-      { label: t('New tag…', 'Thẻ mới…'), group: true, icon: Plus, run: () => editTag(undefined, keys, tag.id) },
-    ];
+    const choice = (other: Tag): Action | undefined => {
+      const checked = note.tagIds.includes(other.id);
+      if (other.id === tag.id || (checked && !includeAssigned)) return;
+      return { ...tagMenuItem(other), checked, run: () => changeTags(keys, tag.id, other.id) };
+    };
+    const quick = tag.group && !includeAssigned;
+    const sameGroup = (section: (typeof tagSections)[number]) => groupKey(section.name) === groupKey(tag.group);
+    const items = groupedActions(choice, quick ? tagSections.filter(sameGroup) : tagSections);
+    if (quick) {
+      const others = groupedActions(choice, tagSections.filter((section) => !sameGroup(section)));
+      if (others.length) items.push({ label: t('Other groups', 'Nhóm khác'), icon: Tags, children: others });
+    }
+    items.push({ label: t('New tag…', 'Thẻ mới…'), group: true, icon: Plus, run: () => editTag(undefined, keys, tag.id) });
+    return items;
   };
   const attachedTagActions = (tag: Tag, note: Note): Action[] => {
     const keys = new Set([note.id]);
@@ -957,7 +998,7 @@ function NotesWorkspace({
   const assignTags = (keys: Set<string>): Action[] => {
     const items = notes.filter((note) => keys.has(note.id));
     return [
-      ...tags.map((tag) => {
+      ...groupedActions((tag) => {
         const checked =
           keys === ids
             ? tagged(tag.id) === keys.size
@@ -974,7 +1015,7 @@ function NotesWorkspace({
             {
               label: t('Manage tags', 'Quản lý thẻ'),
               icon: Pencil,
-              children: tags.map((tag) => ({
+              children: groupedActions((tag) => ({
                 ...tagMenuItem(tag),
                 children: manageTag(tag),
               })),
@@ -1299,18 +1340,20 @@ function NotesWorkspace({
             <Tags size={16} />
             {untagged}
           </button>
-          {tags.map((tag) => (
-            <button
-              key={tag.id}
-              role="menuitemcheckbox"
-              aria-checked={filters.tags.includes(tag.id)}
-              data-hint-tag={tag.id}
-              onClick={() => toggleTag(tag.id)}
-            >
-              <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
-              {tag.name}
-            </button>
-          ))}
+          <TagSections sections={tagSections}>
+            {(tag) => (
+              <button
+                key={tag.id}
+                role="menuitemcheckbox"
+                aria-checked={filters.tags.includes(tag.id)}
+                data-hint-tag={tag.id}
+                onClick={() => toggleTag(tag.id)}
+              >
+                <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
+                {tag.name}
+              </button>
+            )}
+          </TagSections>
           <button
             role="menuitem"
             onClick={() => {
@@ -1546,31 +1589,33 @@ function NotesWorkspace({
                   <span>{untagged}</span>
                   <small>{noTags}</small>
                 </button>
-                {tags.map((tag) => (
-                  <div
-                    key={tag.id}
-                    className="folder-row"
-                    onContextMenu={(e) => openActions(e, tag.name, tagActions(tag))}
-                  >
-                    <button
-                      className="nav-item"
-                      aria-pressed={filters.tags.includes(tag.id)}
-                      data-hint-tag={tag.id}
-                      onClick={() => toggleTag(tag.id)}
+                <TagSections sections={tagSections} filters={filters.tags}>
+                  {(tag) => (
+                    <div
+                      key={tag.id}
+                      className="folder-row"
+                      onContextMenu={(e) => openActions(e, tag.name, tagActions(tag))}
                     >
-                      <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
-                      <span>{tag.name}</span>
-                      <small>{tag.count ?? 0}</small>
-                    </button>
-                    <button
-                      className="folder-rename"
-                      aria-label={t('Tag actions', 'Thao tác thẻ') + ' ' + tag.name}
-                      onClick={(e) => openActions(e, tag.name, tagActions(tag))}
-                    >
-                      <MoreHorizontal size={15} />
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        className="nav-item"
+                        aria-pressed={filters.tags.includes(tag.id)}
+                        data-hint-tag={tag.id}
+                        onClick={() => toggleTag(tag.id)}
+                      >
+                        <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
+                        <span>{tag.name}</span>
+                        <small>{tag.count ?? 0}</small>
+                      </button>
+                      <button
+                        className="folder-rename"
+                        aria-label={t('Tag actions', 'Thao tác thẻ') + ' ' + tag.name}
+                        onClick={(e) => openActions(e, tag.name, tagActions(tag))}
+                      >
+                        <MoreHorizontal size={15} />
+                      </button>
+                    </div>
+                  )}
+                </TagSections>
               </nav>
             )}
             <button
@@ -1718,6 +1763,12 @@ function NotesWorkspace({
                           <FolderPlus size={16} />
                           {t('Add folder', 'Thêm thư mục')}
                         </button>
+                        {folder && (
+                          <button role="menuitem" onClick={() => editFolder(folder)}>
+                            <Pencil size={16} />
+                            {t('Edit folder', 'Sửa thư mục')}
+                          </button>
+                        )}
                         {folder && (
                           <button role="menuitem" onClick={() => editFolder(folder, true)}>
                             <Shapes size={16} />
@@ -2037,10 +2088,16 @@ function NotesWorkspace({
                   onWindowError(t('Choose a unique tag name', 'Hãy đặt tên thẻ chưa sử dụng'));
                   return;
                 }
-                const tag = { ...modal.draft, id: modal.draft.id || crypto.randomUUID(), name };
+                const group = groupName(modal.newGroup ?? modal.draft.group) || null;
+                if (modal.newGroup !== undefined && !group) {
+                  onWindowError(t('Enter a group name', 'Nhập tên nhóm'));
+                  return;
+                }
+                const tag = { ...modal.draft, id: modal.draft.id || crypto.randomUUID(), name, group };
                 mutate({
                   op: 'tag',
                   ...tag,
+                  description: descriptionOf(event.currentTarget),
                   ids: modal.targets ? [...modal.targets] : undefined,
                   remove: modal.replace,
                   add: tag.id,
@@ -2055,6 +2112,37 @@ function NotesWorkspace({
                 value={modal.draft.name}
                 onChange={(e) => setModal({ ...modal, draft: { ...modal.draft, name: e.target.value } })}
               />
+              <label className="tag-group-picker">
+                {t('Tag group', 'Nhóm thẻ')}
+                <select
+                  value={modal.newGroup !== undefined ? 'new' : 'group:' + (modal.draft.group ?? '')}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setModal({
+                      ...modal,
+                      newGroup: value === 'new' ? '' : undefined,
+                      draft: { ...modal.draft, group: value.slice('group:'.length) || null },
+                    });
+                  }}
+                >
+                  <option value="group:">{t('Ungrouped', 'Chưa có nhóm')}</option>
+                  {tagGroups.map(({ name }) => <option key={name} value={'group:' + name}>{name}</option>)}
+                  <option value="new">{t('+ New group…', '+ Nhóm mới…')}</option>
+                </select>
+              </label>
+              {modal.newGroup !== undefined && (
+                <Input
+                  className="dialog-input"
+                  aria-label={t('Group name', 'Tên nhóm')}
+                  placeholder={t('Group name', 'Tên nhóm')}
+                  autoFocus
+                  required
+                  maxLength={64}
+                  value={modal.newGroup}
+                  onChange={(event) => setModal({ ...modal, newGroup: event.target.value })}
+                />
+              )}
+              <DescriptionField value={modal.draft.description} />
               <div className="tag-colors">
                 {tagPalette.map((swatch) => (
                   <button
@@ -2099,7 +2187,7 @@ function NotesWorkspace({
               modal.iconOnly
                 ? changeIconLabel
                 : modal.id
-                  ? t('Rename folder', 'Đổi tên thư mục')
+                  ? t('Edit folder', 'Sửa thư mục')
                   : t('New folder', 'Một thư mục mới')
             }
             onClose={() => setModal(null)}
@@ -2118,10 +2206,12 @@ function NotesWorkspace({
                   return;
                 }
                 const id = modal.id ?? crypto.randomUUID();
-                mutate({ op: 'folder', name, id }, () => {
+                mutate({ op: 'folder', name, id, description: descriptionOf(event.currentTarget) }, () => {
                   setFolderIcon(id, modal.icon);
-                  setFoldersOpen(true);
-                  changeView(('folder:' + id) as View);
+                  if (!modal.id) {
+                    setFoldersOpen(true);
+                    changeView(('folder:' + id) as View);
+                  }
                 });
               }}
             >
@@ -2138,12 +2228,14 @@ function NotesWorkspace({
                   <Input
                     className="dialog-input"
                     id="folder-name"
+                    disabled={modal.id === QUICK}
                     placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')}
                     value={modal.name}
                     onChange={(e) => setModal({ ...modal, name: e.target.value })}
                     maxLength={120}
                     required
                   />
+                  <DescriptionField value={workspace.folders.find((f) => f.id === modal.id)?.description} />
                 </>
               )}
               <FolderIconPicker value={modal.icon} onChange={(icon) => setModal({ ...modal, icon })} />
@@ -2433,7 +2525,7 @@ function NotesWorkspace({
         )}
 
         {notification}
-        <LibraryTooltip library={workspace} icons={folderIcons} archived={view === 'archive'} />
+        <LibraryTooltip library={workspace} />
       </div>
     </WindowFrame>
   );

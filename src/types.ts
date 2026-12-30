@@ -5,8 +5,10 @@ export interface Folder {
   id: string;
   name: string;
   count?: number;
+  description?: string;
 }
 export interface Tag extends Folder {
+  group?: string | null;
   color: number;
   shade?: number;
 }

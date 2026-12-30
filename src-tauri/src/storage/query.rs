@@ -30,10 +30,35 @@ pub(super) fn get(c: &Connection, id: &str) -> Result<Note> {
 pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
     let mut folders = vec![];
     let mut tags = vec![];
-    let mut f=c.prepare("SELECT id,name,(SELECT count(*) FROM notes WHERE folder=f.id AND (archived IS NOT NULL)=?1) FROM folders f ORDER BY rowid")?;
-    for row in f.query_map([archive],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"count":r.get::<_,i64>(2)?})))? {folders.push(row?)}
-    let mut s=c.prepare("SELECT id,name,color,shade,(SELECT count(*) FROM note_tags JOIN notes ON notes.id=note WHERE tag=t.id AND (archived IS NOT NULL)=?1) FROM tags t ORDER BY rowid")?;
-    for row in s.query_map([archive],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"color":r.get::<_,i32>(2)?,"shade":r.get::<_,Option<i32>>(3)?,"count":r.get::<_,i64>(4)?})))? {tags.push(row?)}
+    let mut f = c.prepare(
+        "SELECT f.id,f.name,coalesce(d.description,''),
+         (SELECT count(*) FROM notes WHERE folder=f.id AND (archived IS NOT NULL)=?1)
+         FROM folders f LEFT JOIN folder_descriptions d ON d.folder=f.id ORDER BY f.rowid",
+    )?;
+    for row in f.query_map([archive], |r| {
+        Ok(json!({
+            "id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
+            "description": r.get::<_,String>(2)?, "count": r.get::<_,i64>(3)?
+        }))
+    })? {
+        folders.push(row?);
+    }
+    let mut s = c.prepare(
+        "SELECT t.id,t.name,t.color,t.shade,g.group_name,coalesce(g.description,''),
+         (SELECT count(*) FROM note_tags JOIN notes ON notes.id=note
+          WHERE tag=t.id AND (archived IS NOT NULL)=?1)
+         FROM tags t LEFT JOIN tag_details g ON g.tag=t.id ORDER BY t.rowid",
+    )?;
+    for row in s.query_map([archive], |r| {
+        Ok(json!({
+            "id": r.get::<_,String>(0)?, "name": r.get::<_,String>(1)?,
+            "color": r.get::<_,i32>(2)?, "shade": r.get::<_,Option<i32>>(3)?,
+            "group": r.get::<_,Option<String>>(4)?, "description": r.get::<_,String>(5)?,
+            "count": r.get::<_,i64>(6)?
+        }))
+    })? {
+        tags.push(row?);
+    }
     let (live,pinned,archived,untagged):(i64,i64,i64,i64)=c.query_row("SELECT (SELECT count(*) FROM notes WHERE archived IS NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND pinned=1),(SELECT count(*) FROM notes WHERE archived IS NOT NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=id))",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
     Ok(
         json!({"folders":folders,"tags":tags,"live":live,"pinned":pinned,"archived":archived,"untagged":untagged}),
