@@ -1,19 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Tag } from 'lucide-react';
 import type { LibraryInfo } from '../types';
-import { t } from '../lib/i18n';
-import { tagSwatch } from '../lib/palette';
-import { FolderIcon, type FolderIconId } from './FolderIcon';
 
 const selector = '[data-hint-folder], [data-hint-tag], [data-hint-text]';
 
 // A single tooltip outside the scrollable columns also works for virtual rows
 // and menus. Never take pointer capture or focus from the item underneath.
-export function LibraryTooltip({ library, icons, archived }: {
-  library: LibraryInfo;
-  icons: Partial<Record<string, FolderIconId>>;
-  archived: boolean;
-}) {
+export function LibraryTooltip({ library }: { library: LibraryInfo }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const tip = useRef<HTMLDivElement>(null);
 
@@ -74,7 +66,7 @@ export function LibraryTooltip({ library, icons, archived }: {
   const tag = data?.hintTag && library.tags.find((item) => item.id === data.hintTag);
   const folder = data?.hintFolder && library.folders.find((item) => item.id === data.hintFolder);
   const item = tag || folder;
-  const label = item ? item.name : data?.hintText;
+  const label = item ? item.description?.trim() : data?.hintText;
 
   useLayoutEffect(() => {
     const el = tip.current;
@@ -96,25 +88,12 @@ export function LibraryTooltip({ library, icons, archived }: {
       if (previous) target.setAttribute('aria-describedby', previous);
       else target.removeAttribute('aria-describedby');
     };
-  }, [target, label, item, archived]);
+  }, [target, label]);
 
   if (!label) return null;
-  const count = item ? item.count ?? 0 : 0;
   return (
-    <div ref={tip} id="library-tooltip" className="library-tooltip" role="tooltip">
-      {tag && <Tag size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />}
-      {folder && <FolderIcon id={icons[folder.id]} size={16} />}
-      <div>
-        <bdi>{label}</bdi>
-        {item && (
-          <small>
-            {tag ? t('Tag', 'Thẻ') : t('Folder', 'Thư mục')} · {count}{' '}
-            {archived
-              ? t(count === 1 ? 'archived note' : 'archived notes', 'ghi chú đã lưu trữ')
-              : t(count === 1 ? 'note' : 'notes', 'ghi chú')}
-          </small>
-        )}
-      </div>
+    <div ref={tip} id="library-tooltip" className="library-tooltip" role="tooltip" dir="auto">
+      {label}
     </div>
   );
 }

@@ -50,11 +50,9 @@
   position: absolute;
   z-index: 110;
   pointer-events: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  white-space: pre-line;
   width: max-content;
-  max-width: min(300px, calc(100% - 16px));
+  max-width: min(350px, calc(100% - 16px));
   max-height: calc(100% - 16px);
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -67,9 +65,6 @@
   font-size: var(--p-font-secondary);
   line-height: 1.45;
 }
-.library-tooltip svg { flex: none; margin-top: 1px; color: var(--p-icon); }
-.library-tooltip bdi { font-weight: 550; }
-.library-tooltip small { display: block; margin-top: 2px; font-size: var(--p-font-secondary); color: var(--muted); }
 .drag-note {
   z-index: 99999;
   position: fixed;
@@ -125,6 +120,54 @@
   border-radius: 7px;
   padding: 6px;
 }
+.tag-group-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 10px;
+  color: var(--muted);
+  font-size: var(--p-font-secondary);
+}
+.tag-group-picker select { flex: 1; min-width: 0; color: var(--text); }
+.tag-group-heading {
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--p-font-secondary);
+  font-weight: 600;
+  padding: 9px 8px 3px;
+}
+.tag-list .tag-group-heading {
+  padding: 5px 8px;
+  margin-top: 3px;
+  border-radius: var(--control-radius);
+}
+.tag-list .tag-group-heading span { overflow: hidden; text-overflow: ellipsis; }
+.tag-list .tag-group-heading:hover { background: var(--hover); }
+.tag-list .tag-group-heading.active { color: var(--accent); }
+.advanced .tag-group-heading { flex-basis: 100%; padding: 4px 0 0; }
+.catalog-description {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 0;
+  font-size: var(--p-font-secondary);
+  color: var(--muted);
+}
+.catalog-description textarea {
+  resize: vertical;
+  min-height: 60px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--raised);
+  font: inherit;
+  line-height: 1.5;
+  color: var(--text);
+}
+.catalog-description textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .dialog input[type='checkbox'] {
   accent-color: var(--accent);
   margin-right: 6px;

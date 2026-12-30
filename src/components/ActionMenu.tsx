@@ -11,6 +11,7 @@ export interface Action {
   children?: Action[];
   color?: string;
   tagId?: string;
+  section?: string;
   checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -113,6 +114,7 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
       )}
       {(level?.children ?? popup.items).map((item, i) => (
         <div key={i}>
+          {item.section && <div className="tag-group-heading" data-hint-text={item.section}>{item.section}</div>}
           {(item.group || item.danger) && i > 0 && <hr />}
           <button
             disabled={item.disabled}

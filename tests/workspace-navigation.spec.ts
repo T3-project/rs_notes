@@ -13,8 +13,8 @@ async function seed(page: Page, count=4) {
         [{type:'noteLink',attrs:{id:'id'+(size-1),label:'Last'}},{type:'noteLink',attrs:{id:'id2',label:'Across'}}]}]},
     }));
     localStorage.setItem(key,JSON.stringify({
-      version:1,folders:[{id:'quicknotes',name:'QuickNotes'},{id:'test',name:'Test'},{id:'other',name:'Khác'}],
-      tags:[{id:'red',name:'Alpha',color:0},{id:'blue',name:'Bravo',color:5}],notes,
+      version:1,folders:[{id:'quicknotes',name:'QuickNotes',description:'Ideas to file later'},{id:'test',name:'Test',description:'Notes about tests'},{id:'other',name:'Khác',description:'Other projects'}],
+      tags:[{id:'red',name:'Alpha',description:'First round',color:0},{id:'blue',name:'Bravo',description:'Second round',color:5}],notes,
     }));
   },count);
   await page.goto('/');
@@ -31,39 +31,36 @@ test('library tooltip follows sidebar icons and keyboard focus, then dismisses w
   const folder = page.locator('[data-folder-target=other]');
   const red = tag(page, 'Alpha');
   await folder.locator('svg').hover();
-  await expect(tip.locator('bdi')).toHaveText('Khác');
-  await expect(tip.locator('small')).toHaveText('Folder · 1 note');
+  await expect(tip).toHaveText('Other projects');
   await expect(folder).toHaveAttribute('aria-describedby', 'library-tooltip');
   await red.locator('svg').hover();
-  await expect(tip.locator('bdi')).toHaveText('Alpha');
-  await expect(tip.locator('small')).toHaveText('Tag · 2 notes');
-  await expect(tip.locator('svg')).toHaveCSS('color', await red.locator('svg').evaluate(el => getComputedStyle(el).color));
+  await expect(tip).toHaveText('First round');
   await expect(folder).not.toHaveAttribute('aria-describedby');
   await page.keyboard.press('Escape');
   await expect(tip).toHaveCount(0);
   await expect(red).not.toHaveAttribute('aria-describedby');
   await page.mouse.move(1, 1);
   await red.focus();
-  await expect(tip.locator('bdi')).toHaveText('Alpha');
+  await expect(tip).toHaveText('First round');
   await expect(red).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(tip).toHaveCount(0);
   await expect(cards(page)).toHaveCount(4);
   await folder.click();
   await heading(page).hover();
-  await expect(tip.locator('small')).toHaveText('Folder · 1 note');
+  await expect(tip).toHaveText('Other projects');
   await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
   await page.locator('.matches small bdi').first().hover();
-  await expect(tip.locator('bdi')).toHaveText('Khác');
+  await expect(tip).toHaveText('Other projects');
 });
 
-test('card tooltip keeps selection and drag working and counts archived notes separately', async ({ page }) => {
+test('card tooltip keeps selection and drag working and keeps custom descriptions in Archive', async ({ page }) => {
   await seed(page);
   const tip = page.getByRole('tooltip');
   const folder = page.locator('.note-group').nth(2).locator('.card-folder');
   await folder.hover();
-  await expect(tip.locator('bdi')).toHaveText('Khác');
+  await expect(tip).toHaveText('Other projects');
   await folder.click();
   await expect(tip).toHaveCount(0);
   await expect(page.getByLabel('Note title')).toHaveText('Target 2');
@@ -74,20 +71,19 @@ test('card tooltip keeps selection and drag working and counts archived notes se
   await archive.click();
   await expect(cards(page)).toHaveCount(1);
   await page.locator('.card-tag').hover();
-  await expect(tip.locator('bdi')).toHaveText('Bravo');
-  await expect(tip.locator('small')).toHaveText('Tag · 1 archived note');
+  await expect(tip).toHaveText('Second round');
   await page.locator('.editor-location').hover();
-  await expect(tip.locator('small')).toHaveText('Folder · 1 archived note');
+  await expect(tip).toHaveText('Other projects');
   await page.getByLabel('Note title').hover();
   await expect(tip).toHaveCount(0);
 });
 
-test('library tooltip shows full Vietnamese names at zoom and clears on scroll', async ({ page }) => {
+test('library tooltip wraps a Vietnamese description at zoom and clears on scroll', async ({ page }) => {
   await seed(page, 35);
-  const name = 'Thư mục dự án ' + 'rấtdài'.repeat(12);
+  const name = 'Tài liệu hướng dẫn cho dự án ' + 'rấtdài'.repeat(12);
   await page.evaluate((name) => {
     const db = JSON.parse(localStorage.getItem('notes.demo.v3')!);
-    db.folders[1].name = name;
+    db.folders[1].description = name;
     localStorage.setItem('notes.demo.v3', JSON.stringify(db));
     localStorage.setItem('notes.language.v2', 'vi');
     localStorage.setItem('notes.preferences.v2', JSON.stringify({zoom: 1.25, language: 'vi', folderIcons: {test: 'travel'}}));
@@ -103,15 +99,13 @@ test('library tooltip shows full Vietnamese names at zoom and clears on scroll',
     el.addEventListener('pointerover', () => el.closest('.notes-scroll')!.dispatchEvent(new Event('scroll')), { once: true });
   });
   await row.locator('.card-folder').hover();
-  await expect(tip.locator('bdi')).toHaveText(name);
-  await expect(tip.locator('small')).toHaveText('Thư mục · 34 ghi chú');
-  await expect(tip.locator('.lucide-plane')).toBeVisible();
+  await expect(tip).toHaveText(name);
   await expect(tip).toBeInViewport({ratio: 1});
   expect(await tip.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   await page.locator('.notes-scroll').evaluate(el => { el.scrollTop = 600; });
   await expect(tip).toHaveCount(0);
   await page.locator('.note-tags button').filter({hasText: 'Alpha'}).hover();
-  await expect(tip.locator('small')).toHaveText('Thẻ · 2 ghi chú');
+  await expect(tip).toHaveText('First round');
 });
 
 test('tag and folder tooltips work in assignment, search and compact browse menus', async ({ page }) => {
@@ -119,23 +113,98 @@ test('tag and folder tooltips work in assignment, search and compact browse menu
   const tip = page.getByRole('tooltip');
   await page.locator('.note-tags').getByLabel('Assign tags').click();
   await page.getByRole('menuitem', {name: 'Bravo'}).hover();
-  await expect(tip.locator('bdi')).toHaveText('Bravo');
+  await expect(tip).toHaveText('Second round');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+p');
   await page.getByRole('dialog').getByRole('button', {name: 'Alpha'}).hover();
-  await expect(tip.locator('bdi')).toHaveText('Alpha');
+  await expect(tip).toHaveText('First round');
   await page.keyboard.press('Escape');
   await page.setViewportSize({width: 720, height: 480});
   await page.getByRole('button', {name: 'Browse folders'}).click();
   await page.getByRole('menuitem', {name: 'QuickNotes'}).hover();
-  await expect(tip.locator('small')).toHaveText('Folder · 0 notes');
+  await expect(tip).toHaveText('Ideas to file later');
   const blue = page.getByRole('menuitemcheckbox', {name: 'Bravo'});
   await blue.hover();
-  await expect(tip.locator('bdi')).toHaveText('Bravo');
+  await expect(tip).toHaveText('Second round');
   await expect(tip).toBeInViewport({ratio: 1});
   await blue.click();
   await expect(tip).toHaveCount(0);
   await expect(cards(page)).toHaveCount(2);
+});
+
+test('folder descriptions are editable, optional and separate from the folder name and icon', async ({ page }) => {
+  await seed(page);
+  const tip = page.getByRole('tooltip');
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', {name: 'Add folder', exact:true}).click();
+  await dialog.getByLabel('Folder name').fill('Planning');
+  const description = 'Ghi lại ý tưởng\nTrước buổi họp <tháng 3>';
+  await dialog.getByLabel('Description').fill(description);
+  await dialog.getByRole('radio', {name:'Travel'}).check();
+  await dialog.getByRole('button', {name:'Create folder'}).click();
+  const folder = page.locator('.folder-row .nav-item').filter({hasText:'Planning'});
+  await folder.hover();
+  await expect(tip).toHaveText(description);
+  await expect(tip.locator('svg')).toHaveCount(0);
+  await expect(tip).toHaveCSS('white-space','pre-line');
+  await page.reload();
+  await folder.click({button:'right'});
+  await page.getByRole('menuitem', {name:'Edit folder'}).click();
+  await expect(dialog.getByLabel('Description')).toHaveValue(description);
+  await dialog.getByLabel('Description').fill('  ');
+  await dialog.getByRole('button', {name:'Save', exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await folder.locator('.lucide-plane').hover();
+  await page.waitForTimeout(550);
+  await expect(tip).toHaveCount(0);
+  const quick = page.locator('[data-folder-target=quicknotes]');
+  await quick.click({button:'right'});
+  await page.getByRole('menuitem', {name:'Edit folder'}).click();
+  await expect(dialog.getByLabel('Folder name')).toBeDisabled();
+  await dialog.getByLabel('Description').fill('Save temporary ideas here');
+  await dialog.getByRole('button', {name:'Save', exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await quick.hover();
+  await expect(tip).toHaveText('Save temporary ideas here');
+});
+
+test('custom tag descriptions can be edited and removed without changing the group or assigned notes', async ({page}) => {
+  await seed(page);
+  const dialog = page.getByRole('dialog');
+  const editor = page.locator('.note-tags');
+  await editor.getByLabel('Assign tags').click();
+  await page.getByRole('menuitem', {name:'New tag…'}).click();
+  await dialog.getByLabel('Tag name').fill('Draft');
+  await dialog.getByLabel('Tag group').selectOption({label:'+ New group…'});
+  await dialog.getByLabel('Group name').fill('Status');
+  await dialog.getByLabel('Description').fill('Needs the first review');
+  const save = dialog.getByRole('button', {name:'Save', exact:true});
+  await save.click();
+  const chip = editor.getByText('Draft', {exact:true});
+  const tip = page.getByRole('tooltip');
+  await chip.hover();
+  await expect(tip).toHaveText('Needs the first review');
+  await page.reload();
+  await chip.click({button:'right'});
+  await page.getByRole('menuitem', {name:'Edit tag'}).click();
+  await expect(dialog.getByLabel('Description')).toHaveValue('Needs the first review');
+  await dialog.getByLabel('Description').fill('Xin ý kiến từ nhóm');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await tag(page,'Draft').hover();
+  await expect(tip).toHaveText('Xin ý kiến từ nhóm');
+  await chip.click({button:'right'});
+  await page.getByRole('menuitem', {name:'Edit tag'}).click();
+  await dialog.getByLabel('Description').clear();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.tag-list .tag-group-heading').first()).toHaveText('Status');
+  await chip.hover();
+  await page.waitForTimeout(550);
+  await expect(tip).toHaveCount(0);
+  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Alpha','Bravo','Draft']);
 });
 
 for (const count of [149,150,151,1000]) test('link reveals its current folder and target among '+count, async ({page})=>{
@@ -324,7 +393,7 @@ test('seven tag colors in three shades retain the selection and fallback after r
   const data = await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!));
   expect(data.tags[2]).toMatchObject({name:'Gray sample', shade:23, color:5});
   await tag(page,'Gray sample').click({button:'right'});
-  await page.getByRole('menuitem', { name: 'Rename or recolor' }).click();
+  await page.getByRole('menuitem', { name: 'Edit tag' }).click();
   await expect(page.locator('.tag-colors [aria-pressed=true]')).toHaveAccessibleName('Dark Gray');
   await page.getByRole('button', { name: 'Purple', exact: true }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();

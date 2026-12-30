@@ -136,7 +136,7 @@ test('folder icons follow the folder through creation and rename and are cleared
   await expect(page.locator('.editor-location .lucide-plane')).toBeVisible();
   await expect(page.locator('.card-folder .lucide-plane')).toBeVisible();
   await folder(page, 'Road trip').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Rename folder' }).click();
+  await page.getByRole('menuitem', { name: 'Edit folder' }).click();
   await expect(choice('Travel')).toBeChecked();
   await page.getByLabel('Folder name').fill('Summer trip');
   await button(page, 'Save').click();

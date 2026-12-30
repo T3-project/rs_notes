@@ -19,6 +19,9 @@ pub struct Library {
     db: Mutex<Option<Connection>>,
 }
 const QUICK: &str = "quicknotes";
+// The original v1 tables stay intact. Existing libraries and restored
+// backups gain both optional tables before the next catalog query.
+const DETAILS: &str = include_str!("catalog.sql");
 const MAX_DOC: usize = 64 * 1024 * 1024;
 fn uuid() -> String {
     Uuid::new_v4().to_string()
@@ -72,6 +75,7 @@ impl Library {
                 open(&self.path, false)?
             };
             check_header(&db, "library")?;
+            db.execute_batch(DETAILS)?;
             db.execute_batch("DELETE FROM assets WHERE key IN(SELECT asset FROM unused_assets) AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=assets.key);DELETE FROM unused_assets;")?;
             db.execute_batch(
                 "PRAGMA synchronous=FULL; PRAGMA cache_size=-3072; PRAGMA journal_mode=DELETE;",
@@ -97,6 +101,7 @@ fn create(path: &Path, kind: &str) -> Result<Connection> {
     let db = Connection::open(path)?;
     db.execute_batch("PRAGMA foreign_keys=ON;")?;
     db.execute_batch(include_str!("schema.sql"))?;
+    db.execute_batch(DETAILS)?;
     db.execute("INSERT INTO library VALUES(?,?)", params![uuid(), kind])?;
     Ok(db)
 }
@@ -445,14 +450,58 @@ fn set_archive(c: &Connection, id: &str, on: bool) -> Result<()> {
     }
     Ok(())
 }
+fn validate_description(text: &str) -> Result<()> {
+    if text.chars().count() > 500 || text.contains('\0') {
+        return Err("Invalid description".into());
+    }
+    Ok(())
+}
+fn set_folder_description(c: &Connection, id: &str, description: &str) -> Result<()> {
+    validate_description(description)?;
+    if description.is_empty() {
+        c.execute("DELETE FROM folder_descriptions WHERE folder=?", [id])?;
+    } else {
+        c.execute(
+            "INSERT INTO folder_descriptions VALUES(?,?)
+             ON CONFLICT(folder) DO UPDATE SET description=excluded.description",
+            params![id, description],
+        )?;
+    }
+    Ok(())
+}
+fn set_tag_details(c: &Connection, id: &str, group: Option<&str>, description: &str) -> Result<()> {
+    if let Some(name) = group {
+        named(name, false)?;
+    }
+    validate_description(description)?;
+    if group.is_none() && description.is_empty() {
+        c.execute("DELETE FROM tag_details WHERE tag=?", [id])?;
+    } else {
+        c.execute(
+            "INSERT INTO tag_details VALUES(?,?,?)
+             ON CONFLICT(tag) DO UPDATE SET group_name=excluded.group_name,description=excluded.description",
+            params![id, group.map(|name| name.nfc().collect::<String>()), description],
+        )?;
+    }
+    Ok(())
+}
 fn catalog(c: &Connection, r: &Value) -> Result<()> {
     let id = string(&r["id"])?;
     match string(&r["op"])? {
         "folder" => {
             let name = string(&r["name"])?;
             named(name, true)?;
-            Uuid::parse_str(id)?;
-            c.execute("INSERT INTO folders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key",params![id,name,key(name)])?;
+            if id == QUICK {
+                if name != "QuickNotes" {
+                    return Err("Invalid folder".into());
+                }
+            } else {
+                Uuid::parse_str(id)?;
+                c.execute("INSERT INTO folders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key",params![id,name,key(name)])?;
+            }
+            if let Some(text) = r.get("description") {
+                set_folder_description(c, id, string(text)?.trim())?;
+            }
         }
         "removeFolder" => {
             let dest = string(&r["target"])?;
@@ -468,6 +517,27 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
             let name = string(&r["name"])?;
             named(name, false)?;
             c.execute("INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key,color=excluded.color,shade=excluded.shade",params![id,name,key(name),r["color"].as_i64(),r["shade"].as_i64()])?;
+            if r.get("group").is_some() || r.get("description").is_some() {
+                let (previous_group, previous_text): (Option<String>, String) = c
+                    .query_row(
+                        "SELECT group_name,description FROM tag_details WHERE tag=?",
+                        [id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?
+                    .unwrap_or_default();
+                let group = match r.get("group") {
+                    None => previous_group.as_deref(),
+                    Some(Value::Null) => None,
+                    Some(name) => Some(string(name)?),
+                };
+                let text = r
+                    .get("description")
+                    .map(string)
+                    .transpose()?
+                    .unwrap_or(&previous_text);
+                set_tag_details(c, id, group, text.trim())?;
+            }
         }
         "removeTag" => {
             c.execute("DELETE FROM tags WHERE id=?", [id])?;
