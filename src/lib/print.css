@@ -1,0 +1,201 @@
+.print-source {
+  --paper: white;
+  --ink: #151515;
+  position: fixed;
+  top: 0;
+  left: -5000px;
+  width: var(--sheet-width);
+  color: var(--ink);
+  font:
+    11pt/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: text;
+  pointer-events: none;
+}
+.print-source[data-mode='dark'] {
+  --paper: #202225;
+  --ink: #f5f6fa;
+  color-scheme: dark;
+}
+.print-source[data-mode='light'] {
+  --paper: #f7f8fa;
+  --ink: #202326;
+}
+.print-source * {
+  box-sizing: border-box;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.print-source .sheet {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  width: var(--sheet-width);
+  height: calc(var(--sheet-height) - 1mm);
+  padding: 18mm;
+  break-inside: avoid;
+}
+.print-source .sheet + .sheet {
+  break-before: page;
+  page-break-before: always;
+}
+.print-source .sheet-body {
+  display: flow-root;
+  width: calc(var(--sheet-width) - 36mm);
+  height: calc(var(--sheet-height) - 37mm);
+}
+.print-source footer {
+  position: absolute;
+  bottom: 7mm;
+  right: 18mm;
+  font-size: 9pt;
+}
+.print-source :is(p, blockquote, ul, ol, pre, table, hr, h1, h2, h3) {
+  margin: 0 0 0.65em;
+}
+.print-source p {
+  white-space: pre-wrap;
+  min-height: 1.45em;
+}
+.print-source h1 {
+  font-size: 1.6em;
+}
+.print-source h2 {
+  font-size: 1.35em;
+}
+.print-source h3 {
+  font-size: 1.17em;
+}
+.print-source .sheet-title {
+  font-size: 2em;
+  line-height: 1.2;
+}
+.print-source small {
+  display: block;
+  opacity: 0.8;
+  margin: 0 0 1em;
+}
+.print-source a {
+  color: #2265b0;
+  text-decoration: underline;
+}
+.print-source[data-mode='dark'] a {
+  color: #91c4ff;
+}
+.print-source blockquote {
+  border-left: 3px solid currentColor;
+  padding-left: 12px;
+}
+.print-source pre,
+.print-source code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  background: #8882;
+  font: 10pt/1.45 monospace;
+}
+.print-source pre {
+  padding: 8px;
+}
+.print-source table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+.print-source td,
+.print-source th {
+  border: 1px solid #888;
+  padding: 5px;
+  text-align: start;
+  vertical-align: top;
+}
+.print-source th {
+  background: #8882;
+}
+.print-source :is(li, th, td) > p {
+  margin: 0;
+}
+.print-source :is(ul, ol) {
+  padding-inline-start: 1.6em;
+  list-style: revert;
+}
+.print-source .task {
+  position: relative;
+  list-style: none;
+}
+.print-source .task:before {
+  content: attr(data-check);
+  position: absolute;
+  left: -1.55em;
+  top: 0.2em;
+  width: 1em;
+  height: 1em;
+  border: 1px solid;
+  border-radius: 2px;
+  text-align: center;
+  line-height: 1;
+}
+.print-source .picture {
+  display: block;
+  max-width: 100%;
+  text-align: center;
+  margin: 0.5em auto;
+}
+.print-source .picture img {
+  width: 100%;
+  height: auto;
+  max-height: calc(var(--sheet-height) - 60mm);
+  object-fit: contain;
+}
+.print-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: #36383b;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 12px;
+}
+.print-preview .print-source {
+  position: static;
+  pointer-events: auto;
+}
+.print-preview .sheet {
+  margin: 16px auto;
+  box-shadow: 0 4px 18px #0003;
+}
+.print-preview > button {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 20px;
+  background: white;
+  color: #222;
+  border-radius: 8px;
+}
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: transparent !important;
+    zoom: 1 !important;
+  }
+  body > *:not(.print-source) {
+    display: none !important;
+  }
+  body > .print-source {
+    position: static !important;
+    display: block !important;
+    width: var(--sheet-width);
+    transform: none !important;
+  }
+}

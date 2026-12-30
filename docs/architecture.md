@@ -1,123 +1,48 @@
-# Kiến trúc rs_notes
+# Kiến trúc Notes
 
-## Tổng quan
+Bản desktop dành cho một người dùng, một cửa sổ và một thư viện ngoại tuyến. Pleiades Balanced phụ trách khung cửa sổ, bảng màu và thu phóng. Tiptap quản lý phiên soạn thảo, kể cả IME và SmoothCaret. Rust phụ trách đọc ghi, kiểm tra tài liệu, giao dịch và in. Identifier vẫn là `dev.moc.notes`.
 
-Giao diện React quản lý danh sách ghi chú, lựa chọn thư mục và trạng thái trình soạn thảo. Tiptap giữ tài liệu rich text dạng JSON. Trên desktop, frontend gọi các command Tauri để đọc và lưu workspace bằng Rust trong thư mục do người dùng chọn. Trong trình duyệt, cùng giao diện dùng adapter `localStorage` để xem thử và phát triển.
+## Thư viện
 
-Mục tiêu là một ứng dụng cá nhân, một tiến trình và một người dùng trên máy. Thiết kế hiện tại chưa phải cơ chế cộng tác hay đồng bộ giữa nhiều thiết bị.
+`src-tauri/src/schema.sql` là lược đồ v1. Tauri dùng thư mục dữ liệu của hệ điều hành và nối `Notes/library.sqlite3`. Trên Linux, đường dẫn mặc định là `~/.local/share/Notes/library.sqlite3`. Biến `XDG_DATA_HOME` được tôn trọng. Không có quy trình tự động chuyển dữ liệu kho cũ.
 
-## Mô hình dữ liệu
+- `library` phân biệt thư viện và gói trao đổi. SQLite lưu application ID và user version. `preferences` giữ thiết lập ngôn ngữ, hiển thị, bố cục và in.
+- `notes` chứa UUID, tiêu đề, thời điểm, trạng thái, bản xem trước tối đa 160 ký tự, revision nội dung và bộ đếm di chuyển. `note_documents` giữ độ dài gốc, codec và BLOB của Tiptap JSON. Tài liệu dưới 512 byte giữ dạng thô. Từ 512 byte, mức 1 chỉ được dùng khi tiết kiệm ít nhất 10%. Mức 6 áp dụng cho tài liệu trong kho nếu nhỏ hơn bản gốc.
+- `folders` lưu thứ tự tạo. Hai trigger bảo vệ QuickNotes. `tags` và `note_tags` biểu diễn quan hệ nhiều–nhiều và thứ tự thẻ trên bài.
+- `note_links` lập chỉ mục cả chiều đi và chiều đến. Xóa đích vẫn giữ nhãn liên kết trong bài nguồn. Mở liên kết hỏng sẽ báo lỗi.
+- `assets` giữ byte gốc, kích thước và khóa SHA-256 kèm đuôi ảnh. `note_assets` ghi nhận mỗi ảnh dùng trong bài. `unused_assets` ghi lại ảnh đã tách để còn dùng được khi hoàn tác trong phiên. Lần mở sau dọn các ứng viên không còn được dùng. Xóa hẳn ghi chú kiểm tra ngay các ảnh của bài đó.
+- `note_search` dùng FTS5 trigram với `detail=none` và `columnsize=0`. Từ khóa, tiêu đề và văn bản chỉ mục được chuẩn hóa chữ thường, bỏ dấu tiếng Việt, đổi đ thành d. Tìm đoạn con từ ba ký tự dùng GLOB có escape. Truy vấn ngắn dùng instr. Chỉ mục cất cả bản văn đã chuẩn hóa để xác minh kết quả. Chỉ ghi chú đang hoạt động có hàng trong FTS. Lệnh `rebuild` dựng lại chỉ mục trong một giao dịch.
 
-```ts
-type Workspace = {
-  version: 1;
-  folders: Array<{ id: string; name: string }>;
-  notes: Array<{
-    id: string;
-    folderId: string;
-    title: string;
-    content: JSONContent;
-    plainText: string;
-    createdAt: string;
-    updatedAt: string;
-    pinned: boolean;
-    deletedAt: string | null;
-  }>;
-};
-```
+Kết nối SQLite nằm trong `Library` với khóa tuần tự. IPC truy vấn và ghi chạy trên luồng công việc của Tauri. Bật khóa ngoại, synchronous FULL và rollback journal. SQLite có thể tạo tệp nhật ký tạm trong giao dịch. Chỉ sao lưu bằng chức năng của Notes. Không sao chép tệp đang ghi. Lúc rảnh sau các thao tác giải phóng dung lượng, ứng dụng thu hồi từng phần. Người dùng có thể tối ưu chỉ mục và trang trống trong Cài đặt.
 
-`JSONContent` là tài liệu Tiptap, không phải chuỗi HTML tùy ý. `plainText` dùng cho tìm kiếm và phần xem trước. `deletedAt` phân biệt ghi chú đang dùng với ghi chú trong thùng rác, giúp khôi phục mà không phải tái tạo nội dung.
+## Đường đi của dữ liệu
 
-## Lưu trữ desktop
+1. Đọc cấu hình trước khi gắn giao diện. Tải danh mục và trang đầu. Sau đó đọc tài liệu đang mở, kích thước ảnh và trang liên kết ngược. Bản xem thử trên trình duyệt có adapter riêng và dữ liệu thử riêng.
+2. `use-library.ts` giữ tối đa năm trang, mỗi trang 100 dòng. Truy vấn nối trang dùng khóa sắp xếp của dòng cuối. Khi nhảy xa, truy vấn dùng vị trí. Giao diện chỉ dựng hàng trong vùng nhìn thấy cùng vùng đệm. Đổi bộ lọc sẽ bỏ kết quả truy vấn cũ. Chỉ tải danh sách ID đầy đủ khi cần thao tác hàng loạt.
+3. `RichEditor` gửi hàm đọc ảnh chụp bất biến của tài liệu. `SaveQueue` gom chỉnh sửa theo ID. Lưu sau 350 ms hoặc sau tối đa 5 giây gõ liên tục. Phiên IME và thao tác kéo hoãn ghi. Cập nhật nội dung cần khớp revision và bài phải đang hoạt động. Nếu ghi lỗi, giữ bản nháp trong bộ nhớ và chặn đóng cửa sổ bình thường. Buộc dừng tiến trình vẫn có thể mất phần chưa ghi.
+4. Cập nhật nội dung và chỉ mục chung giao dịch. Thay đổi thư mục, ghim hay phân loại chỉ tác động metadata. Khi đưa vào kho, mã hóa lại và gỡ khỏi FTS. Khi lấy ra, dựng lại hàng FTS. Xóa thư mục chuyển bài trong kho về QuickNotes.
+5. `use-note-drag.ts` dùng Pointer Events và pointer capture, bắt đầu sau 6 px. Nhận diện đích và tự cuộn tại chỗ. Khi thả, cùng một lệnh `move` xử lý cả menu và kéo. Giao dịch trả ID, nguồn và số lần di chuyển sau ghi. Trong 8 giây, `undo` chỉ trả lại các bài chưa chuyển tiếp và còn thư mục nguồn.
 
-`vault_status` trả vị trí hiện tại và thư mục Documents đề xuất. `choose_vault` lấy đường dẫn từ hộp thoại native hoặc đường dẫn đề xuất. Lựa chọn mới giữ trong bộ nhớ cho đến khi mở thành công. Cấu hình trong `app_data_dir/vault.json` dùng lại identifier `dev.moc.notes`. `load_workspace` đọc chỉ mục và quét tối đa 32 cấp thư mục. Chỉ lần chọn đầu với thư viện rỗng mới đọc `workspace_store` qua kết nối SQLite read-only. Mã khởi tạo và ghi SQLite chỉ biên dịch cho test.
+## Bộ nhớ giao diện
 
-`src/lib/vault.ts` ghép tệp với ID theo đường dẫn tương đối. Nếu nội dung trùng bản Markdown trong chỉ mục, giữ nguyên tài liệu Tiptap. Tệp mới hoặc thay đổi được phân tích bằng `@tiptap/markdown` với schema chung, kiểm tra trước khi hiển thị và giữ nguyên nguồn đến khi sửa nội dung. Đường dẫn con hiển thị thành tên thư mục dạng `A/B`. Tải lại thủ công hoặc mở lại ứng dụng để đọc thay đổi bên ngoài.
+- SQLite đặt mục tiêu bộ đệm trang 3 MiB cho kết nối chính. Giới hạn này không bao gồm bộ nhớ của truy vấn, ảnh hay bộ đệm tệp của hệ điều hành.
+- Danh sách cuộn theo điểm ảnh của trình duyệt. React cập nhật vùng dựng theo bước ba hàng, bên trong khoảng đệm sáu hàng. Bỏ tập ID dùng tính tổng khi kết thúc chọn nhiều trang. Mỗi phiên trình soạn thảo tạo một bộ extension Tiptap. Gợi ý liên kết chỉ đọc phần cuối đoạn đủ cho `[[` và 120 ký tự.
+- Trình xử lý phím tắt được gắn một lần trước khi giao diện xuất hiện. `useEffectEvent` đọc trạng thái của lần hiển thị mới nhất. Khi thư viện đã mở, Ctrl+N dùng được ngay cả tại khung hình đầu tiên.
+- SmoothCaret giữ chuyển động 150 ms. Khi con trỏ dừng, bộ hẹn giờ đổi trạng thái nháy lần đầu sau 550 ms, sau đó mỗi 500 ms. WebKit chỉ cần cập nhật lúc trạng thái thay đổi. Khi không còn hiển thị con trỏ tùy chỉnh, bao gồm mất tiêu điểm, chuyển trang hay bật giảm chuyển động, Notes hủy hẹn giờ.
+- Trong trình soạn thảo, `VisibleImages` dùng chung một yêu cầu đọc và một URL cho mỗi khóa ảnh còn được quan sát gần màn hình. Tối đa hai lượt đọc chạy đồng thời. Khi hết nơi dùng, hủy URL, bỏ yêu cầu chưa chạy và bỏ qua phản hồi đến muộn. WebKit vẫn có thể giải mã riêng từng vị trí. Tệp gốc, chất lượng hiển thị, in và xuất không đổi.
+- WebKitGTK dùng chế độ xem tài liệu một trang, tắt bộ đệm lịch sử trang, WebGL, Web Audio và media. Giữ lựa chọn dựng hình mặc định của hệ thống. Trên Linux, Notes đề xuất `JSC_forceMiniVMMode=true` và `JSC_useDFGJIT=false` nếu từng biến chưa được đặt. Cách này giữ tầng biên dịch nhanh cơ bản của JavaScriptCore và giới hạn phần tối ưu tốn bộ nhớ. Hai tùy chọn phụ thuộc phiên bản WebKit. Đặt `NOTES_JS_PROFILE=system` khi khởi động để so sánh với JavaScriptCore mặc định. Các biến JSC do Notes tự đặt được gỡ khi mở liên kết ngoài.
+- Trên Linux dùng glibc, sau khi đọc ảnh từ 1 MiB, yêu cầu trả các trang heap trống cho hệ điều hành trên luồng nền sau khoảng hai giây. Chỉ yêu cầu mới nhất trong đợt được thực hiện. Không có vòng quét định kỳ.
 
-Trước khi lưu, frontend kiểm tra dữ liệu Tiptap rồi gọi `confirm_workspace`. Rust giữ mutex phiên, sao lưu một lần theo đường dẫn kho ra ngoài cây nguồn, đối chiếu SHA-256 và công bố thư mục qua đổi tên. Bước `finish_open` kiểm tra lại tệp sau đối soát ở lần mở đầu hoặc khi đổi kho, sau đó mới chốt cấu hình. Khi khôi phục, `restore_backup` lấy thư mục cha qua hộp thoại native và luôn tạo một thư mục mới. Xem [quy trình khôi phục](RECOVERY.md). Cơ chế này không thay thế nhật ký giao dịch nhiều tệp.
+Xem [kết quả đo RAM và độ trễ](../bench/MEMORY.md).
 
-Tệp Markdown trên đĩa là nguồn dữ liệu cho ghi chú đang dùng. Khi tệp thiếu, `readVault()` bỏ cả ghi chú và mục tương ứng trong `documents`. Ghi chú đã xóa trong ứng dụng có `deletedAt` và `path: null` nên vẫn được giữ để khôi phục. `planVault()` chỉ lập kế hoạch cho ghi chú trong workspace sau đối soát. Ngay cả khi xóa tệp cuối cùng, thư viện vẫn có chỉ mục rỗng và không nạp lại dữ liệu mẫu. Nếu bản lưu cũ cố tạo lại đường dẫn còn trong chỉ mục nhưng đã mất khi quét, Rust báo xung đột trước khi ghi.
+## Trao đổi và in
 
-`SaveQueue` tuần tự hóa các lần lưu. Khi thư mục và thứ tự ID không đổi, `save_changes` chuyển các cặp ghi chú và tài liệu khác phiên đã xác nhận. Các thay đổi cấu trúc đi qua `save_workspace`. Cả hai dùng cùng mutex và kiểm tra xung đột. Rust vẫn đọc và ghi toàn chỉ mục v1. Chi phí này tăng theo kích thước kho.
+Xem [sao lưu và khôi phục](RECOVERY.md). Mọi đường dẫn nhập hoặc xuất native do hộp thoại hệ thống chọn. Các tệp xuất được dựng trong thư mục tạm. Tên tệp không được chứa thành phần đường dẫn. Ảnh cho Markdown và TXT nằm trong `assets/`. Đường dẫn ảnh từ Markdown chỉ được đọc trong thư mục assets liền kề, loại bỏ liên kết tượng trưng. HTML lạ và ảnh chưa hỗ trợ được giữ dạng văn bản.
 
-Trước khi sửa Markdown, Rust lưu nội dung cũ và mã băm dự kiến vào `pending.json` bên cạnh manifest. Tệp mới dùng persist_noclobber, tệp sửa được thay thế qua tệp tạm. Chỉ mục ghi cuối cùng là mốc chốt giao dịch. Khi mở lại, nếu chỉ mục còn ở trạng thái cũ thì khôi phục các tệp khớp với giao dịch. Nếu không nhận diện được trạng thái, giữ nhật ký và báo lỗi. Không có khóa liên tiến trình với trình soạn thảo khác.
+`print.ts` dựng vùng in riêng từ Tiptap JSON, giải mã ảnh và đợi font sẵn sàng. Lề 18 mm, giấy A4 hoặc Letter, có hướng ngang. Bộ chia trang lặp hàng tiêu đề của bảng dài. Hàng hay mục danh sách cao hơn cả trang có thể bị từ chối. Bản xem trước nhiều ghi chú hiển thị bài đầu tiên. Từng bài được in riêng trong WebView đang mở. WebKitGTK dùng PrintOperation, WebView2 dùng PrintToPdf. Trình duyệt dùng hộp thoại in.
 
-Khi cửa sổ lấy lại tiêu điểm và mỗi 15 giây khi hiển thị, ứng dụng đối chiếu chỉ mục và các tệp Markdown. Người dùng chủ động tải lại sau khi lưu. Quét toàn kho có thể tốn I/O. Tìm kiếm dùng WeakMap theo đối tượng ghi chú bất biến. Trên 150 kết quả, danh sách giới hạn hàng hiển thị, giữ lựa chọn theo ID.
+`print.rs` kiểm tra số trang thực, ánh xạ lại ID đối tượng PDF, ghi luồng ảnh và phông chữ lần lượt, giữ bảng vị trí, liên kết và từ điển trang tới cuối. Mỗi bài bắt đầu ở trang mới. Liên kết web và liên kết nội bộ có đích trong tài liệu được tạo lại từ tọa độ vùng in. Hủy giữa hai bài sẽ dọn thư mục tạm. Phần đang in có thể phải đợi trình điều khiển hoàn tất.
 
-Giới hạn hiện tại là 1.000 thư mục, 20.000 ghi chú và snapshot/bản sao lưu JSON tối đa 64 MiB. JSON xuất ở dạng gọn. Đây là giới hạn kiểm tra dữ liệu, chưa phải cam kết hiệu năng ở kích thước tối đa. Khi nhập, ứng dụng kiểm tra cả workspace hợp nhất để tránh hai bản sao lưu riêng lẻ hợp lệ tạo ra kết quả vượt giới hạn. Adapter trình duyệt còn chịu quota `localStorage`, có thể thấp hơn giới hạn định dạng; lỗi ghi được chuyển lên giao diện.
+## Kiểm thử
 
-## Các ranh giới cần giữ khi mở rộng
-
-- **Lưu trữ:** lần đọc lỗi phải hiển thị lỗi. Chỉ tạo dữ liệu khởi đầu khi thư viện trống và không có dữ liệu cũ. Chỉ mục hỏng phải báo lỗi.
-- **Tự lưu:** phải tuần tự hóa các lần ghi để một lần lưu chậm không ghi đè trạng thái mới hơn. Thử lại khi gặp lỗi và cho người dùng biết nội dung đã lưu hay chưa.
-- **Đóng cửa sổ:** trạng thái mới nhất cần được lưu trước khi thoát bình thường. Mất điện hoặc kết thúc tiến trình đột ngột vẫn có thể mất những phím vừa gõ chưa được ghi.
-- **Chuyển ghi chú:** vòng đời editor cần gắn với ID ghi chú; tránh lấy nội dung của ghi chú cũ gán cho ID mới khi người dùng chuyển nhanh.
-- **Nhập dữ liệu:** kiểm tra phiên bản, ID, quan hệ thư mục và cấu trúc tài liệu trước khi thay đổi trạng thái hiện tại. Không dựng HTML chưa kiểm tra bằng `dangerouslySetInnerHTML`.
-- **Cửa sổ thứ hai/đồng bộ:** một snapshot toàn cục không giải quyết xung đột. Cần revision, giao thức merge hoặc CRDT trước khi có nhiều nơi sửa đồng thời.
-
-Đây là các điều kiện thiết kế để duy trì khi sửa app, không phải lời khẳng định rằng tất cả lỗi môi trường đã được loại trừ.
-
-## Định dạng xuất
-
-Có thể xuất ghi chú thành Markdown, văn bản thuần hoặc một workspace JSON chứa riêng ghi chú đó. Một số kiểu trình bày không có tương đương hoàn toàn trong Markdown, vì vậy không dùng Markdown làm bản sao lưu chuẩn cho toàn bộ ứng dụng. JSON workspace giữ trường dữ liệu, thư mục và trạng thái ghi chú; cần giữ khả năng đọc các phiên bản cũ khi nâng cấp.
-
-## Tauri và Linux
-
-Từ 0.1.2, native decoration bị tắt và nền native trong suốt. `WindowFrame` vẽ nền đặc với radius 8px; nền `html/body/#root` trong suốt để phần ngoài góc lộ ra desktop. Khi phóng to/toàn màn hình, khung chuyển về radius 0. Header gọi `startDragging`, nhấp đúp gọi `toggleMaximize`, các vùng cạnh/góc gọi `startResizeDragging`; các thao tác bắt đầu từ sự kiện chuột để Wayland có input serial. Trạng thái maximize/fullscreen được đọc lại theo sự kiện resize, không theo mỗi phím gõ của editor. Từ 0.1.4, `WindowFrame` cung cấp context cửa sổ, `WindowControls` được đặt đúng một lần trên titlebar chung. `WindowDragRegion` dùng vùng trống trên thanh này để kéo. Chỉ màn hình khởi động/khôi phục có header dự phòng. Hộp thoại bắt đầu dưới hàng công cụ để nút cửa sổ vẫn dùng được; các thao tác nội dung ở header bị vô hiệu tương tác trong khi modal mở. Các nút cửa sổ bị vô hiệu hóa khi chạy trong trình duyệt.
-
-Từ Balanced SDK 0.2.0, @pleiades/desktop và plugin Rust pleiades-desktop quản lý khung, nút theo bố cục hệ thống, kéo, resize, zoom và GTK CSD. Notes giữ thanh công cụ, bản dịch, dữ liệu và cấu hình riêng. Không bật lưu kích thước cửa sổ hoặc theo dõi theme chia sẻ trong lần chuyển này.
-
-Plugin gửi pleiades:window-state và cung cấp snapshot frame_state. SDK đăng ký event trước khi đọc snapshot. GTK quản lý geometry, scale và vùng input. Các trạng thái maximized, fullscreen và tiled đều bỏ bo góc và các tay nắm resize.
-
-Nguồn đối chiếu: [GTK — custom titlebar](https://docs.gtk.org/gtk3/method.Window.set_titlebar.html), [GTK — shadow extents](https://docs.gtk.org/gdk3/method.Window.set_shadow_width.html), [GTK — window drawing/lifecycle](https://github.com/GNOME/gtk/blob/gtk-3-24/gtk/gtkwindow.c), [Tao 0.38 — Wayland titlebar](https://github.com/tauri-apps/tao/blob/tao-v0.38.0/src/platform_impl/linux/window.rs), [Tao 0.38 — transparency drawing](https://github.com/tauri-apps/tao/blob/tao-v0.38.0/src/platform_impl/linux/event_loop.rs), [Firefox — GTK CSD](https://github.com/mozilla-firefox/firefox/blob/main/widget/gtk/nsWindow.cpp).
-
-Bản Linux giữ inline IME preedit bằng `set_enable_preedit(true)` sau khi Wry tạo webview. Từ 0.1.3, `linux_ime_context.c` triển khai API public `WebKitInputMethodContext` với một `GtkIMMulticontext` thuộc sở hữu của adapter. Các signal commit/preedit/surrounding và virtual key/focus/reset/cursor được chuyển tiếp. Adapter tự gắn GdkWindow nếu webview đã realize, theo dõi realize/unrealize bằng liên kết yếu và ngắt các signal GTK khi dispose. Text preedit được trả nguyên bytes; cursor và underline range được tính theo UTF-16 của WebKit. Range có alpha 0 ngăn nhánh tự vẽ underline của WebKit, không đổi mark underline trong tài liệu.
-
-`linux_ime.rs` nối focus-out-event trước handler mặc định. Chỉ khi GTK context thực tế chọn `fcitx`, nó cho Fcitx nhận focus-out sớm: Fcitx commit khi WebKit còn giữ composition, xóa preedit rồi đánh dấu đã mất focus. Handler mặc định sau đó không còn preedit để xác nhận lần nữa. Không làm vậy với module Wayland vì nó có thể xóa preedit trước khi WebKit chốt, gây mất chữ. Khi dùng context gốc qua công tắc chẩn đoán, một GtkIMMulticontext không được focus dò module mặc định cho cùng GdkWindow; không sửa settings toàn phiên.
-
-Không giả lập compositionend/Space, không chèn lại preedit qua JavaScript và không xóa các từ trùng nhau trong tài liệu. Kiểm chứng chuỗi sự kiện GTK/WebKit/Fcitx thật vẫn cần phiên native với bộ gõ của máy đích.
-
-Các command Rust chỉ nên cung cấp thao tác thực sự cần cho ghi chú. Không thêm quyền shell hoặc filesystem rộng chỉ để làm chức năng xuất tệp; dùng hộp thoại chọn nơi lưu và thao tác ghi do backend quản lý.
-
-Capability chỉ dành cho main. Nút đóng và Alt+F4 qua close_ready và close_response. Callback useBeforeClose chờ SaveQueue.flush() và chỉ đồng ý khi không còn bản ghi chờ. Nếu ghi lỗi, cửa sổ vẫn mở để thử lại. Rust kết thúc cửa sổ sau khi duyệt. Frontend không được gọi destroy. Cưỡng bức dừng tiến trình có thể làm mất dữ liệu chưa ghi.
-
-## Cảm giác soạn thảo từ 0.1.4
-
-Mỗi ghi chú có hai vùng Tiptap độc lập. Tiêu đề chỉ nhận văn bản và được lưu vào `note.title`. Nội dung dùng schema chung với trình đọc Markdown và kiểm tra bản sao lưu. Hai vùng dùng cùng `SmoothCaret` và cùng vùng cuộn, mỗi vùng có lớp CSS riêng để nhường lại con trỏ gốc khi cần. `NoteSearch` giữ từ khóa đang nhập tách khỏi truy vấn đã áp dụng. Chỉ khi chọn kết quả hoặc áp dụng bộ lọc mới thay đổi danh sách chính.
-
-Thẻ lưu trong `workspace.tags` và được tham chiếu bởi `note.tagIds`. Cả hai đều tùy chọn để mở kho cũ. Thay đổi danh mục thẻ cần lưu toàn bộ chỉ mục. Khi nhập bản sao JSON, tạo lại mã ghi chú và cập nhật các liên kết giữa các bản sao trong cùng lần nhập.
-
-Ảnh được ghi thành tệp bất biến trước khi chèn nút `noteImage`. Rust dùng SHA-256 của nội dung để đặt tên, kiểm tra loại ảnh, giới hạn kích thước và chỉ đọc tệp thường đúng mã trong `.rs_notes/assets/`. Bản xem trước web dùng IndexedDB. Tệp Markdown trong kho dùng đường dẫn tương đối theo độ sâu thư mục. Trình đọc chỉ nhận cú pháp ảnh do ứng dụng quản lý và các thẻ định dạng cho phép. Nội dung không hỗ trợ vẫn đi qua cơ chế giữ nguyên nguồn.
-
-`RichEditor` giữ lịch sử hoàn tác riêng cho từng ghi chú. Thanh định dạng nằm ngay trên vùng cuộn trong panel soạn thảo. Tìm kiếm ở titlebar có thuộc tính `data-window-no-drag`. Đổi bố cục không gọi `setContent` và không thay selection. Container query chuyển các lệnh phụ vào menu Aa khi panel hẹp.
-
-`SmoothCaret` đọc `coordsAtPos` và vẽ một span ngoài `contenteditable`. Nó chỉ ẩn caret native sau khi đã có vị trí hợp lệ, selection văn bản thu gọn và editor còn focus; ngoài composition, vị trí DOM phải khớp selection của ProseMirror. Mọi class/attribute của hiệu ứng nằm trên scroller hoặc span bên ngoài cây DOM editor để không kích hoạt DOMObserver của ProseMirror. Blur, selection vùng/bảng, chế độ chỉ đọc và reduced motion khôi phục caret native ngay. Từ 0.1.7, composition/key229 không tự tắt hiệu ứng: khi IME đang ghép từ, lớp vẽ đọc collapsed DOM Range trên màn hình, bỏ qua mapping tới PM selection có thể còn cũ; geometry trống/không hợp lệ vẫn dùng caret native. Không dispatch transaction, không gọi focus, không sửa nội dung hoặc ngăn sự kiện input. Observer/listener được dọn khi đổi ghi chú; requestAnimationFrame chỉ được lên lịch khi có sự kiện cần cập nhật vị trí. Từ 0.1.5, duration 150ms và easing dùng chung cho CSS transition/Web Animation; gõ liên tiếp nối từ visual position hiện tại, không trì hoãn input hoặc autosave.
-
-`installSmoothScroll` chia sẻ cho scroller danh sách và tài liệu. Các bước bánh xe lớn chuyển tới mục tiêu trong 150ms; bước mới cộng dồn hoặc đảo hướng. Trackpad delta nhỏ, touch, cuộn ngang, Ctrl/Meta/Shift và scroller con giữ hành vi native. Phím, pointer/touch, scroll native hoặc thay đổi reduced motion hủy animation đang chạy, để không tranh chấp với caret scrollIntoView. Helper không quản lý nội dung hay selection.
-
-## Phạm vi kiểm thử
-
-Xem [báo cáo kiểm thử](../.agent-work/TEST_REPORT.md) và [kết quả nâng cấp rs_notes](../.agent-work/RS_NOTES.md). Kiểm thử Chromium dùng IPC giả lập cho các luồng desktop. Chạy riêng Rust và Tauri để kiểm tra lưu trữ thật.
-
-## Thu phóng và độ rộng các cột từ 0.1.6
-
-`useAppZoom` dùng `getCurrentWebview().setZoom()` trên Tauri, với quyền `core:webview:allow-set-webview-zoom`. `AppZoomController` nối tiếp các lời gọi, gộp các yêu cầu trung gian và chỉ công bố mức áp dụng sau khi IPC thành công. Cờ `ready` giữ sở thích đã lưu trong lúc khởi động còn đang chờ IPC. Lỗi giữ mức thành công trước đó. Phím tắt bắt ở capture nhưng bỏ qua composition, key229 và Alt/AltGr; không thay nội dung, selection hoặc focus.
-
-Bản web preview dùng CSS `zoom` trên phần tử gốc. Native page zoom dùng tọa độ CSS nhất quán, còn CSS zoom thay đổi `getBoundingClientRect()` so với kích thước layout. `SmoothCaret`, popover và separator quy đổi bằng tỷ lệ rect/layout thực tế. CSS frame bù `--app-zoom` để góc ngoài luôn khớp radius8 của GTK. Không transform tổ tiên của editor.
-
-`column-layout.ts` giữ hai độ rộng mong muốn (220px thư mục, 300px danh sách mặc định), tính độ rộng thực tế theo vùng app và chừa 280px cho editor khi đủ chỗ. Thư mục có giới hạn160–360px, danh sách200–520px. Dưới640 CSSpx thì thu gọn thư mục; dưới480px phần tối thiểu của editor giảm dần tới240px. Không ghi lại kích thước bị co tạm vào preferences. `ColumnResizer` dùng pointer capture, quy đổi zoom, hỗ trợ bàn phím và dọn drag khi blur/cancel/resize/unmount.
-
-Preferences `moc-notes.preferences.v1` thêm `zoom` và `columnWidths` bên cạnh `theme`, `accent`, `folders`. Dữ liệu cũ hoặc giá trị không hợp lệ dùng mặc định. Preferences không thuộc thư mục ghi chú. Màu nhấn mặc định là Ocean, thiết lập cũ hợp lệ được ưu tiên.
-
-Titlebar dùng CSS Grid với hai vùng bên bằng nhau để giữ ô tìm kiếm ở giữa. Nút thư mục nằm cạnh minimize. Nút cài đặt neo ở góc dưới bên trái. Khi thu gọn, panel vẫn giữ vị trí cuộn và được đánh dấu `inert`. Hiệu ứng trượt 190 ms thay đổi margin và tắt khi bật reduced motion.
-
-## Ngôn ngữ
-
-`src/lib/i18n.ts` đọc lựa chọn English hoặc Tiếng Việt từ `rs_notes.language`, mặc định English. Chọn ngôn ngữ khi mở thư viện mới hoặc trong Settings. React cập nhật nhãn, ngày tháng và placeholder của Tiptap mà vẫn giữ instance hiện tại. Command `set_language` đặt ngôn ngữ cho tiêu đề hộp thoại và thông báo của Rust trong phiên. Tên tệp có sẵn và nội dung thư viện không được dịch. Ghi chú mẫu dùng ngôn ngữ đang chọn tại thời điểm tạo.
-
-
-## Focus và hình học bóng từ 0.1.7
-
-GTK tính shadow extents từ các tham số offset/blur/spread trong `window_chrome.css`; đó cũng là đầu vào cho allocation và input region, không chỉ là màu vẽ. Bản 0.1.6 đổi blur/offset ở trạng thái backdrop, làm tổng extents mỗi chiều đổi khoảng 40px. Với focus follows mouse, chuyển focus ở góc có thể làm vùng cửa sổ thay đổi ngay dưới con trỏ. Bản 0.1.7 giữ cùng hình học và thứ tự từng lớp bóng ở cả hai trạng thái, chỉ đổi alpha; `transition: none` chặn transition kế thừa. Không gọi thủ công set_shadow_width hoặc chỉnh input region. Kiểm thử invariant áp dụng cùng phép kiểm tra cho hai trạng thái và thất bại với CSS 0.1.6.
-
-Trong preedit, WebKit phát compositionupdate trước khi hoàn tất thay thế chữ và đặt lại selection. Caret vì vậy đo ở rAF tiếp theo, tránh ẩn/khởi tạo lại hiệu ứng do khoảng selection tạm. Không có dispatch transaction, marker DOM hoặc lệnh setSelection. Khi composition kết thúc, điều kiện DOM/PM đồng bộ thông thường tiếp tục được áp dụng. Kiểm thử CDP tạo composition thật trong Chromium, không chỉ phát sự kiện tổng hợp; các giới hạn native GTK/Fcitx vẫn được nêu riêng.
+Chạy các bước trong [Quality](../.github/workflows/ci.yml). Đo bằng [bộ đo Release](../bench/README.md) trên VM, dùng hồ sơ biệt lập. Trước khi phát hành cần kiểm tra PDF trực tiếp trên cả Linux và Windows, gồm chữ tiếng Việt, bảng dài, ảnh, liên kết, màu nền, trang ngang, số trang và ZIP.

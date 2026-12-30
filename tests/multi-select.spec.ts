@@ -3,7 +3,10 @@ import { test, expect, type Page } from './fixture';
 const cards = (page: Page) => page.locator('.note-card');
 const selected = (page: Page) => page.locator('.note-card[aria-pressed=true]');
 const menu = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
-const toggle = (page: Page, index: number) => cards(page).nth(index).click({ modifiers: ['Control'] });
+const toggle = (page: Page, index: number) =>
+  cards(page)
+    .nth(index)
+    .click({ modifiers: ['Control'] });
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -15,13 +18,15 @@ test('Ctrl toggles cards, Shift extends, and selecting all is scoped to the list
   await toggle(page, 2);
   await toggle(page, 3);
   await expect(selected(page)).toHaveCount(3);
-  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
   await toggle(page, 2);
   await expect(selected(page)).toHaveCount(2);
   await toggle(page, 0);
   await expect(selected(page)).toHaveCount(1);
   await expect(page.getByLabel('Note title')).toHaveText('New desk setup');
-  await cards(page).nth(1).click({ modifiers: ['Shift'] });
+  await cards(page)
+    .nth(1)
+    .click({ modifiers: ['Shift'] });
   await expect(selected(page)).toHaveCount(3);
   await page.keyboard.press('Control+a');
   await expect(selected(page)).toHaveCount(4);
@@ -50,58 +55,53 @@ test('pin, unpin, export and move use the same selected IDs across reordering', 
   await menu(page, 'Unpin').click();
   await expect(cards(page).locator('.card-pin')).toHaveCount(0);
   await page.keyboard.press('Control+Shift+e');
-  const download = page.waitForEvent('download');
-  await page.getByText('Selected notes (.json)').click();
-  const stream = await (await download).createReadStream();
-  let raw = '';
-  for await (const chunk of stream) raw += chunk;
-  expect(JSON.parse(raw).notes.map((n: {id:string}) => n.id).sort()).toEqual(['small-things', 'welcome']);
+
+  await expect(page.getByRole('dialog')).toContainText('2 notes');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByLabel('Note actions').click();
   await menu(page, 'Move to folder…').click();
   await page.getByRole('dialog').getByText('Ideas').click();
-  await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator('.toast')).toContainText('Moved 2');
+  await expect(cards(page)).toHaveCount(4);
   await expect(page.locator('.save-state')).toHaveText('Saved');
   await page.reload();
-  await page.locator('.folder-row .nav-item').filter({hasText:'Ideas'}).click();
+  await page.locator('.folder-row .nav-item').filter({ hasText: 'Ideas' }).click();
   await expect(cards(page)).toHaveCount(3);
 });
 
-test('batch trash supports undo, restore, and confirmed permanent deletion', async ({ page }) => {
-  await expect(page.locator('.folder-panel')).toBeVisible();
-  const trash = async () => {
-    await cards(page).first().click();
-    await toggle(page, 1);
-    await page.locator('.selection-actions').click();
-    await menu(page, 'Move to Trash').click();
-    await expect(cards(page)).toHaveCount(2);
-  };
-  const openTrash = async () => {
-    await page.locator('.trash-nav').click();
-    await toggle(page, 1);
-    await expect(selected(page)).toHaveCount(2);
-  };
-  await trash();
-  await page.locator('.toast-action').click();
-  await expect(cards(page)).toHaveCount(4);
-  await trash();
-  await openTrash();
+test('batch archive, read-only access, unarchive and permanent deletion', async ({ page }) => {
+  await toggle(page, 1);
   await page.locator('.selection-actions').click();
-  await menu(page, 'Restore notes').click();
-  await expect(cards(page)).toHaveCount(4);
-  await trash();
-  await openTrash();
-  await page.locator('.trash-banner .danger').click();
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Delete 2 notes permanently?');
-  await page.keyboard.press('Escape');
-  await expect(selected(page)).toHaveCount(2);
-  await page.locator('.trash-banner .danger').click();
-  await page.getByRole('dialog').getByText('Delete permanently', { exact: true }).click();
-  await expect(cards(page)).toHaveCount(0);
-  await page.locator('.folder-navigation').getByText('All notes').click();
+  await menu(page, 'Archive').click();
   await expect(cards(page)).toHaveCount(2);
+  await page.locator('.trash-nav').click();
+  await expect(page.getByLabel('Note content')).toHaveAttribute('contenteditable', 'false');
+  await toggle(page, 1);
+  await buttonAction('Unarchive');
+  await expect(cards(page)).toHaveCount(4);
+  await expect(page.getByLabel('Note content')).toHaveAttribute('contenteditable', 'true');
+  // The archive sorts by archive time. The restored focus need not be the first row.
+  await page
+    .locator('.note-card[aria-pressed=false]')
+    .first()
+    .click({ modifiers: ['Control'] });
+  await expect(selected(page)).toHaveCount(2);
+  await page.locator('.selection-actions').click();
+  await menu(page, 'Delete permanently').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Notes to delete · 2');
+  await dialog.getByRole('button', { name: 'Delete permanently' }).click();
+  await expect(cards(page)).toHaveCount(2);
+  await expect(page.locator('.toast-action')).toHaveCount(0);
+  await page.reload();
+  await expect(cards(page)).toHaveCount(2);
+  async function buttonAction(name: string) {
+    await page.getByRole('button', { name, exact: true }).click();
+  }
 });
-
-test('duplicate follows the group, contextual actions outside it affect only the clicked card', async ({ page }) => {
+test('duplicate follows the group, contextual actions outside it affect only the clicked card', async ({
+  page,
+}) => {
   await toggle(page, 2);
   await cards(page).nth(1).click({ button: 'right' });
   await menu(page, 'Duplicate').click();

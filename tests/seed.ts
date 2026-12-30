@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
-import type { Note, Workspace } from '../src/types';
+import type { NoteDocument as Note,Tag,Folder } from '../src/types';
 
-import { docToPlainText } from '../src/lib/export';
+type Workspace={version:1;folders:Folder[];notes:Note[];tags:Tag[]};
 
 const text = (value: string, bold = false): JSONContent => ({ type: 'text', text: value, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
 const p = (value: string): JSONContent => ({ type: 'paragraph', content: [text(value)] });
@@ -14,11 +14,12 @@ export function initialWorkspace(language = 'en'): Workspace {
   const date = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
   const note = (id: string, title: string, folderId: string, days: number, content: JSONContent[], pinned = false): Note => {
     const doc: JSONContent = { type: 'doc', content };
-    return { id, title, folderId, content: doc, plainText: docToPlainText(doc), pinned, createdAt: date(days + 1), updatedAt: date(days), deletedAt: null };
+    return { id, title, folderId, content: doc, preview: "",tagIds:[],revision:1, pinned, createdAt: date(days + 1), updatedAt: date(days), archivedAt:null };
   };
   return {
-    version: 1,
+    version: 1,tags:[],
     folders: [
+      {id:'quicknotes',name:'QuickNotes'},
       { id: 'notes', name: t('Notes', 'Ghi chú') },
       { id: 'personal', name: t('Personal', 'Cá nhân') },
       { id: 'ideas', name: t('Ideas', 'Ý tưởng') },

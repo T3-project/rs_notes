@@ -23,7 +23,7 @@ export interface RichEditorProps {
   tags?: ReactNode;
   toolbarEnd?: ReactNode;
   editable?: boolean;
-  onChange: (content: JSONContent, plainText: string) => void;
+  onChange: (content: ()=>JSONContent) => void;
   tools: WritingTools;
   onReady?: (editor: Editor | null) => void;
 }
@@ -71,11 +71,12 @@ export function RichEditor({
   const tableTrigger = useRef<HTMLButtonElement>(null);
   const pageScrollRef = useRef<HTMLDivElement>(null);
 
+  const [extensions] = useState(() => [
+    ...richContentExtensions(),
+    Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
+  ]);
   const editor = useEditor({
-    extensions: [
-      ...richContentExtensions(),
-      Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
-    ],
+    extensions,
     content,
     editable,
     shouldRerenderOnTransaction: false,
@@ -89,7 +90,8 @@ export function RichEditor({
       }),
     },
     onUpdate: ({ editor: instance }) => {
-      changeRef.current(instance.getJSON(), instance.getText({ blockSeparator: '\n' }));
+      const doc=instance.state.doc;
+      changeRef.current(()=>doc.toJSON());
     },
   }, [noteId]);
 

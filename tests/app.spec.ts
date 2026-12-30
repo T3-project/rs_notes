@@ -1,6 +1,6 @@
 import { test, expect, type Download, type Page } from './vietnamese';
 
-const WORKSPACE_KEY = 'notes.workspace.v2';
+const WORKSPACE_KEY = 'notes.demo.v3';
 const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
 const documentInput = (page: Page) => page.getByRole('textbox', { name: 'Nội dung ghi chú', exact: true });
 const noteCard = (page: Page, title: string) => page.getByRole('button', {
@@ -10,6 +10,7 @@ const noteCard = (page: Page, title: string) => page.getByRole('button', {
 async function createNote(page: Page, title: string, body: string) {
   await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
+  await expect(titleInput(page)).toBeFocused();
   await expect(titleInput(page)).toHaveText('');
   await titleInput(page).fill(title);
   await documentInput(page).fill(body);
@@ -49,8 +50,10 @@ test('rapid edits and note switches keep each document separate', async ({ page 
   await createNote(page, 'Tài liệu B', 'Nội dung B ban đầu');
   // Switch before the debounce has finished to exercise pending writes.
   await noteCard(page, 'Tài liệu A').click();
+  await expect(titleInput(page)).toHaveText('Tài liệu A');
   await documentInput(page).fill('Chỉ thuộc A — bản cuối');
   await noteCard(page, 'Tài liệu B').click();
+  await expect(titleInput(page)).toHaveText('Tài liệu B');
   await documentInput(page).fill('Chỉ thuộc B — bản cuối');
   await noteCard(page, 'Tài liệu A').click();
   await expect(documentInput(page)).toHaveText('Chỉ thuộc A — bản cuối');
@@ -83,7 +86,7 @@ test('accent-free search keeps the active editor mounted when its match is edite
   await expect(documentInput(page)).toHaveText('Một nội dung hoàn toàn mới và vẫn viết tiếp được.');
 });
 
-test('folder move, pin, trash and restore retain the document and its folder', async ({ page }) => {
+test('folder move, pin, archive and unarchive retain the document and its folder', async ({ page }) => {
   await createNote(page, 'Sắp xếp công việc', 'Nội dung cần giữ nguyên sau khi khôi phục.');
   await expect(page.locator('.folder-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
@@ -99,12 +102,12 @@ test('folder move, pin, trash and restore retain the document and its folder', a
   await page.getByRole('button', { name: 'Ghim ghi chú', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Bỏ ghim ghi chú', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Lưu trữ', exact: true }).click();
   await expect(noteCard(page, 'Sắp xếp công việc')).toHaveCount(0);
-  await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Thùng rác/ }).click();
+  await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Kho lưu trữ/ }).click();
   await noteCard(page, 'Sắp xếp công việc').click();
   await expect(documentInput(page)).toHaveAttribute('contenteditable', 'false');
-  await page.getByRole('button', { name: 'Khôi phục', exact: true }).click();
+  await page.getByRole('button', { name: 'Lấy ra khỏi kho', exact: true }).click();
   await expect(documentInput(page)).toHaveText('Nội dung cần giữ nguyên sau khi khôi phục.');
   await saved(page);
   await page.reload();
@@ -134,48 +137,28 @@ test('checklist state and table content persist together', async ({ page }) => {
   await expect(documentInput(page).getByRole('cell').first()).toHaveText('Dữ liệu tiếng Việt');
 });
 
-test('Markdown exports and JSON backups round-trip; corrupt import cannot replace good notes', async ({ page }) => {
-  await createNote(page, 'Bản ghi tiếng Việt', 'Nội dung xuất ra ngoài.');
-  await saved(page);
-  const markdownDownload = page.waitForEvent('download');
-  await page.keyboard.press('Control+Shift+e');
-  await page.getByRole('button', { name: 'Markdown (.md)' }).click();
-  const markdown = await markdownDownload;
-  expect(markdown.suggestedFilename()).toBe('Bản ghi tiếng Việt.md');
-  expect(await readDownload(markdown)).toBe('# Bản ghi tiếng Việt\n\nNội dung xuất ra ngoài.\n');
 
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
-  const backupDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Xuất bản sao lưu', exact: true }).click();
-  const backup = await readDownload(await backupDownload);
-  const exported = JSON.parse(backup);
-  expect(exported.notes).toHaveLength(5);
-  await page.locator('input[type="file"][accept^=".json"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
-  await expect(page.getByRole('status')).toContainText('Đã nhập 5 ghi chú thành các bản sao mới.');
-  await saved(page);
-  const merged = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), WORKSPACE_KEY);
-  expect(merged.notes).toHaveLength(10);
-  expect(new Set(merged.notes.map((note: { id: string }) => note.id)).size).toBe(10);
-  for (const original of exported.notes) expect(merged.notes.find((note: { id: string }) => note.id === original.id)).toEqual(original);
-
-  const corrupt = structuredClone(exported);
-  corrupt.notes[0].content = { type: 'doc', content: [{ type: 'text', text: 'Structurally invalid document' }] };
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
-  await page.locator('input[type="file"][accept^=".json"]').setInputFiles({ name: 'corrupt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(corrupt)) });
-  await expect(page.getByRole('alert')).toContainText('Không nhập được: Cấu trúc nội dung ghi chú không hợp lệ.');
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), WORKSPACE_KEY)).toEqual(merged);
+test('PDF preview keeps Vietnamese content and hides editor controls',async({page})=>{
+ await createNote(page,'Tiêu đề','Tài liệu');
+ await page.keyboard.press('Control+Shift+e');
+ await page.getByRole('button',{name:'Xem trước',exact:true}).click();
+ const sheet=page.locator('.print-preview .sheet');
+ await expect(sheet).toContainText('Tiêu đề');
+ await expect(sheet).toContainText('Tài liệu');
+ await expect(sheet.locator('button,[contenteditable]')).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(sheet).toHaveCount(0);
 });
-
 test('corrupt stored data is reported and kept intact instead of silently reset', async ({ page }) => {
   await saved(page);
   const corrupt = '{"version":1,"notes":';
   await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: WORKSPACE_KEY, value: corrupt });
   await page.reload();
-  await expect(page.getByText('Không mở được dữ liệu ghi chú.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/SyntaxError/)).toBeVisible();
   await expect(titleInput(page)).toHaveCount(0);
   expect(await page.evaluate(key => localStorage.getItem(key), WORKSPACE_KEY)).toBe(corrupt);
-  await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
-  await expect(page.getByText('Không mở được dữ liệu ghi chú.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry / Thử lại', exact: true }).click();
+  await expect(page.getByText(/SyntaxError/)).toBeVisible();
   expect(await page.evaluate(key => localStorage.getItem(key), WORKSPACE_KEY)).toBe(corrupt);
 });
 
@@ -230,20 +213,18 @@ test('note menus target the clicked card, and folder actions accept keyboard and
   await expect(page.locator('.list-heading h1')).toHaveText('Cá nhân');
 });
 
-test('export offers plain text and a reimportable single-note backup', async ({ page }) => {
-  await createNote(page, 'Tiêu đề', 'Tài liệu');
-  for (const [label, ext] of [['Văn bản thuần (.txt)', 'txt'], ['Ghi chú đầy đủ (.json)', 'json']]) {
-    await page.keyboard.press('Control+Shift+e');
-    const pending = page.waitForEvent('download');
-    await page.getByText(label, { exact: true }).click();
-    const file = await pending;
-    expect(file.suggestedFilename()).toBe('Tiêu đề.' + ext);
-    const data = await readDownload(file);
-    if (ext === 'txt') expect(data).toBe('Tiêu đề\n\nTài liệu');
-    else expect(JSON.parse(data).notes).toHaveLength(1);
-  }
-});
 
+test('text and Markdown exports preserve accents and suggested filenames',async({page})=>{
+ await createNote(page,'Tiêu đề','Tài liệu');
+ for(const ext of ['txt','md']){
+   await page.keyboard.press('Control+Shift+e');
+   await page.getByLabel('Định dạng',{exact:true}).selectOption(ext);
+   const pending=page.waitForEvent('download');
+   await page.getByRole('button',{name:'Xuất',exact:true}).click();
+   const file=await pending;expect(file.suggestedFilename()).toBe('Tiêu đề.'+ext);
+   expect((await readDownload(file)).trim()).toBe((ext==='md'?'# ':'')+'Tiêu đề\n\nTài liệu');
+ }
+});
 test('editor menus preserve the selection and apply formatting from either mouse button', async ({ page }) => {
   await createNote(page, 'Chỉnh sửa', 'Nội dung thử');
   const body = documentInput(page);

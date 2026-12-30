@@ -1,433 +1,694 @@
-use crate::i18n::t;
-#[cfg(test)]
-use rusqlite::{Connection, OptionalExtension};
-#[cfg(test)]
-use rusqlite::{params, TransactionBehavior};
+use chrono::Utc;
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use std::collections::HashSet;
-#[cfg(test)]
-use std::path::Path;
-#[cfg(test)]
-use std::{fs, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
-
-#[cfg(test)]
-const SCHEMA_VERSION: i32 = 1;
-const MAX_FOLDERS: usize = 1_000;
-const MAX_NOTES: usize = 20_000;
-pub(crate) const MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Folder {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Note {
-    pub id: String,
-    pub folder_id: String,
-    pub title: String,
-    pub content: Value,
-    pub plain_text: String,
-    pub created_at: String,
-    pub updated_at: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tag_ids: Vec<String>,
-    pub pinned: bool,
-    pub deleted_at: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Tag {
-    pub id: String,
-    pub name: String,
-    pub color: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shade: Option<u8>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Workspace {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<Tag>,
-    pub version: u32,
-    pub folders: Vec<Folder>,
-    pub notes: Vec<Note>,
-}
-
-impl Workspace {
-    pub fn validate(&self) -> Result<(), String> {
-        self.validate_index(false)
-    }
-
-    pub fn validate_index(&self, legacy: bool) -> Result<(), String> {
-        if self.version != 1 {
-            return Err(t("Unsupported data version. Please update the app.", "Phiên bản dữ liệu chưa được hỗ trợ. Hãy cập nhật ứng dụng.").into());
-        }
-        if self.folders.len() > MAX_FOLDERS || self.notes.len() > MAX_NOTES {
-            return Err(t("Too many notes or folders.", "Số lượng ghi chú hoặc thư mục vượt giới hạn bản này.").into());
-        }
-
-        let mut folders = HashSet::new();
-        let mut paths = HashSet::new();
-        for folder in &self.folders {
-            validate_id(&folder.id)?;
-            if !folders.insert(folder.id.as_str()) {
-                return Err(t("Duplicate folder ID.", "Dữ liệu có mã thư mục bị trùng.").into());
-            }
-            let root = folder.id == "rs_notes-root";
-            if (root && !legacy) || !valid_folder(&folder.name) || (!root && !paths.insert(folder_key(&folder.name))) {
-                return Err(t("Invalid folder name.", "Tên thư mục không hợp lệ.").into());
-            }
-        }
-
-        let mut tags = HashSet::new();
-        for tag in &self.tags {
-            validate_id(&tag.id)?;
-            if !tags.insert(&tag.id) || tag.color >= 8 || tag.shade.is_some_and(|n| !(8..24).contains(&n)) || tag.name.trim().is_empty() || tag.name.chars().count() > 64 {
-                return Err(t("Invalid tag.", "Thẻ không hợp lệ.").into());
-            }
-        }
-        let mut notes = HashSet::new();
-        for note in &self.notes {
-            validate_id(&note.id)?;
-            if note.tag_ids.iter().collect::<HashSet<_>>().len() != note.tag_ids.len() || note.tag_ids.iter().any(|id| !tags.contains(id)) {
-                return Err(t("Missing tag.", "Thẻ bị thiếu.").into());
-            }
-            if !notes.insert(note.id.as_str()) {
-                return Err(t("Duplicate note ID.", "Dữ liệu có mã ghi chú bị trùng.").into());
-            }
-            if !folders.contains(note.folder_id.as_str()) {
-                return Err(t("A note references a missing folder.", "Ghi chú tham chiếu đến thư mục không tồn tại.").into());
-            }
-            if note.title.chars().count() > 1_000 || note.plain_text.len() > MAX_SNAPSHOT_BYTES {
-                return Err(t("A note exceeds the size limit.", "Một ghi chú vượt giới hạn dung lượng.").into());
-            }
-            if !note.content.is_object()
-                || note.content.get("type").and_then(Value::as_str) != Some("doc")
-                || note.content.get("content").is_some_and(|value| !value.is_array())
-            {
-                return Err(t("Invalid note format.", "Nội dung ghi chú không có định dạng hợp lệ.").into());
-            }
-            for timestamp in [&note.created_at, &note.updated_at] {
-                validate_timestamp(timestamp)?;
-            }
-            if let Some(timestamp) = &note.deleted_at {
-                validate_timestamp(timestamp)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-fn folder_key(name: &str) -> String {
-    use unicode_normalization::UnicodeNormalization;
-    name.split('/').map(|p| p.nfc().take(60).collect::<String>()
-        .trim_end().trim_end_matches('.').to_lowercase()).collect::<Vec<_>>().join("/")
-}
-
-fn valid_folder(name: &str) -> bool {
-    name.encode_utf16().count() <= 120 && name.split('/').count() <= 32 &&
-    name.split('/').all(|part| {
-        let base = part.split('.').next().unwrap_or("").to_ascii_lowercase();
-        !part.is_empty() && part.trim() == part && !part.starts_with('.') &&
-        !part.ends_with('.') && !part.chars().any(|c| c.is_control() || r#"<>:"\|?*"#.contains(c))
-        && !matches!(base.as_str(),"con"|"prn"|"aux"|"nul")
-        && !(matches!(base.get(..3),Some("com"|"lpt")) && base.len()==4 && (b'1'..=b'9').contains(&base.as_bytes()[3]))
-    })
-}
-
-fn validate_id(id: &str) -> Result<(), String> {
-    if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
-        return Err(t("Invalid ID.", "Mã dữ liệu không hợp lệ.").into());
-    }
-    Ok(())
-}
-
-fn validate_timestamp(timestamp: &str) -> Result<(), String> {
-    // The frontend writes ISO 8601 strings from Date.toISOString(). The length
-    // bound also keeps damaged/imported metadata from growing without limit.
-    if timestamp.is_empty() || timestamp.len() > 64 || !timestamp.contains('T') {
-        return Err(t("Invalid note date.", "Ngày của ghi chú không hợp lệ.").into());
-    }
-    Ok(())
-}
-
-// Only tests create legacy databases. The application never writes to SQLite.
-#[cfg(test)]
-#[derive(Clone)]
-pub(crate) struct Database {
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use unicode_normalization::UnicodeNormalization;
+use uuid::Uuid;
+mod query;
+pub mod transfer;
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+pub struct Library {
     pub path: PathBuf,
-    connection: Arc<Mutex<Option<Connection>>>,
+    db: Mutex<Option<Connection>>,
 }
-
-#[cfg(test)]
-impl Database {
+const QUICK: &str = "quicknotes";
+const MAX_DOC: usize = 64 * 1024 * 1024;
+fn uuid() -> String {
+    Uuid::new_v4().to_string()
+}
+fn now() -> String {
+    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+fn folded(s: &str) -> String {
+    s.nfd()
+        .filter(|c| !matches!(c, '\u{300}'..='\u{36f}'))
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == 'đ' { 'd' } else { c })
+        .collect()
+}
+fn key(s: &str) -> String {
+    s.trim().nfc().collect::<String>().to_lowercase()
+}
+fn named(s: &str, folder: bool) -> Result<()> {
+    if s.trim().is_empty()
+        || s != s.trim()
+        || s.chars().any(char::is_control)
+        || s.chars().count() > if folder { 120 } else { 64 }
+        || (folder && s.contains(['/', '\\']))
+    {
+        return Err("Invalid name".into());
+    }
+    Ok(())
+}
+impl Library {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            connection: Arc::new(Mutex::new(None)),
+            db: Mutex::new(None),
         }
     }
-
-    pub fn with_connection<T>(
-        &self,
-        action: impl FnOnce(&mut Connection) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let mut guard = self
-            .connection
-            .lock()
-            .map_err(|_| "Không thể truy cập dữ liệu. Hãy khởi động lại ứng dụng.".to_string())?;
-        if guard.is_none() {
-            *guard = Some(open_database(&self.path)?);
+    pub fn with<T>(&self, action: impl FnOnce(&mut Connection) -> Result<T>) -> Result<T> {
+        let mut lock = self.db.lock().map_err(|_| "Library unavailable")?;
+        if lock.is_none() {
+            std::fs::create_dir_all(self.path.parent().ok_or("No data directory")?)?;
+            let new = !self.path.try_exists()?;
+            if !new && !self.path.symlink_metadata()?.is_file() {
+                return Err("Invalid database".into());
+            }
+            let db = if new {
+                let temp = tempfile::NamedTempFile::new_in(self.path.parent().unwrap())?;
+                let c = create(temp.path(), "library")?;
+                drop(c);
+                temp.persist_noclobber(&self.path)?;
+                open(&self.path, false)?
+            } else {
+                open(&self.path, false)?
+            };
+            check_header(&db, "library")?;
+            db.execute_batch("DELETE FROM assets WHERE key IN(SELECT asset FROM unused_assets) AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=assets.key);DELETE FROM unused_assets;")?;
+            db.execute_batch(
+                "PRAGMA synchronous=FULL; PRAGMA cache_size=-3072; PRAGMA journal_mode=DELETE;",
+            )?;
+            *lock = Some(db);
         }
-        action(guard.as_mut().expect("database initialized above"))
+        action(lock.as_mut().unwrap())
     }
 }
-
-#[cfg(test)]
-fn open_database(path: &Path) -> Result<Connection, String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| "Không xác định được thư mục dữ liệu.".to_string())?;
-    fs::create_dir_all(parent).map_err(|error| format!("Không thể tạo thư mục dữ liệu: {error}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
-            .map_err(|error| format!("Không thể bảo vệ thư mục dữ liệu: {error}"))?;
-    }
-    let mut connection =
-        Connection::open(path).map_err(|error| format!("Không thể mở dữ liệu: {error}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| format!("Không thể bảo vệ tệp dữ liệu: {error}"))?;
-    }
-    connection
-        .busy_timeout(Duration::from_secs(5))
-        .map_err(|error| error.to_string())?;
-    connection
-        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
-        .map_err(|error| format!("Không thể khởi tạo dữ liệu: {error}"))?;
-    initialize_schema(&mut connection)?;
-    Ok(connection)
+fn open(path: &Path, readonly: bool) -> Result<Connection> {
+    let flags = if readonly {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    };
+    let db = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
+    db.execute_batch(
+        "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY;",
+    )?;
+    Ok(db)
 }
-
-#[cfg(test)]
-fn initialize_schema(connection: &mut Connection) -> Result<(), String> {
-    let version: i32 = connection
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(|error| error.to_string())?;
-    if version != 0 && version != SCHEMA_VERSION {
-        return Err("Cơ sở dữ liệu thuộc phiên bản ứng dụng mới hơn. Dữ liệu được giữ nguyên.".into());
-    }
-    if version == 0 {
-        let transaction = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| error.to_string())?;
-        transaction
-            .execute_batch(
-                "CREATE TABLE IF NOT EXISTS workspace_store (
-                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-                    snapshot_json TEXT NOT NULL,
-                    previous_json TEXT,
-                    revision INTEGER NOT NULL DEFAULT 1,
-                    saved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-                );",
-            )
-            .map_err(|error| error.to_string())?;
-        transaction
-            .pragma_update(None, "user_version", SCHEMA_VERSION)
-            .map_err(|error| error.to_string())?;
-        transaction.commit().map_err(|error| error.to_string())?;
+fn create(path: &Path, kind: &str) -> Result<Connection> {
+    let db = Connection::open(path)?;
+    db.execute_batch("PRAGMA foreign_keys=ON;")?;
+    db.execute_batch(include_str!("schema.sql"))?;
+    db.execute("INSERT INTO library VALUES(?,?)", params![uuid(), kind])?;
+    Ok(db)
+}
+fn check_header(db: &Connection, kind: &str) -> Result<()> {
+    if db.query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))? != 1313821765
+        || db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 1
+        || db.query_row("SELECT kind FROM library", [], |r| r.get::<_, String>(0))? != kind
+        || db.query_row("SELECT name FROM folders WHERE id='quicknotes'", [], |r| {
+            r.get::<_, String>(0)
+        })? != "QuickNotes"
+    {
+        return Err("Invalid or unsupported Notes library".into());
     }
     Ok(())
 }
-
-#[cfg(test)]
-pub(crate) fn load(connection: &Connection) -> Result<Option<Workspace>, String> {
-    let payload: Option<String> = connection
-        .query_row(
-            "SELECT snapshot_json FROM workspace_store WHERE singleton = 1",
-            [],
-            |row| row.get(0),
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    id: String,
+    folder_id: String,
+    title: String,
+    created_at: String,
+    updated_at: String,
+    pinned: bool,
+    archived_at: Option<String>,
+    #[serde(default)]
+    tag_ids: Vec<String>,
+    #[serde(default)]
+    revision: i64,
+    #[serde(default)]
+    preview: String,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    content: Value,
+}
+#[derive(Default)]
+struct Derived {
+    text: String,
+    assets: HashSet<String>,
+    links: HashSet<String>,
+}
+fn string(v: &Value) -> Result<&str> {
+    v.as_str().ok_or_else(|| "Missing string".into())
+}
+fn check_children(kind: &str, v: &Value) -> Result<()> {
+    let children = v
+        .get("content")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let block = |name: &str| {
+        matches!(
+            name,
+            "paragraph"
+                | "heading"
+                | "blockquote"
+                | "bulletList"
+                | "orderedList"
+                | "taskList"
+                | "codeBlock"
+                | "horizontalRule"
+                | "table"
         )
-        .optional()
-        .map_err(|error| format!("{}: {error}", t("Could not read data", "Không thể đọc dữ liệu")))?;
-
-    payload
-        .map(|payload| {
-            if payload.len() > MAX_SNAPSHOT_BYTES {
-                return Err(t("The library exceeds the 64 MiB size limit.", "Tệp dữ liệu vượt giới hạn 64 MiB của bản này.").into());
+    };
+    if matches!(
+        kind,
+        "doc"
+            | "table"
+            | "listItem"
+            | "taskItem"
+            | "bulletList"
+            | "orderedList"
+            | "taskList"
+            | "blockquote"
+            | "tableCell"
+            | "tableHeader"
+    ) && children.is_empty()
+    {
+        return Err("Empty container".into());
+    }
+    for (i, child) in children.iter().enumerate() {
+        let name = string(&child["type"])?;
+        let valid = match kind {
+            "doc" | "blockquote" | "tableCell" | "tableHeader" => block(name),
+            "heading" | "paragraph" => {
+                matches!(name, "text" | "noteLink" | "noteImage" | "hardBreak")
             }
-            let workspace: Workspace = serde_json::from_str(&payload).map_err(|error| {
-                format!("{}: {error}", t("Could not read the library. Both snapshots are intact", "Dữ liệu không đọc được; bản hiện tại và bản trước được giữ nguyên"))
-            })?;
-            workspace.validate()?;
-            Ok(workspace)
-        })
-        .transpose()
+            "codeBlock" => name == "text" && child["marks"].as_array().is_none_or(Vec::is_empty),
+            "listItem" | "taskItem" => {
+                if i == 0 {
+                    name == "paragraph"
+                } else {
+                    block(name)
+                }
+            }
+            "bulletList" | "orderedList" => name == "listItem",
+            "taskList" => name == "taskItem",
+            "table" => name == "tableRow",
+            "tableRow" => matches!(name, "tableCell" | "tableHeader"),
+            _ => false,
+        };
+        if !valid {
+            return Err("Invalid rich-text structure".into());
+        }
+    }
+    if kind == "text" && string(&v["text"])?.is_empty() {
+        return Err("Empty text node".into());
+    }
+    if matches!(kind, "tableHeader" | "tableCell") {
+        for attr in ["rowspan", "colspan"] {
+            if let Some(span) = v["attrs"].get(attr) {
+                if !(1..=10000).contains(&span.as_u64().unwrap_or_default()) {
+                    return Err("Invalid table span".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+fn derive(v: &Value, d: &mut Derived, depth: u8) -> Result<()> {
+    if depth > 80 {
+        return Err("Document too deep".into());
+    }
+    let ty = string(&v["type"])?;
+    check_children(ty, v)?;
+    let a = &v["attrs"];
+    match ty {
+        "doc" if depth == 0 => {}
+        "paragraph" | "heading" | "blockquote" | "listItem" | "orderedList" | "bulletList"
+        | "taskList" | "taskItem" | "table" | "tableRow" | "tableCell" | "tableHeader"
+        | "codeBlock" => {}
+        "horizontalRule" | "hardBreak" => d.text.push('\n'),
+        "text" => d.text.push_str(string(&v["text"])?),
+        "noteLink" => {
+            let id = string(&a["id"])?;
+            if id.is_empty() || id.len() > 128 {
+                return Err("Invalid link".into());
+            }
+            d.links.insert(id.into());
+            d.text.push_str(string(&a["label"])?);
+        }
+        "noteImage" => {
+            if !(10..=100).contains(&a["width"].as_i64().unwrap_or(0)) {
+                return Err("Invalid image width".into());
+            }
+            d.assets.insert(string(&a["key"])?.into());
+            d.text.push_str(string(&a["caption"])?);
+        }
+        _ => return Err("Unknown document node".into()),
+    }
+    if let Some(marks) = v.get("marks") {
+        for m in marks.as_array().ok_or("Invalid marks")? {
+            match string(&m["type"])? {
+                "ink" | "highlight" if m["attrs"]["color"].as_u64().unwrap_or(8) < 8 => {}
+                "bold" | "strike" | "underline" | "code" | "italic" => {}
+                "link"
+                    if ["http://", "https://", "mailto:", "tel:", "#"]
+                        .iter()
+                        .any(|p| {
+                            string(&m["attrs"]["href"])
+                                .unwrap_or("")
+                                .to_ascii_lowercase()
+                                .starts_with(p)
+                        }) => {}
+                _ => return Err("Invalid format or link".into()),
+            }
+        }
+    }
+    if let Some(children) = v.get("content") {
+        for child in children.as_array().ok_or("Invalid node")? {
+            derive(child, d, depth + 1)?
+        }
+    }
+    if matches!(ty, "paragraph" | "heading" | "codeBlock") {
+        d.text.push('\n')
+    }
+    Ok(())
+}
+fn pack(raw: &[u8], archived: bool) -> Result<(i32, Vec<u8>)> {
+    if raw.len() > MAX_DOC {
+        return Err("Document exceeds 64 MiB".into());
+    }
+    if raw.len() >= 512 {
+        let level = if archived { 6 } else { 1 };
+        let z = zstd::bulk::compress(raw, level)?;
+        if if archived {
+            z.len() < raw.len()
+        } else {
+            z.len() * 10 <= raw.len() * 9
+        } {
+            return Ok((level, z));
+        }
+    }
+    Ok((0, raw.into()))
+}
+fn document(c: &Connection, id: &str) -> Result<Value> {
+    let (codec, size, bytes): (i32, usize, Vec<u8>) = c.query_row(
+        "SELECT codec,bytes,body FROM note_documents WHERE note=?",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    if size > MAX_DOC || bytes.len() > MAX_DOC {
+        return Err("Invalid size".into());
+    }
+    let raw = match codec {
+        0 => bytes,
+        1 | 6 => zstd::bulk::decompress(&bytes, size)?,
+        _ => return Err("Unknown compression".into()),
+    };
+    if raw.len() != size {
+        return Err("Invalid note size".into());
+    }
+    Ok(serde_json::from_slice(&raw)?)
+}
+fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
+    if n.title.chars().count() > 1000 || n.content["type"] != "doc" {
+        return Err("Invalid note".into());
+    }
+    Uuid::parse_str(&n.id)?;
+    for t in [&n.created_at, &n.updated_at]
+        .into_iter()
+        .chain(n.archived_at.iter())
+    {
+        chrono::DateTime::parse_from_rfc3339(t)?;
+    }
+    let mut d = Derived::default();
+    derive(&n.content, &mut d, 0)?;
+    let mut preview = String::new();
+    for (count, ch) in d
+        .text
+        .split_whitespace()
+        .flat_map(|s| s.chars().chain(std::iter::once(' ')))
+        .enumerate()
+    {
+        if count == 160 {
+            break;
+        }
+        preview.push(ch)
+    }
+    if preview.ends_with(' ') {
+        preview.pop();
+    }
+    let raw = serde_json::to_vec(&n.content)?;
+    let (codec, encoded) = pack(&raw, n.archived_at.is_some())?;
+    let rev = if insert {
+        c.execute("INSERT INTO notes(id,folder,title,folded,preview,created,updated,pinned,archived) VALUES(?,?,?,?,?,?,?,?,?)",params![n.id,n.folder_id,n.title,folded(&n.title),preview,n.created_at,n.updated_at,n.pinned,n.archived_at])?;
+        for (pos, tag) in n.tag_ids.iter().enumerate() {
+            c.execute(
+                "INSERT INTO note_tags VALUES(?,?,?)",
+                params![n.id, tag, pos],
+            )?;
+        }
+        1
+    } else {
+        if c.execute("UPDATE notes SET title=?,folded=?,preview=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND archived IS NULL",params![n.title,folded(&n.title),preview,n.updated_at,n.id,n.revision])?!=1 {return Err("Stale, archived or missing note".into())}
+        c.execute("DELETE FROM note_links WHERE source=?", [&n.id])?;
+        c.execute("DELETE FROM note_assets WHERE note=?", [&n.id])?;
+        n.revision + 1
+    };
+    c.execute(
+        "INSERT OR REPLACE INTO note_documents VALUES(?,?,?,?)",
+        params![n.id, codec, raw.len(), encoded],
+    )?;
+    for k in d.assets {
+        c.execute("INSERT INTO note_assets VALUES(?,?)", params![n.id, k])?;
+    }
+    for k in d.links {
+        c.execute("INSERT INTO note_links VALUES(?,?)", params![n.id, k])?;
+    }
+    if n.archived_at.is_none() {
+        c.execute(
+            "INSERT OR REPLACE INTO note_search(rowid,body) SELECT seq,? FROM notes WHERE id=?",
+            params![folded(&d.text), n.id],
+        )?;
+    }
+    Ok(rev)
+}
+fn image_key(bytes: &[u8]) -> Result<String> {
+    let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if bytes.starts_with(&[255, 216, 255]) {
+        "jpg"
+    } else if bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a") {
+        "gif"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "webp"
+    } else {
+        return Err("Invalid image".into());
+    };
+    if bytes.len() > 12 * 1024 * 1024 {
+        return Err("Image exceeds 12 MiB".into());
+    }
+    Ok(format!(
+        "{}.{ext}",
+        Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ))
+}
+pub fn store_image(c: &Connection, bytes: &[u8]) -> Result<String> {
+    let k = image_key(bytes)?;
+    let size = imagesize::blob_size(bytes)?;
+    if size.width.saturating_mul(size.height) > 100_000_000 {
+        return Err("Image dimensions too large".into());
+    }
+    c.execute(
+        "INSERT OR IGNORE INTO assets VALUES(?,?,?,?)",
+        params![k, size.width, size.height, bytes],
+    )?;
+    c.execute("INSERT OR IGNORE INTO unused_assets VALUES(?)", [&k])?;
+    Ok(k)
+}
+pub fn image(c: &Connection, key: &str) -> Result<Vec<u8>> {
+    let b: Vec<u8> = c.query_row("SELECT data FROM assets WHERE key=?", [key], |r| r.get(0))?;
+    if image_key(&b)? != key {
+        return Err("Damaged image".into());
+    }
+    Ok(b)
+}
+fn set_archive(c: &Connection, id: &str, on: bool) -> Result<()> {
+    let raw = serde_json::to_vec(&document(c, id)?)?;
+    let (codec, body) = pack(&raw, on)?;
+    if c.execute(
+        "UPDATE notes SET archived=?,revision=revision+1 WHERE id=? AND (archived IS NULL)=?",
+        params![on.then(now), id, on],
+    )? == 0
+    {
+        return Err("Note unavailable".into());
+    }
+    c.execute(
+        "UPDATE note_documents SET codec=?,bytes=?,body=? WHERE note=?",
+        params![codec, raw.len(), body, id],
+    )?;
+    if on {
+        c.execute(
+            "DELETE FROM note_search WHERE rowid=(SELECT seq FROM notes WHERE id=?)",
+            [id],
+        )?;
+    } else {
+        let mut d = Derived::default();
+        derive(&serde_json::from_slice(&raw)?, &mut d, 0)?;
+        c.execute(
+            "INSERT INTO note_search(rowid,body) SELECT seq,? FROM notes WHERE id=?",
+            params![folded(&d.text), id],
+        )?;
+    }
+    Ok(())
+}
+fn catalog(c: &Connection, r: &Value) -> Result<()> {
+    let id = string(&r["id"])?;
+    match string(&r["op"])? {
+        "folder" => {
+            let name = string(&r["name"])?;
+            named(name, true)?;
+            Uuid::parse_str(id)?;
+            c.execute("INSERT INTO folders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key",params![id,name,key(name)])?;
+        }
+        "removeFolder" => {
+            let dest = string(&r["target"])?;
+            if id == QUICK || id == dest {
+                return Err("Invalid folder".into());
+            }
+
+            c.execute("UPDATE notes SET folder=CASE WHEN archived IS NULL THEN ? ELSE 'quicknotes' END,moves=moves+1 WHERE folder=?",params![dest,id])?;
+            c.execute("DELETE FROM folders WHERE id=?", [id])?;
+        }
+        "tag" => {
+            Uuid::parse_str(id)?;
+            let name = string(&r["name"])?;
+            named(name, false)?;
+            c.execute("INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_key=excluded.name_key,color=excluded.color,shade=excluded.shade",params![id,name,key(name),r["color"].as_i64(),r["shade"].as_i64()])?;
+        }
+        "removeTag" => {
+            c.execute("DELETE FROM tags WHERE id=?", [id])?;
+        }
+        _ => return Err("Unknown catalog operation".into()),
+    }
+    Ok(())
+}
+fn ids(r: &Value) -> Result<Vec<String>> {
+    Ok(serde_json::from_value(r["ids"].clone())?)
+}
+fn batch(c: &Connection, r: &Value) -> Result<Value> {
+    let op = string(&r["op"])?;
+    let mut moved = vec![];
+    if op == "undo" {
+        let entries = r["moves"].as_array().ok_or("Missing moves")?;
+        let mut count = 0;
+        for m in entries {
+            count+=c.execute("UPDATE notes SET folder=?1,moves=moves+1 WHERE id=?2 AND moves=?3 AND archived IS NULL AND EXISTS(SELECT 1 FROM folders WHERE id=?1)",params![string(&m["from"])?,string(&m["id"])?,m["token"].as_i64()])?;
+        }
+        return Ok(json!(count));
+    }
+    let ids = ids(r)?;
+    if op == "duplicate" {
+        let mut map = HashMap::new();
+        for id in &ids {
+            map.insert(id.clone(), uuid());
+        }
+        for id in &ids {
+            let mut n = query::get(c, id)?;
+            n.id = map[id].clone();
+            n.title = n.title.chars().take(985).collect::<String>()
+                + r["suffix"].as_str().unwrap_or(" (copy)");
+            n.pinned = false;
+            n.created_at = now();
+            n.updated_at = n.created_at.clone();
+            transfer::relink(&mut n.content, &mut map, false);
+            save(c, &n, true)?;
+        }
+        return Ok(json!(ids.first().map(|id| &map[id])));
+    }
+    for id in ids {
+        match op {
+            "archive" | "unarchive" => set_archive(c, &id, op == "archive")?,
+            "move" => {
+                let to = string(&r["target"])?;
+                let (from, token): (String, i64) = c.query_row(
+                    "SELECT folder,moves+1 FROM notes WHERE id=? AND archived IS NULL",
+                    [&id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?;
+                if from != to {
+                    c.execute(
+                        "UPDATE notes SET folder=?,moves=? WHERE id=?",
+                        params![to, token, id],
+                    )?;
+                    moved.push(json!({"id":id,"from":from,"token":token}));
+                }
+            }
+            "pin" => {
+                c.execute(
+                    "UPDATE notes SET pinned=? WHERE id=? AND archived IS NULL",
+                    params![r["value"].as_bool(), id],
+                )?;
+            }
+            "assign" | "tag" => {
+                let pos: Option<i64> = c
+                    .query_row(
+                        "SELECT position FROM note_tags WHERE note=? AND tag=?",
+                        params![id, r["remove"].as_str()],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                c.execute("DELETE FROM note_tags WHERE note=? AND tag=? AND EXISTS(SELECT 1 FROM notes WHERE id=note AND archived IS NULL)",params![id,r["remove"].as_str()])?;
+                if let Some(tag) = r["add"].as_str() {
+                    c.execute("INSERT OR IGNORE INTO note_tags SELECT id,?,coalesce(?,(SELECT coalesce(max(position),-1)+1 FROM note_tags WHERE note=?)) FROM notes WHERE id=? AND archived IS NULL",params![tag,pos,id,id])?;
+                }
+            }
+            "delete" => {
+                let mut stmt = c.prepare_cached("SELECT asset FROM note_assets WHERE note=?")?;
+                let keys = stmt
+                    .query_map([&id], |row| row.get::<_, String>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                c.execute("DELETE FROM notes WHERE id=?", [id])?;
+                for key in keys {
+                    c.execute("DELETE FROM assets WHERE key=?1 AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=?1)",[key])?;
+                }
+            }
+            _ => return Err("Unknown operation".into()),
+        }
+    }
+    Ok(json!(moved))
+}
+pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
+    let op = string(&r["op"])?;
+    match op {
+        "info" => return query::info(c, r["archive"] == true),
+        "selection" => {
+            let keys = serde_json::to_string(&r["ids"])?;
+            let pinned:i64=c.query_row("SELECT count(*) FROM notes WHERE pinned=1 AND id IN(SELECT value FROM json_each(?))",[&keys],|r|r.get(0))?;
+            let mut stmt=c.prepare("SELECT tag,count(*) FROM note_tags WHERE note IN (SELECT value FROM json_each(?)) GROUP BY tag")?;
+            let mut tags = HashMap::new();
+            for row in stmt.query_map([keys], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })? {
+                let (id, n) = row?;
+                tags.insert(id, n);
+            }
+            return Ok(json!({"pinned":pinned,"tags":tags}));
+        }
+        "titles" => {
+            let mut values = serde_json::Map::new();
+            let mut stmt = c.prepare_cached("SELECT title FROM notes WHERE id=?")?;
+            for id in ids(&r)? {
+                let title: String = stmt.query_row([&id], |row| row.get(0))?;
+                values.insert(id, json!(title));
+            }
+            return Ok(Value::Object(values));
+        }
+        "page" => return query::page(c, &r),
+        "get" => {
+            let n = query::get(c, string(&r["id"])?)?;
+            let mut stmt = c.prepare(
+                "SELECT key,width,height FROM assets JOIN note_assets ON asset=key WHERE note=?",
+            )?;
+            let mut dimensions = HashMap::new();
+            for result in stmt.query_map([&n.id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    [row.get::<_, u32>(1)?, row.get::<_, u32>(2)?],
+                ))
+            })? {
+                let (k, v) = result?;
+                dimensions.insert(k, v);
+            }
+            return Ok(json!({"note":n,"dimensions":dimensions}));
+        }
+        "prefs" => {
+            return Ok(c
+                .query_row("SELECT value FROM preferences", [], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()?
+                .map(|s| serde_json::from_str(&s))
+                .transpose()?
+                .unwrap_or(Value::Null))
+        }
+        "affected" => {
+            let ids = serde_json::to_string(&r["ids"])?;
+            let count:i64=c.query_row("SELECT count(*) FROM note_links WHERE target IN(SELECT value FROM json_each(?1)) AND source NOT IN(SELECT value FROM json_each(?1))",[ids],|r|r.get(0))?;
+            return Ok(json!(count));
+        }
+        "stats" => {
+            let (total,free):(u64,u64)=c.query_row("SELECT page_count*page_size,freelist_count*page_size FROM pragma_page_count,pragma_freelist_count,pragma_page_size",[],|r|Ok((r.get(0)?,r.get(1)?)))?;
+            let (docs,images,search):(i64,i64,i64)=c.query_row("SELECT coalesce((SELECT sum(length(body)) FROM note_documents),0),coalesce((SELECT sum(length(data)) FROM assets),0),coalesce((SELECT sum(length(block)) FROM note_search_data),0)+coalesce((SELECT sum(length(c0)) FROM note_search_content),0)",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+            return Ok(
+                json!({"total":total,"free":free,"docs":docs,"images":images,"search":search}),
+            );
+        }
+        "rebuild" => {
+            let tx = c.transaction()?;
+            tx.execute("DELETE FROM note_search", [])?;
+            {
+                let mut s = tx.prepare("SELECT seq,id FROM notes WHERE archived IS NULL")?;
+                let mut cursor = s.query([])?;
+                while let Some(row) = cursor.next()? {
+                    let mut d = Derived::default();
+                    derive(&document(&tx, &row.get::<_, String>(1)?)?, &mut d, 0)?;
+                    tx.execute(
+                        "INSERT INTO note_search(rowid,body) VALUES(?,?)",
+                        params![row.get::<_, i64>(0)?, folded(&d.text)],
+                    )?;
+                }
+            }
+            tx.commit()?;
+            return Ok(Value::Null);
+        }
+        "optimize" => {
+            c.execute_batch("INSERT INTO note_search(note_search) VALUES('optimize');PRAGMA incremental_vacuum;PRAGMA optimize;")?;
+            return Ok(Value::Null);
+        }
+        "idle" => {
+            c.execute_batch("PRAGMA incremental_vacuum(64)")?;
+            return Ok(Value::Null);
+        }
+        _ => (),
+    }
+    let tx = c.transaction()?;
+    let result = match op {
+        "preferences" => {
+            let value = serde_json::to_string(&r["value"])?;
+            if !r["value"].is_object() || value.len() > 65536 {
+                return Err("Invalid preferences".into());
+            }
+            tx.execute("INSERT OR REPLACE INTO preferences VALUES(1,?)", [value])?;
+            Value::Null
+        }
+        "save" | "create" => json!(save(
+            &tx,
+            &serde_json::from_value(r["note"].clone())?,
+            op == "create"
+        )?),
+        "import" => {
+            let notes: Vec<Note> = serde_json::from_value(r["notes"].clone())?;
+            for n in notes {
+                save(&tx, &n, true)?;
+            }
+            Value::Null
+        }
+        "folder" | "removeFolder" | "tag" | "removeTag" => {
+            catalog(&tx, &r)?;
+            if op == "tag" && r["ids"].is_array() {
+                batch(&tx, &r)?;
+            }
+            Value::Null
+        }
+        _ => batch(&tx, &r)?,
+    };
+    tx.commit()?;
+    Ok(result)
 }
 
 #[cfg(test)]
-pub(crate) fn save(connection: &mut Connection, workspace: &Workspace) -> Result<(), String> {
-    workspace.validate()?;
-    let payload = serde_json::to_string(workspace).map_err(|error| error.to_string())?;
-    if payload.len() > MAX_SNAPSHOT_BYTES {
-        return Err("Dữ liệu vượt giới hạn 64 MiB của bản này. Bản đã lưu vẫn được giữ nguyên.".into());
-    }
-
-    // A corrupted current snapshot must never be silently replaced by a fresh
-    // workspace. The UI surfaces the error and lets the user back up the file.
-    load(connection)?;
-    let transaction = connection
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|error| format!("Không thể bắt đầu lưu: {error}"))?;
-    transaction
-        .execute(
-            "INSERT INTO workspace_store (singleton, snapshot_json, previous_json, revision)
-                VALUES (1, ?1, NULL, 1)
-             ON CONFLICT(singleton) DO UPDATE SET
-                previous_json = workspace_store.snapshot_json,
-                snapshot_json = excluded.snapshot_json,
-                revision = workspace_store.revision + 1,
-                saved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
-            params![payload],
-        )
-        .map_err(|error| format!("Không thể lưu ghi chú: {error}"))?;
-    transaction
-        .commit()
-        .map_err(|error| format!("Không thể hoàn tất lưu ghi chú: {error}"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn sample() -> Workspace {
-        Workspace {
-            version: 1, tags: vec![],
-            folders: vec![Folder { id: "inbox".into(), name: "Ghi chú".into() }],
-            notes: vec![Note {
-                id: "note-1".into(), folder_id: "inbox".into(), title: "Xin chào".into(),
-                content: json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Nội dung"}]}]}),
-                plain_text: "Nội dung".into(), created_at: "2026-12-08T00:00:00.000Z".into(),
-                updated_at: "2026-12-08T00:00:00.000Z".into(), tag_ids: vec![], pinned: false, deleted_at: None,
-            }],
-        }
-    }
-
-    #[test]
-    fn folders_and_trash_require_safe_unique_paths() {
-        let mut data=sample();
-        for name in ["",".Notes","x/.rs_notes","../x","x//y","A:B","CON","trailing."] {
-            data.folders[0].name=name.into();
-            assert!(data.validate().is_err(),"{name}");
-        }
-        data.folders[0].name="Má".into();
-        data.folders.push(Folder{id:"b".into(),name:"MA\u{301}".into()});
-        assert!(data.validate().is_err());
-        data.folders.clear();
-        data.notes[0].deleted_at=Some(data.notes[0].created_at.clone());
-        assert!(data.validate().is_err());
-        data.notes.clear();
-        data.validate().unwrap();
-    }
-
-    #[test]
-    fn tags_round_trip_and_require_existing_references() {
-        let mut data = sample();
-        data.notes[0].tag_ids.push("done".into());
-        assert!(data.validate().is_err());
-        data.tags.push(Tag { id: "done".into(), name: "Xong".into(), color: 3, shade: None });
-        data.validate().unwrap();
-        let json = serde_json::to_string(&data).unwrap();
-        assert!(json.contains("tagIds"));
-        assert_eq!(serde_json::from_str::<Workspace>(&json).unwrap(), data);
-        data.tags[0].shade = Some(23);
-        assert!(data.validate().is_ok());
-        let encoded = serde_json::to_string(&data).unwrap();
-        assert_eq!(serde_json::from_str::<Workspace>(&encoded).unwrap(), data);
-        data.tags[0].shade = Some(24);
-        assert!(data.validate().is_err());
-        data.tags[0].shade = None;
-        data.tags[0].color = 8;
-        assert!(data.validate().is_err());
-    }
-
-    fn memory_connection() -> Connection {
-        let mut connection = Connection::open_in_memory().unwrap();
-        initialize_schema(&mut connection).unwrap();
-        connection
-    }
-
-    #[test]
-    fn empty_database_is_distinct_from_corrupt_database() {
-        let mut connection = memory_connection();
-        assert_eq!(load(&connection).unwrap(), None);
-        save(&mut connection, &sample()).unwrap();
-        connection.execute("UPDATE workspace_store SET snapshot_json = '{broken'", []).unwrap();
-        assert!(load(&connection).is_err());
-        assert!(save(&mut connection, &sample()).is_err());
-        let payload: String = connection.query_row("SELECT snapshot_json FROM workspace_store", [], |row| row.get(0)).unwrap();
-        assert_eq!(payload, "{broken");
-    }
-
-    #[test]
-    fn save_round_trips_and_retains_previous_snapshot() {
-        let mut connection = memory_connection();
-        let first = sample();
-        save(&mut connection, &first).unwrap();
-        let mut second = first.clone();
-        second.notes[0].title = "Đã chỉnh sửa".into();
-        second.notes[0].deleted_at = Some("2026-12-08T01:00:00.000Z".into());
-        save(&mut connection, &second).unwrap();
-        assert_eq!(load(&connection).unwrap(), Some(second));
-        let previous: String = connection.query_row("SELECT previous_json FROM workspace_store", [], |row| row.get(0)).unwrap();
-        assert_eq!(serde_json::from_str::<Workspace>(&previous).unwrap(), first);
-    }
-
-    #[test]
-    fn rejected_snapshot_cannot_overwrite_good_data() {
-        let mut connection = memory_connection();
-        let original = sample();
-        save(&mut connection, &original).unwrap();
-        let mut invalid = original.clone();
-        invalid.notes[0].folder_id = "missing".into();
-        assert!(save(&mut connection, &invalid).is_err());
-        invalid = original.clone();
-        invalid.notes.push(invalid.notes[0].clone());
-        assert!(save(&mut connection, &invalid).is_err());
-        assert_eq!(load(&connection).unwrap(), Some(original));
-    }
-
-    #[test]
-    fn future_schema_is_not_modified() {
-        let mut connection = Connection::open_in_memory().unwrap();
-        connection.pragma_update(None, "user_version", 99).unwrap();
-        assert!(initialize_schema(&mut connection).is_err());
-        let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 99);
-    }
-
-    #[test]
-    fn file_database_survives_reopening() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("moc-notes.sqlite3");
-        let workspace = sample();
-        {
-            let database = Database::new(path.clone());
-            database.with_connection(|connection| save(connection, &workspace)).unwrap();
-        }
-        let reopened = Database::new(path);
-        assert_eq!(reopened.with_connection(|connection| load(connection)).unwrap(), Some(workspace));
-    }
-}
+mod tests;

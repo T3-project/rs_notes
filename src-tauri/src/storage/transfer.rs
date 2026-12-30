@@ -1,0 +1,181 @@
+use super::*;
+use rusqlite::backup::Backup;
+use std::time::Duration;
+pub(super) fn relink(v: &mut Value, map: &mut HashMap<String, String>, external: bool) {
+    if v["type"] == "noteLink" {
+        if let Some(id) = v["attrs"]["id"].as_str() {
+            let next = if external {
+                Some(map.entry(id.into()).or_insert_with(uuid).clone())
+            } else {
+                map.get(id).cloned()
+            };
+            if let Some(next) = next {
+                v["attrs"]["id"] = json!(next);
+            }
+        }
+    }
+    if let Some(nodes) = v.get_mut("content").and_then(Value::as_array_mut) {
+        for node in nodes {
+            relink(node, map, external)
+        }
+    }
+}
+fn copy_selection(
+    src: &Connection,
+    dst: &mut Connection,
+    ids: &[String],
+    fresh: bool,
+) -> Result<()> {
+    let tx = dst.transaction()?;
+    let mut map = HashMap::new();
+    for id in ids {
+        map.insert(id.clone(), if fresh { uuid() } else { id.clone() });
+    }
+    for id in ids {
+        let mut n = query::get(src, id)?;
+        let name: String =
+            src.query_row("SELECT name FROM folders WHERE id=?", [&n.folder_id], |r| {
+                r.get(0)
+            })?;
+        named(&name, true)?;
+        let folder = if fresh { uuid() } else { n.folder_id };
+        tx.execute(
+            "INSERT INTO folders VALUES(?,?,?) ON CONFLICT(name_key) DO NOTHING",
+            params![folder, name, key(&name)],
+        )?;
+        n.folder_id = tx.query_row(
+            "SELECT id FROM folders WHERE name_key=?",
+            [key(&name)],
+            |r| r.get(0),
+        )?;
+        for tag in &mut n.tag_ids {
+            let (label, color, shade): (String, i32, Option<i32>) = src.query_row(
+                "SELECT name,color,shade FROM tags WHERE id=?",
+                [&*tag],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            named(&label, false)?;
+            let new = if fresh { uuid() } else { tag.clone() };
+            tx.execute(
+                "INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING",
+                params![new, label, key(&label), color, shade],
+            )?;
+            *tag = tx.query_row("SELECT id FROM tags WHERE name_key=?", [key(&label)], |r| {
+                r.get(0)
+            })?;
+        }
+        n.id = map[id].clone();
+        relink(&mut n.content, &mut map, fresh);
+        let mut d = Derived::default();
+        derive(&n.content, &mut d, 0)?;
+        for k in d.assets {
+            if !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE key=?)",
+                [&k],
+                |r| r.get::<_, bool>(0),
+            )? {
+                store_image(&tx, &image(src, &k)?)?;
+            }
+        }
+        save(&tx, &n, true)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+fn verify(c: &Connection, kind: &str) -> Result<()> {
+    check_header(c, kind)?;
+    let ok: String = c.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
+    if ok != "ok" || c.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err("Damaged library".into());
+    }
+    let expected = Connection::open_in_memory()?;
+    expected.execute_batch(include_str!("../schema.sql"))?;
+    let schema = |db: &Connection| -> Result<Vec<String>> {
+        let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+    };
+    if schema(c)? != schema(&expected)? {
+        return Err("Unexpected schema".into());
+    }
+    let mut stmt = c.prepare("SELECT id FROM notes")?;
+    for id in stmt.query_map([], |r| r.get::<_, String>(0))? {
+        let id = id?;
+        Uuid::parse_str(&id)?;
+        let n = query::get(c, &id)?;
+        if n.content["type"] != "doc" || n.title.chars().count() > 1000 {
+            return Err("Invalid document".into());
+        }
+        let mut d = Derived::default();
+        derive(&n.content, &mut d, 0)?;
+        for k in d.assets {
+            if !c
+                .prepare_cached("SELECT 1 FROM note_assets WHERE note=? AND asset=?")?
+                .exists(params![id, k])?
+            {
+                return Err("Missing image reference".into());
+            }
+        }
+    }
+    let mut stmt = c.prepare("SELECT key FROM assets")?;
+    for k in stmt.query_map([], |r| r.get::<_, String>(0))? {
+        image(c, &k?)?;
+    }
+    Ok(())
+}
+pub fn export(c: &Connection, path: &Path, selected: Option<&[String]>) -> Result<()> {
+    let temp = tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid folder")?)?;
+    let kind = if let Some(ids) = selected {
+        let mut dest = create(temp.path(), "transfer")?;
+        copy_selection(c, &mut dest, ids, false)?;
+        "transfer"
+    } else {
+        c.backup("main", temp.path(), None)?;
+        let dest = open(temp.path(), false)?;
+        dest.execute_batch(
+            "DELETE FROM assets WHERE key NOT IN(SELECT asset FROM note_assets); VACUUM;",
+        )?;
+        "library"
+    };
+    verify(&open(temp.path(), true)?, kind)?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(path)?;
+    Ok(())
+}
+pub fn receive(c: &mut Connection, path: &Path, backup: Option<&Path>) -> Result<Value> {
+    let source = open(path, true)?;
+    source.execute_batch("BEGIN")?;
+    verify(
+        &source,
+        if backup.is_some() {
+            "library"
+        } else {
+            "transfer"
+        },
+    )?;
+    if let Some(previous) = backup {
+        export(c, previous, None)?;
+        Backup::new(&source, c)?.run_to_completion(128, Duration::from_millis(1), None)?;
+        return Ok(json!(previous));
+    }
+    let mut stmt = source.prepare("SELECT id FROM notes ORDER BY seq")?;
+    let ids = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    copy_selection(&source, c, &ids, true)?;
+    Ok(json!(ids.len()))
+}
+pub fn markdown(path: &Path) -> Result<Value> {
+    let meta = path.symlink_metadata()?;
+    if !meta.is_file() || meta.len() > MAX_DOC as u64 {
+        return Err("Invalid Markdown file".into());
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)?
+        .take(MAX_DOC as u64 + 1)
+        .read_to_string(&mut text)?;
+    if text.len() > MAX_DOC {
+        return Err("File too large".into());
+    }
+    Ok(json!({"name":path.file_name().and_then(|s|s.to_str()),"text":text}))
+}

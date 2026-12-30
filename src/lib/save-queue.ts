@@ -1,41 +1,74 @@
-import type { SaveStatus } from '../types';
+import type { NoteDocument, NoteEdit, SaveStatus } from '../types';
 
-/** One writer at a time, latest pending snapshot wins; failed writes stay retryable. */
-export class SaveQueue<T> {
-  private pending: T | undefined;
-  private running: Promise<void> | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-
-  constructor(private write: (value: T) => Promise<void>, private status: (status: SaveStatus, error?: string) => void, private delay = 350) {}
-
-  schedule(value: T) {
-    this.pending = value;
+// Keep immutable ProseMirror snapshots until a write commits, even on failure.
+export class SaveQueue {
+  private dirty = new Map<string, { note: NoteDocument; edit: NoteEdit }>();
+  private timer?: ReturnType<typeof setTimeout>;
+  private limit?: ReturnType<typeof setTimeout>;
+  private running?: Promise<void>;
+  composing = false;
+  dragging = false;
+  constructor(
+    private write: (note: NoteDocument) => Promise<number>,
+    private status: (state: SaveStatus, error?: string) => void,
+    private saved: (note: NoteDocument) => void
+  ) {}
+  edit(note: NoteDocument, patch: NoteEdit) {
+    const prev = this.dirty.get(note.id);
+    this.dirty.set(note.id, {
+      note: { ...(prev?.note ?? note), updatedAt: new Date().toISOString() },
+      edit: { ...prev?.edit, ...patch },
+    });
     this.status('saving');
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => { void this.flush().catch(() => {}); }, this.delay);
+    this.schedule();
   }
-
-  get hasPending() { return this.pending !== undefined || this.running !== null; }
-
-  flush(): Promise<void> {
+  schedule() {
+    if (!this.dirty.size) return;
     clearTimeout(this.timer);
-    if (this.running) return this.running;
-    if (this.pending === undefined) return Promise.resolve();
-    this.running = this.drain().finally(() => { this.running = null; });
-    return this.running;
+    const save = () => void this.flush().catch(() => {});
+    this.timer = setTimeout(save, 350);
+    this.limit ??= setTimeout(save, 5000);
   }
-
-  private async drain() {
-    while (this.pending !== undefined) {
-      const snapshot = this.pending;
-      this.pending = undefined;
-      try { await this.write(snapshot); }
-      catch (error) {
-        if (this.pending === undefined) this.pending = snapshot;
-        this.status('error', error instanceof Error ? error.message : String(error));
-        throw error;
-      }
+  private clear() {
+    clearTimeout(this.timer);
+    clearTimeout(this.limit);
+    this.limit = undefined;
+  }
+  async flush(): Promise<void> {
+    if (this.composing || this.dragging) throw Error('Editing in progress');
+    this.clear();
+    if (this.running) {
+      await this.running;
+      if (this.dirty.size) await this.flush();
+      return;
     }
-    this.status('saved');
+    if (!this.dirty.size) return;
+    this.running = this.commit();
+    try {
+      await this.running;
+    } finally {
+      this.running = undefined;
+    }
+  }
+  private async commit() {
+    try {
+      for (const [id, snapshot] of this.dirty) {
+        if (this.composing || this.dragging) break;
+        const { note, edit } = snapshot;
+        const data = { ...note, title: edit.title ?? note.title, content: edit.content?.() ?? note.content };
+        data.revision = await this.write({ ...data });
+        const latest = this.dirty.get(id);
+        if (latest === snapshot) this.dirty.delete(id);
+        else if (latest) latest.note.revision = data.revision;
+        this.saved(data);
+      }
+      if (!this.dirty.size) this.status('saved');
+    } catch (err) {
+      this.status('error', String(err));
+      throw err;
+    }
+  }
+  get pending() {
+    return this.dirty.size > 0;
   }
 }

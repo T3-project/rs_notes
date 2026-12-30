@@ -1,0 +1,290 @@
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import { request, getNote, queryPage, queryIds } from './storage';
+import type { LibraryInfo, NoteSummary, NotePage, NoteDocument, NoteEdit, NoteQuery, SaveStatus } from '../types';
+import { SaveQueue } from './save-queue';
+import { setImageDimensions } from './rich-nodes';
+
+const empty: LibraryInfo = { folders: [], tags: [], live: 0, archived: 0, untagged: 0, pinned: 0 };
+const PAGE = 100;
+export function useLibrary(
+  q: NoteQuery,
+  scroller: HTMLElement | null,
+  height: number,
+  rowHeight: number,
+  report: (s: string) => void
+) {
+  const [info, setInfo] = useState(empty);
+  const [selected, setSelected] = useState<NoteDocument>();
+  const [backlinks, setBacklinks] = useState<NoteSummary[]>([]);
+  const [saveStatus, status] = useState<SaveStatus>('saved');
+  const [saveError, error] = useState('');
+  const [offset, setWindowTop] = useState(0);
+  // The scroller owns exact pixels. Move the virtual window in steps smaller
+  // than its six-row overscan instead of rebuilding the whole app per pixel.
+  const setOffset = (top: number) => {
+    const step = rowHeight * 3;
+    setWindowTop(Math.floor(Math.max(0, top) / step) * step);
+  };
+  const [total, setTotal] = useState(0);
+  const [version, refresh] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [group, setGroup] = useState(new Set<string>());
+  const preserve = useRef(false);
+  const anchor = useRef('');
+  const go = useRef<{ id?: string; index?: number; top?: number }>({});
+  const selectedRef = useRef<NoteDocument | undefined>(undefined);
+  const ticket = useRef(0),
+    generation = useRef(0);
+  const [pages, setPages] = useState(new Map<number, NotePage>());
+  const cache = useRef(pages);
+  const pending = useRef(new Set<number>());
+  const fail = useRef(report);
+  fail.current = report;
+  const store = (page: NotePage) => {
+    const m = cache.current;
+    m.delete(page.offset);
+    m.set(page.offset, page);
+    if (m.size > 5) m.delete(m.keys().next().value!);
+    setPages(new Map(m));
+    setTotal(page.total);
+  };
+  const [queue] = useState(
+    () =>
+      new SaveQueue(
+        (note) => request<number>({ op: 'save', note }),
+        (state, msg) => {
+          status(state);
+          error(msg || '');
+        },
+        (note) => {
+          const active = selectedRef.current;
+          if (active?.id === note.id) {
+            active.revision = note.revision;
+            active.content = note.content;
+            setSelected({ ...active, updatedAt: note.updatedAt });
+          }
+          // Refresh only the affected page. Keep the editor instance and scroll position.
+          const g = generation.current;
+          const index = [...cache.current.values()].find((p) => p.items.some((n) => n.id === note.id))?.offset;
+          if (index != null)
+            void queryPage(current.current, index)
+              .then((p) => {
+                if (g === generation.current) {
+                  if (current.current.sort !== 'created' || current.current.query) {
+                    cache.current = new Map();
+                    pending.current.clear();
+                  }
+                  store(p);
+                }
+              })
+              .catch((e) => fail.current(String(e)));
+        }
+      )
+  );
+  const current = useRef(q);
+  current.current = q;
+  const edit = (sourceId: string, patch: NoteEdit) => {
+    const n = selectedRef.current;
+    // An outgoing editor may still emit onUpdate between getNote and React's commit.
+    if (!n || n.id !== sourceId || n.archivedAt) return;
+    if (patch.title != null) {
+      n.title = patch.title;
+      setSelected({ ...n });
+    }
+    queue.edit(n, patch);
+  };
+  const open = useCallback(
+    async (id: string) => {
+      const token = ++ticket.current;
+      try {
+        await queue.flush();
+        if (token !== ticket.current) return;
+        if (!id) {
+          selectedRef.current = undefined;
+          setSelected(undefined);
+          setBacklinks([]);
+          return;
+        }
+        const { note, dimensions } = await getNote(id);
+        if (token !== ticket.current || queue.pending) return;
+        setImageDimensions(dimensions);
+        selectedRef.current = note;
+        setSelected(note);
+        setBacklinks([]);
+        const page = await queryPage({
+          view: 'all',
+          sort: 'updated',
+          query: '',
+          filters: { tags: [] },
+          linksTo: id,
+        });
+        if (token === ticket.current) setBacklinks(page.items.filter((n) => n.id !== id));
+      } catch (e) {
+        fail.current(String(e));
+      }
+    },
+    [queue]
+  );
+  const at = (i: number) => pages.get(Math.floor(i / PAGE) * PAGE)?.items[i % PAGE];
+  const notes = useMemo(() => [...pages.values()].flatMap((p) => p.items), [pages]);
+  const position = (id: string) => {
+    for (const p of pages.values()) {
+      const i = p.items.findIndex((n) => n.id === id);
+      if (i >= 0) return p.offset + i;
+    }
+    return -1;
+  };
+  const reveal = useCallback((id?: string, index?: number, top?: number) => {
+    go.current = { id, index, top };
+    refresh((x) => x + 1);
+  }, []);
+  const reload = (keep = false) => {
+    preserve.current = keep;
+    reveal(selectedRef.current?.id, Math.max(0, position(selectedRef.current?.id || '')), scroller?.scrollTop);
+  };
+  const scroll = useRef({ scroller, rowHeight });
+  scroll.current = { scroller, rowHeight };
+  useEffect(() => {
+    const gen = ++generation.current;
+    ticket.current++;
+    const keep = preserve.current;
+    preserve.current = false;
+    const dest = go.current;
+    go.current = {};
+    pending.current.clear();
+    if (!keep) {
+      setGroup(new Set());
+      anchor.current = '';
+    }
+    void (async () => {
+      await queue.flush();
+      if (gen !== generation.current) return;
+      const info = request<LibraryInfo>({ op: 'info', archive: q.view === 'archive' });
+      const [catalog, page] = await Promise.all([info, queryPage(q, 0, dest.id)]);
+      let first = page;
+      const i = page.index ?? Math.max(0, Math.min(dest.index ?? 0, page.total - 1));
+      if (i >= page.offset + 100 || i < page.offset) first = await queryPage(q, Math.floor(i / 100) * 100);
+      if (gen !== generation.current) return;
+      cache.current = new Map();
+      store(first);
+      setInfo(catalog);
+      setLoaded(true);
+      const note = first.items[i - first.offset];
+      const top = dest.top ?? (i ? Math.max(0, (i - 1) * scroll.current.rowHeight) : 0);
+      setWindowTop(top);
+      requestAnimationFrame(() => {
+        if (gen === generation.current && scroll.current.scroller) scroll.current.scroller.scrollTop = top;
+      });
+      const active = selectedRef.current;
+      if (active && note && active.id === note.id && active.revision === note.revision) {
+        const updated = { ...active, ...note };
+        selectedRef.current = updated;
+        setSelected(updated);
+      } else await open(note?.id || '');
+    })().catch((e) => fail.current(String(e)));
+    return () => {
+      generation.current++;
+    };
+  }, [q, version, queue, open]);
+  const start = Math.max(0, Math.floor(offset / rowHeight) - 6);
+  const end = Math.min(total, Math.ceil((offset + height) / rowHeight) + 6);
+  useEffect(() => {
+    const gen = generation.current;
+    for (let i = Math.floor(start / PAGE) * PAGE; i < end; i += PAGE) {
+      if (pages.has(i) || pending.current.has(i)) continue;
+      pending.current.add(i);
+      void queryPage(q, i, undefined, pages.get(i - PAGE)?.items[PAGE - 1])
+        .then((page) => {
+          if (gen === generation.current) store(page);
+        })
+        .catch((e) => fail.current(String(e)))
+        .finally(() => {
+          if (gen === generation.current) pending.current.delete(i);
+        });
+    }
+  }, [start, end, q, pages]);
+  const rows = Array.from({ length: Math.max(0, end - start) }, (_, i) => ({
+    note: at(i + start),
+    index: i + start,
+  }));
+  const ids = useMemo(() => (group.size ? group : new Set(selected ? [selected.id] : [])), [group, selected]);
+  const clearSelection = useCallback(() => {
+    setGroup(new Set());
+    anchor.current = '';
+  }, []);
+  const selectAll = async () => {
+    const list = await queryIds(q);
+    if (q === current.current) setGroup(new Set(list));
+  };
+  const select = async (n: NoteSummary, e: React.MouseEvent) => {
+    const id = n.id;
+    if (e.shiftKey) {
+      const list = await queryIds(q);
+      if (q !== current.current) return;
+      const a = Math.max(0, list.indexOf(anchor.current || selected?.id || '')),
+        b = list.indexOf(id);
+      anchor.current = list[a];
+      setGroup(new Set(list.slice(Math.min(a, b), Math.max(a, b) + 1)));
+      return;
+    } else if (e.metaKey || e.ctrlKey) {
+      const next = new Set(ids);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setGroup(next);
+      if (next.size && !next.has(selected?.id ?? '')) {
+        anchor.current = [...next][0];
+        void open(anchor.current);
+      }
+      return;
+    } else {
+      clearSelection();
+      anchor.current = id;
+    }
+    void open(id);
+  };
+  useEffect(() => {
+    const start = () => {
+      queue.composing = true;
+    };
+    const end = () => {
+      queue.composing = false;
+      queue.schedule();
+    };
+    const unload = (e: BeforeUnloadEvent) => {
+      if (queue.pending) {
+        e.preventDefault();
+        void queue.flush().catch(() => {});
+      }
+    };
+    document.addEventListener('compositionstart', start, true);
+    document.addEventListener('compositionend', end, true);
+    window.addEventListener('beforeunload', unload);
+    return () => {
+      document.removeEventListener('compositionstart', start, true);
+      document.removeEventListener('compositionend', end, true);
+      window.removeEventListener('beforeunload', unload);
+    };
+  }, [queue]);
+  return {
+    info,
+    selected,
+    saveStatus,
+    saveError,
+    offset,
+    total,
+    notes,
+    rows,
+    queue,
+    edit,
+    reload,
+    reveal,
+    open,
+    backlinks,
+    setOffset,
+    loaded,
+    ids,
+    clearSelection,
+    selectAll,
+    select,
+  };
+}

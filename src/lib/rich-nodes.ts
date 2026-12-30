@@ -1,8 +1,11 @@
 import { Mark, Node, type JSONContent } from '@tiptap/core';
+import { VisibleImages } from './visible-images';
 import { tone } from './palette';
 import { imagePattern, loadImage } from './images';
 import { t } from './i18n';
 
+export let imageDimensions:Record<string,[number,number]>={};
+export function setImageDimensions(value:typeof imageDimensions){imageDimensions=value}
 export const ink = (name: 'ink' | 'highlight') =>
   Mark.create({
     name,
@@ -71,6 +74,8 @@ export function linksTo(node: JSONContent, id: string): boolean {
   return linkTargets(node).includes(id);
 }
 
+const visibleImages = new VisibleImages(loadImage);
+
 export const noteImage = Node.create({
   name: 'noteImage',
   group: 'inline',
@@ -109,20 +114,39 @@ export const noteImage = Node.create({
         caption.textContent = node.attrs.caption;
         dom.append(caption);
       }
-      let url = '',
-        disposed = false;
-      loadImage(node.attrs.key)
-        .then((blob) => {
-          if (!disposed) img.src = url = URL.createObjectURL(blob);
-        })
-        .catch(() => {
-          img.alt = t('Missing image', 'Thiếu tệp ảnh') + ' · ' + img.alt;
-        });
+      const size = imageDimensions[node.attrs.key];
+      if (size) {
+        img.width = size[0];
+        img.height = size[1];
+        img.style.aspectRatio = size.join(' / ');
+      }
+      let release: (() => void) | undefined;
+      let destroyed = false;
+      const clear = () => {
+        img.removeAttribute('src');
+        release?.();
+        release = undefined;
+      };
+      const observer = new IntersectionObserver((entries) => {
+        if (destroyed) return;
+        if (!entries[entries.length - 1].isIntersecting) {
+          clear();
+        } else if (!release) {
+          release = visibleImages.watch(node.attrs.key, (url) => {
+            if (url) {
+              img.alt = node.attrs.caption || t('Image', 'Hình ảnh');
+              img.src = url;
+            } else img.alt = t('Missing image', 'Thiếu ảnh');
+          });
+        }
+      }, { rootMargin: '600px' });
+      observer.observe(img);
       return {
         dom,
         destroy() {
-          disposed = true;
-          if (url) URL.revokeObjectURL(url);
+          destroyed = true;
+          observer.disconnect();
+          clear();
         },
       };
     };

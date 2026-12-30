@@ -1,5 +1,5 @@
-import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -7,24 +7,25 @@ from compare import snapshot, differences
 
 
 class CompareTest(unittest.TestCase):
-    def test_unexpected_changes(self):
+    def test_changed_document_and_missing_folder(self):
         with TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            index = root / '.notes/workspace.json'
-            index.parent.mkdir()
-            note = root / 'a.md'
-            note.write_text('điện')
-            notes = [dict(id='a', pinned=True), dict(id='b', deletedAt='2026-01-01')]
-            data = dict(workspace=dict(notes=notes, folders=[]), documents=[])
-            index.write_text(json.dumps(data))
-            original = snapshot(root)
-            self.assertFalse(differences(original, snapshot(root)))
-            note.write_text('điên')
-            notes[0]['pinned'] = False
-            notes.pop()
-            index.write_text(json.dumps(data))
-            self.assertCountEqual(differences(original, snapshot(root)),
-                                  ['a.md', '.notes/workspace.json', "('notes', 'a')", "('notes', 'b')"])
+            path = Path(tmp) / 'library.sqlite3'
+            db = sqlite3.connect(path)
+            schema = Path(__file__).resolve().parents[1] / 'src-tauri/src/schema.sql'
+            db.executescript(schema.read_text())
+            db.execute("INSERT INTO folders VALUES('extra','Test','test')")
+            db.execute("INSERT INTO notes(id,folder,title,folded,preview,created,updated,pinned) "
+                       "VALUES('a','quicknotes','','','','t','t',0)")
+            db.execute("INSERT INTO note_documents VALUES('a',0,2,x'7b7d')")
+            db.commit()
+            original = snapshot(path)
+            self.assertFalse(differences(original, snapshot(path)))
+            db.execute("UPDATE note_documents SET body=x'7b20',bytes=2")
+            db.execute("DELETE FROM folders WHERE id='extra'")
+            db.commit()
+            db.close()
+            self.assertCountEqual(differences(original, snapshot(path)),
+                                  ["('note_documents', 'a')", "('folders', 'extra')"])
 
 
 if __name__ == '__main__':

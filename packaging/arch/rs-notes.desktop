@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Notes
-Comment=Write and organize local Markdown notes
+Comment=Write and organize offline rich-text notes
 Exec=rs_notes
 Icon=rs-notes
 Categories=Office;

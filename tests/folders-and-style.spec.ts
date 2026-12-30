@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixture';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const folder = (page: Page, name: string) => page.locator('.folder-row').filter({ hasText: name });
+const folder = (page: Page, name: string) => page.locator('.folder-row').filter({ has:page.getByText(name,{exact:true}) });
 const confirm = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Delete folder', exact: true });
 
 async function openDeletion(page: Page, name: string) {
@@ -34,6 +34,7 @@ test('legacy Modern settings migrate to floating Pleiades while preserving accen
   await expect(page.locator('.notes-surface')).toHaveCSS('border-top-left-radius', '8px');
   await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
   await button(page, 'Dark theme').click();
+  await expect(root).toHaveAttribute('data-pleiades-theme', 'dark');
   await page.keyboard.press('Escape');
   expect(await original!.evaluate(el => el.isConnected)).toBe(true);
   await page.reload();
@@ -64,10 +65,11 @@ test('WebKitGTK reverse Tab stays in the confirmation dialog', async ({ page }) 
 test('cancel leaves the folder intact and move preserves all its notes after reload', async ({ page }) => {
   await page.goto('/');
   await folder(page, 'Personal').locator('.nav-item').click();
+  await expect(page.locator('.note-card')).toHaveCount(2);
   const titles = await page.locator('.note-card-title').allTextContents();
   expect(titles).toHaveLength(2);
   await openDeletion(page, 'Personal');
-  await expect(page.getByRole('radio', { name: 'Move to another folder' })).toBeChecked();
+  await expect(page.getByRole('combobox')).toHaveValue('quicknotes');
   await expect(page.locator('select option[value=personal]')).toHaveCount(0);
   await button(page, 'Cancel').click();
   await expect(folder(page, 'Personal')).toBeVisible();
@@ -84,52 +86,30 @@ test('cancel leaves the folder intact and move preserves all its notes after rel
   for (const title of titles) await expect(page.locator('.note-card-title').filter({ hasText: title })).toBeVisible();
 });
 
-test('Trash remains recoverable through deletion of the source and the restore folder', async ({ page }) => {
-  await page.goto('/');
-  await openDeletion(page, 'Personal');
-  await page.getByRole('radio', { name: 'Move to Trash' }).check();
-  await page.getByLabel('Restore notes to').selectOption('ideas');
-  await confirm(page).click();
-  await expect(page.locator('.note-card')).toHaveCount(2);
-  await openDeletion(page, 'Ideas');
-  await expect(page.getByRole('dialog')).toContainText('2 notes already in Trash');
-  await confirm(page).click();
-  await expect(page.locator('.save-state')).toHaveText('Saved');
-  await page.reload();
-  await page.locator('.folder-panel').getByRole('button', { name: /^Trash/ }).click();
-  await expect(page.locator('.note-card')).toHaveCount(2);
-  await button(page, 'Restore').click();
-  await expect(page.locator('.editor-location')).toHaveText('Notes');
-  await expect(page.locator('.note-card')).toHaveCount(3);
-});
 
-test('empty and trash-only folders can be deleted, and the last one requires a restore folder', async ({ page }) => {
-  await page.goto('/');
-  await button(page, 'Add folder').click();
-  await page.getByLabel('Folder name').fill('SWA');
-  await button(page, 'Create folder').click();
-  await openDeletion(page, 'SWA');
-  await expect(page.getByRole('dialog')).toContainText('This folder is empty');
-  await confirm(page).click();
-  await expect(folder(page, 'SWA')).toHaveCount(0);
-  await page.locator('.note-card').first().click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
-  await openDeletion(page, 'Notes');
-  await expect(page.getByRole('dialog')).toContainText('One note already in Trash');
-  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(0);
-  await confirm(page).click();
-  for (const name of ['Ideas', 'Personal']) {
-    await openDeletion(page, name);
-    if (name === 'Personal') {
-      await expect(confirm(page)).toBeDisabled();
-      await page.getByLabel('New folder for these notes').fill('Archive');
-    }
-    await confirm(page).click();
-  }
-  await expect(folder(page, 'Archive')).toHaveCount(1);
-  await expect(folder(page, 'Root folder')).toHaveCount(0);
+test('deleting the original folder leaves the archived note in QuickNotes',async({page})=>{
+ await page.goto('/');
+ await folder(page,'Ideas').locator('.nav-item').click();
+ await expect(page.locator('.note-card')).toHaveCount(1);
+ await page.locator('.note-card').click({button:'right'});
+ await page.getByRole('menuitem',{name:'Archive'}).click();
+ await expect(page.locator('.note-card')).toHaveCount(0);
+ await openDeletion(page,'Ideas');await confirm(page).click();
+ await page.locator('.trash-nav').click();
+ await expect(page.getByLabel('Note title')).toHaveText('New desk setup');
+ await page.getByRole('button',{name:'Unarchive',exact:true}).click();
+ await expect(page.locator('.editor-location')).toContainText('QuickNotes');
 });
-
+test('QuickNotes remains after every user-created folder is removed',async({page})=>{
+ await page.goto('/');
+ for(const name of ['Ideas','Personal','Notes']){
+   await openDeletion(page,name);await confirm(page).click();
+   await expect(page.locator('[data-folder-target]').getByText(name,{exact:true})).toHaveCount(0);
+ }
+ await page.reload();
+ await expect(page.locator('[data-folder-target]')).toHaveCount(1);
+ await expect(page.locator('[data-folder-target]')).toContainText('QuickNotes4');
+});
 test('compact view exposes folder deletion through the list menu', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 480 });
   await page.goto('/');

@@ -1,5 +1,5 @@
 pkgbase = rs-notes
-	pkgdesc = Local-first Markdown notes with rich text editing and search
+	pkgdesc = Offline rich-text notes with a SQLite library, tags and search
 	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/T3-project/rs_notes
@@ -21,6 +21,6 @@ pkgbase = rs-notes
 	options = !debug
 	options = !lto
 	source = rs-notes-0.3.0.tar
-	sha256sums = 45a42ed22a76c22dff4bcc6c0adf7b8c6c27d1dda580061b0bd70725d1bc4720
+	sha256sums = 1cc5b866c5001e2faee82e60e0702f59b8a5c0e2f401408862c69211a82e4e20
 
 pkgname = rs-notes

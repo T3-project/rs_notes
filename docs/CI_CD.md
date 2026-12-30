@@ -30,7 +30,7 @@ npm run test:e2e -- --workers=2
 (cd src-tauri && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
 ```
 
-SQLite chỉ dùng trong kiểm thử. Launcher Linux và shortcut Windows hiển thị Notes. Tệp thực thi vẫn là `rs_notes`, gói Linux là `rs-notes`. Adapter C cho IME dùng GTK3 và `webkit2gtk-4.1 >= 2.40` qua pkg-config. Không cần cài riêng SQLite hay daemon Fcitx cho build. Cấu hình Linux bổ sung thư viện runtime cho Tauri, bao gồm GStreamer của plugin đi kèm DEB/RPM. Tauri tự thêm GTK3 và WebKitGTK. Thông báo phân phối kèm gói Linux giới hạn quyền ở phạm vi được chủ dự án cho phép.
+Bản desktop dùng SQLite đóng gói cùng rusqlite để lưu thư viện, tìm kiếm và sao lưu. Launcher Linux và shortcut Windows hiển thị Notes. Tệp thực thi vẫn là `rs_notes`, gói Linux là `rs-notes`. Adapter C cho IME dùng GTK3 và `webkit2gtk-4.1 >= 2.40` qua pkg-config. Không cần cài riêng SQLite hay daemon Fcitx cho build. Cấu hình Linux bổ sung thư viện runtime cho Tauri, bao gồm GStreamer của plugin đi kèm DEB/RPM. Tauri tự thêm GTK3 và WebKitGTK. Thông báo phân phối kèm gói Linux giới hạn quyền ở phạm vi được chủ dự án cho phép.
 
 ## Build x86_64
 

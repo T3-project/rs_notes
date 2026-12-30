@@ -1,0 +1,192 @@
+use super::*;
+use rusqlite::{params_from_iter, Row};
+const SELECT:&str="SELECT id,folder,title,created,updated,pinned,archived,revision,preview,
+(SELECT group_concat(tag) FROM (SELECT tag FROM note_tags WHERE note=n.id ORDER BY position)) FROM notes n";
+fn row(r: &Row) -> rusqlite::Result<Note> {
+    Ok(Note {
+        id: r.get(0)?,
+        folder_id: r.get(1)?,
+        title: r.get(2)?,
+        created_at: r.get(3)?,
+        updated_at: r.get(4)?,
+        pinned: r.get(5)?,
+        archived_at: r.get(6)?,
+        revision: r.get(7)?,
+        preview: r.get(8)?,
+        tag_ids: r
+            .get::<_, Option<String>>(9)?
+            .map(|s| s.split(',').map(String::from).collect())
+            .unwrap_or_default(),
+        content: Value::Null,
+    })
+}
+pub(super) fn get(c: &Connection, id: &str) -> Result<Note> {
+    let mut n = c
+        .prepare_cached(&format!("{SELECT} WHERE id=?"))?
+        .query_row([id], row)?;
+    n.content = document(c, id)?;
+    Ok(n)
+}
+pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
+    let mut folders = vec![];
+    let mut tags = vec![];
+    let mut f=c.prepare("SELECT id,name,(SELECT count(*) FROM notes WHERE folder=f.id AND (archived IS NOT NULL)=?1) FROM folders f ORDER BY rowid")?;
+    for row in f.query_map([archive],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"count":r.get::<_,i64>(2)?})))? {folders.push(row?)}
+    let mut s=c.prepare("SELECT id,name,color,shade,(SELECT count(*) FROM note_tags JOIN notes ON notes.id=note WHERE tag=t.id AND (archived IS NOT NULL)=?1) FROM tags t ORDER BY rowid")?;
+    for row in s.query_map([archive],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"color":r.get::<_,i32>(2)?,"shade":r.get::<_,Option<i32>>(3)?,"count":r.get::<_,i64>(4)?})))? {tags.push(row?)}
+    let (live,pinned,archived,untagged):(i64,i64,i64,i64)=c.query_row("SELECT (SELECT count(*) FROM notes WHERE archived IS NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND pinned=1),(SELECT count(*) FROM notes WHERE archived IS NOT NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=id))",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+    Ok(
+        json!({"folders":folders,"tags":tags,"live":live,"pinned":pinned,"archived":archived,"untagged":untagged}),
+    )
+}
+fn pattern(s: &str) -> String {
+    let mut p = String::from("*");
+    for ch in s.chars() {
+        match ch {
+            '*' => p.push_str("[*]"),
+            '?' => p.push_str("[?]"),
+            '[' => p.push_str("[[]"),
+            ']' => p.push_str("[]]"),
+            _ => p.push(ch),
+        }
+    }
+    p.push('*');
+    p
+}
+pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
+    let v = q["view"].as_str().unwrap_or("all");
+    let archive = v == "archive";
+    let f = &q["filters"];
+    let mut cond = if archive {
+        "archived IS NOT NULL"
+    } else {
+        "archived IS NULL"
+    }
+    .to_string();
+    let mut args = Vec::<String>::new();
+    if v == "pinned" || f["pinned"] == true {
+        cond.push_str(" AND pinned=1")
+    }
+    if v == "untagged" {
+        cond.push_str(" AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=n.id)")
+    }
+    if let Some(id) = v
+        .strip_prefix("folder:")
+        .or(f["folder"].as_str().filter(|s| !s.is_empty()))
+    {
+        cond.push_str(" AND folder=?");
+        args.push(id.into())
+    }
+    if let Some(tags) = f["tags"].as_array() {
+        for t in tags {
+            cond.push_str(" AND EXISTS(SELECT 1 FROM note_tags WHERE note=n.id AND tag=?)");
+            args.push(string(t)?.into())
+        }
+    }
+    for (col, field, op) in [
+        ("created", "createdFrom", ">="),
+        ("created", "createdTo", "<="),
+        ("updated", "updatedFrom", ">="),
+        ("updated", "updatedTo", "<="),
+    ] {
+        if let Some(day) = f[field].as_str().filter(|x| !x.is_empty()) {
+            cond.push_str(&format!(" AND date({col},'localtime'){op}?"));
+            args.push(day.into())
+        }
+    }
+    if let Some(to) = q["linksTo"].as_str() {
+        cond.push_str(" AND id IN(SELECT source FROM note_links WHERE target=?)");
+        args.push(to.into())
+    }
+    for word in folded(q["query"].as_str().unwrap_or("")).split_whitespace() {
+        let body = if word.chars().count() < 3 {
+            "instr(body,?)>0"
+        } else {
+            "body GLOB ?"
+        };
+        let mut conditions = Vec::new();
+        if archive || f["field"] != "body" {
+            conditions.push("instr(folded,?)>0".to_string());
+            args.push(word.into());
+        }
+        if !archive && f["field"] != "title" {
+            conditions.push(format!(
+                "seq IN(SELECT rowid FROM note_search WHERE {body})"
+            ));
+            args.push(if body.starts_with("instr") {
+                word.into()
+            } else {
+                pattern(word)
+            });
+        }
+        cond.push_str(&format!(" AND ({})", conditions.join(" OR ")));
+    }
+    let (col, key, asc) = if q["sort"] == "title" {
+        ("folded", "title", true)
+    } else if archive {
+        ("archived", "archivedAt", false)
+    } else if q["sort"] == "updated" {
+        ("updated", "updatedAt", false)
+    } else {
+        ("created", "createdAt", false)
+    };
+    let order = if archive && !asc {
+        "archived DESC,id DESC".into()
+    } else if asc {
+        "pinned DESC,folded,id".into()
+    } else {
+        format!("pinned DESC,{col} DESC,id DESC")
+    };
+    if q["idsOnly"] == true {
+        let mut stmt = c.prepare(&format!(
+            "SELECT id FROM notes n WHERE {cond} ORDER BY {order}"
+        ))?;
+        let ids = stmt
+            .query_map(params_from_iter(&args), |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        return Ok(json!(ids));
+    }
+    let total: i64 = c.query_row(
+        &format!("SELECT count(*) FROM notes n WHERE {cond}"),
+        params_from_iter(&args),
+        |r| r.get(0),
+    )?;
+    let mut offset = q["offset"].as_u64().unwrap_or(0);
+    let mut index = None;
+    if let Some(id) = q["locate"].as_str() {
+        let sql=format!("SELECT pos FROM (SELECT id,row_number() OVER(ORDER BY {order})-1 pos FROM notes n WHERE {cond}) WHERE id=?");
+        args.push(id.into());
+        index = c
+            .query_row(&sql, params_from_iter(&args), |r| r.get::<_, u64>(0))
+            .optional()?;
+        args.pop();
+        offset = index.unwrap_or(0) / 100 * 100;
+    }
+    let mut skip = offset;
+    let after = &q["after"];
+    if let Some(id) = after["id"].as_str() {
+        let val = string(&after[key])?;
+        if !asc {
+            if archive {
+                cond.push_str(" AND (archived,id)<(?,?)");
+            } else {
+                cond.push_str(&format!(" AND (pinned,{col},id)<(CAST(? AS INTEGER),?,?)"));
+                args.push(if after["pinned"] == true { "1" } else { "0" }.into())
+            }
+            args.extend([val.into(), id.into()]);
+            skip = 0;
+        } else {
+            cond.push_str(" AND (pinned<CAST(? AS INTEGER) OR (pinned=CAST(? AS INTEGER) AND (folded,id)>(?,?)))");
+            let b = if after["pinned"] == true { "1" } else { "0" };
+            args.extend([b.into(), b.into(), folded(val), id.into()]);
+            skip = 0;
+        }
+    }
+    let mut stmt = c.prepare(&format!(
+        "{SELECT} WHERE {cond} ORDER BY {order} LIMIT 100 OFFSET {skip}"
+    ))?;
+    let items = stmt
+        .query_map(params_from_iter(&args), row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"items":items,"offset":offset,"total":total,"index":index}))
+}

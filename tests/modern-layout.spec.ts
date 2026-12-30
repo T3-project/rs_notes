@@ -66,6 +66,10 @@ test('three floating surfaces align below the title bar, and folder cards omit r
   const cards = page.locator('.note-card');
   await expect(cards).toHaveCount(4);
   await expect(cards.locator('.note-card-time')).toHaveCount(4);
+  await expect(cards.locator('.card-preview')).toHaveCount(4);
+  await page.getByLabel('Sắp xếp và chọn danh sách').click();
+  await page.getByText('Danh sách gọn').click();
+  await expect(cards.locator('.card-preview')).toHaveCount(0);
   const allHeight = (await cards.first().boundingBox())!.height;
   expect(allHeight).toBeLessThanOrEqual(92);
 
@@ -79,8 +83,8 @@ test('three floating surfaces align below the title bar, and folder cards omit r
   await expect(cards).toHaveCount(1);
   await expect(cards.locator('.note-card-time')).toHaveCount(1);
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
-  await folders.getByRole('button', { name: /^Thùng rác/ }).click();
+  await page.getByRole('menuitem', { name: 'Lưu trữ', exact: true }).click();
+  await folders.getByRole('button', { name: /^Kho lưu trữ/ }).click();
   await expect(cards).toHaveCount(1);
   await expect(cards.locator('.note-card-time')).toHaveCount(1);
 });
