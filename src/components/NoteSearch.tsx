@@ -184,7 +184,8 @@ export function NoteSearch({
               <span>
                 {excerpt(note.title || t('New note', 'Ghi chú mới'), words)}
                 <small>
-                  {workspace.folders.find((f) => f.id === note.folderId)?.name} ·{' '}
+                  <bdi data-hint-folder={note.folderId}>{workspace.folders.find((f) => f.id === note.folderId)?.name}</bdi>
+                  {' · '}
                   {excerpt(note.preview, words, true)}
                 </small>
               </span>
@@ -284,6 +285,7 @@ export function AdvancedSearch({
           {workspace.tags.map((tag) => (
             <button
               key={tag.id}
+              data-hint-tag={tag.id}
               type="button"
               aria-pressed={draft.tags.includes(tag.id)}
               onClick={() => setDraft({ ...draft, tags: toggleId(draft.tags, tag.id) })}

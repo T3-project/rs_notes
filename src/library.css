@@ -19,6 +19,10 @@
   pointer-events: none;
 }
 .card-folder {
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  touch-action: pan-y;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -42,6 +46,30 @@
 .card-folder + .card-tags {
   margin-inline-start: auto;
 }
+.library-tooltip {
+  position: absolute;
+  z-index: 110;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: max-content;
+  max-width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 3px 14px var(--shadow);
+  font-size: var(--p-font-secondary);
+  line-height: 1.45;
+}
+.library-tooltip svg { flex: none; margin-top: 1px; color: var(--p-icon); }
+.library-tooltip bdi { font-weight: 550; }
+.library-tooltip small { display: block; margin-top: 2px; font-size: var(--p-font-secondary); color: var(--muted); }
 .drag-note {
   z-index: 99999;
   position: fixed;

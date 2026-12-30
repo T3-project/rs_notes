@@ -10,6 +10,7 @@ export interface Action {
   group?: boolean;
   children?: Action[];
   color?: string;
+  tagId?: string;
   checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -117,6 +118,7 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
             disabled={item.disabled}
             role="menuitem"
             aria-label={item.label}
+            data-hint-tag={item.tagId}
             aria-current={item.color && item.checked ? 'true' : undefined}
             aria-haspopup={item.children ? 'menu' : undefined}
             className={item.danger ? 'danger' : undefined}
