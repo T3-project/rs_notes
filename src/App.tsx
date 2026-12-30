@@ -512,17 +512,16 @@ function NotesWorkspace({
     const id = setTimeout(() => setToast(null), toast.destination ? 8000 : toast.kind === 'error' ? 12000 : 4500);
     return () => clearTimeout(id);
   }, [toast]);
-  useEffect(() => {
-    if (selected && focusId.current === selected.id) {
-      focusId.current = '';
-      requestAnimationFrame(() => {
-        const el = document.querySelector<HTMLElement & { editor?: import('@tiptap/core').Editor }>(
-          '.editor-title'
-        );
-        el?.focus();
-        if (el?.textContent) el.editor?.commands.selectAll();
-      });
-    }
+  // Focus in the same commit as the keyed editor. A deferred focus can
+  // steal the caret back after the user has already started typing below.
+  useLayoutEffect(() => {
+    if (!selected || focusId.current !== selected.id) return;
+    focusId.current = '';
+    const el = document.querySelector<HTMLElement & { editor?: import('@tiptap/core').Editor }>(
+      '.editor-title'
+    );
+    el?.focus();
+    if (el?.textContent) el.editor?.commands.selectAll();
   }, [selected]);
   useEffect(() => {
     if (modal?.type === 'delete')
@@ -1909,8 +1908,8 @@ function NotesWorkspace({
                     return note;
                   },
                 }}
-                onTitleChange={(title) => edit({ title })}
-                onChange={(content) => edit({ content })}
+                onTitleChange={(title) => edit(selected.id, { title })}
+                onChange={(content) => edit(selected.id, { content })}
                 meta={
                   <>
                     <span

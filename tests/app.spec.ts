@@ -10,6 +10,7 @@ const noteCard = (page: Page, title: string) => page.getByRole('button', {
 async function createNote(page: Page, title: string, body: string) {
   await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
+  await expect(titleInput(page)).toBeFocused();
   await expect(titleInput(page)).toHaveText('');
   await titleInput(page).fill(title);
   await documentInput(page).fill(body);
@@ -49,8 +50,10 @@ test('rapid edits and note switches keep each document separate', async ({ page 
   await createNote(page, 'Tài liệu B', 'Nội dung B ban đầu');
   // Switch before the debounce has finished to exercise pending writes.
   await noteCard(page, 'Tài liệu A').click();
+  await expect(titleInput(page)).toHaveText('Tài liệu A');
   await documentInput(page).fill('Chỉ thuộc A — bản cuối');
   await noteCard(page, 'Tài liệu B').click();
+  await expect(titleInput(page)).toHaveText('Tài liệu B');
   await documentInput(page).fill('Chỉ thuộc B — bản cuối');
   await noteCard(page, 'Tài liệu A').click();
   await expect(documentInput(page)).toHaveText('Chỉ thuộc A — bản cuối');

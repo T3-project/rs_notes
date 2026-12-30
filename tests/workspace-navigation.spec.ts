@@ -138,7 +138,7 @@ test('extended shades survive reload with a legacy fallback',async ({page})=>{
   await expect(page.locator('.tag-colors button')).toHaveCount(24);
   await page.getByRole('button',{name:'Slate',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(page.locator('.save-state')).toHaveText('Saved');
+  await expect(tag(page,'Slate sample')).toBeVisible();
   await page.reload();
   const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('notes.demo.v3')!));
   expect(data.tags[2]).toMatchObject({name:'Slate sample',shade:23,color:5});

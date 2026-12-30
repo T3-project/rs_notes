@@ -24,7 +24,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.locator('.folder-items .nav-item').first().click();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true }).fill('Thử con trỏ');
+  const title = page.getByRole('textbox', { name: 'Tiêu đề ghi chú', exact: true });
+  await expect(title).toBeFocused();
+  await title.fill('Thử con trỏ');
   await body(page).fill('Một trang ghi chú của tôi');
   await page.keyboard.press('End');
   await expect(body(page)).toBeFocused();
@@ -249,6 +251,7 @@ test('window focus loss, reduced motion and note switching discard the overlay s
 
   const oldScroller = await page.locator('.editor-page-scroll').elementHandle();
   await page.getByRole('button', { name: 'Ghi chú mới (Ctrl+N)', exact: true }).click();
+  await expect(page.locator('.editor-title')).toBeFocused();
   expect(await oldScroller!.evaluate(element => element.classList.contains('smooth-caret-active'))).toBe(false);
   await expect(caret(page)).toHaveCount(1);
   await expectNativeCaret(page);

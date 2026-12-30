@@ -83,9 +83,10 @@ export function useLibrary(
   );
   const current = useRef(q);
   current.current = q;
-  const edit = (patch: NoteEdit) => {
+  const edit = (sourceId: string, patch: NoteEdit) => {
     const n = selectedRef.current;
-    if (!n || n.archivedAt) return;
+    // An outgoing editor may still emit onUpdate between getNote and React's commit.
+    if (!n || n.id !== sourceId || n.archivedAt) return;
     if (patch.title != null) {
       n.title = patch.title;
       setSelected({ ...n });
