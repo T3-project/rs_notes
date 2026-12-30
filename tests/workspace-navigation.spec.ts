@@ -90,11 +90,18 @@ test('library tooltip shows full Vietnamese names at zoom and clears on scroll',
     db.folders[1].name = name;
     localStorage.setItem('notes.demo.v3', JSON.stringify(db));
     localStorage.setItem('notes.language.v2', 'vi');
-    localStorage.setItem('notes.preferences.v2', JSON.stringify({zoom: 1.3, language: 'vi', folderIcons: {test: 'travel'}}));
+    localStorage.setItem('notes.preferences.v2', JSON.stringify({zoom: 1.25, language: 'vi', folderIcons: {test: 'travel'}}));
   }, name);
   await page.reload();
   const tip = page.getByRole('tooltip');
   const row = page.locator('.note-group').first();
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--p-css-zoom').trim()
+  )).toBe('1.25');
+  // Reproduce the last queued scroll event arriving after the pointer settles.
+  await row.locator('.card-folder').evaluate(el => {
+    el.addEventListener('pointerover', () => el.closest('.notes-scroll')!.dispatchEvent(new Event('scroll')), { once: true });
+  });
   await row.locator('.card-folder').hover();
   await expect(tip.locator('bdi')).toHaveText(name);
   await expect(tip.locator('small')).toHaveText('Thư mục · 34 ghi chú');

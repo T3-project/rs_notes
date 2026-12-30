@@ -28,7 +28,8 @@ export function LibraryTooltip({ library, icons, archived }: {
     };
     const enter = (event: PointerEvent | FocusEvent) => {
       if (!(event.target instanceof Element)) return;
-      if (event instanceof PointerEvent) {
+      const pointer = event instanceof PointerEvent;
+      if (pointer) {
         if (event.buttons || event.pointerType === 'touch') return;
       } else if (!event.target.matches(':focus-visible')) return;
       const next = event.target.closest<HTMLElement>(selector);
@@ -36,11 +37,14 @@ export function LibraryTooltip({ library, icons, archived }: {
       hide();
       current = next;
       timer = window.setTimeout(() => {
-        if (next.isConnected && !next.closest('[inert]')) setTarget(next);
+        const active = pointer ? next.matches(':hover') : next.contains(document.activeElement);
+        if (active && next.isConnected && !next.closest('[inert]')) setTarget(next);
+        else hide();
       }, 400);
     };
     const leave = (event: PointerEvent | FocusEvent) => {
-      if (event.relatedTarget instanceof Node && current?.contains(event.relatedTarget)) return;
+      if (!(event.target instanceof Node) || !current?.contains(event.target)) return;
+      if (event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
       hide();
     };
     const listeners = new AbortController();
@@ -49,7 +53,12 @@ export function LibraryTooltip({ library, icons, archived }: {
     document.addEventListener('pointerout', leave, options);
     document.addEventListener('focusin', enter, options);
     document.addEventListener('focusout', leave, options);
-    for (const event of ['pointerdown', 'pointercancel', 'keydown', 'scroll', 'contextmenu']) {
+    // A queued scroll can arrive after pointerover. Recheck pending hovers
+    // when the timer fires, but dismiss a visible tooltip immediately.
+    document.addEventListener('scroll', () => {
+      if (tip.current) hide();
+    }, options);
+    for (const event of ['pointerdown', 'pointercancel', 'keydown', 'contextmenu']) {
       document.addEventListener(event, hide, options);
     }
     window.addEventListener('blur', hide, { signal: listeners.signal });
