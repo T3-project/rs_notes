@@ -20,6 +20,8 @@ def summarize(rows):
             samples[size, event].append(row['elapsed'])
         if 'pssKiB' in row:
             samples[size, 'PSS MiB'].append(row['pssKiB'] / 1024)
+        if 'memoryKiB' in row:
+            samples[size, event+' PSS MiB'].append(row['memoryKiB']/1024)
         if 'typing' in row:
             samples[size, 'insert'].append(row['typing'])
     for (size, metric), values in samples.items():

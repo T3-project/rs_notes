@@ -23,7 +23,7 @@ export interface RichEditorProps {
   tags?: ReactNode;
   toolbarEnd?: ReactNode;
   editable?: boolean;
-  onChange: (content: JSONContent, plainText: string) => void;
+  onChange: (content: ()=>JSONContent) => void;
   tools: WritingTools;
   onReady?: (editor: Editor | null) => void;
 }
@@ -89,7 +89,8 @@ export function RichEditor({
       }),
     },
     onUpdate: ({ editor: instance }) => {
-      changeRef.current(instance.getJSON(), instance.getText({ blockSeparator: '\n' }));
+      const doc=instance.state.doc;
+      changeRef.current(()=>doc.toJSON());
     },
   }, [noteId]);
 

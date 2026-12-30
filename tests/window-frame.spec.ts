@@ -1,6 +1,7 @@
 import { test as freshInstall } from '@playwright/test';
 import { test, expect, type Page } from './vietnamese';
-import type { Workspace } from '../src/types';
+import type { NoteDocument } from '../src/types';
+type Workspace={notes:NoteDocument[]};
 
 interface NativeWindowMock {
   calls: { command: string; args: Record<string, unknown> }[];
@@ -150,42 +151,17 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
               mock.trace.push('destroy');
               mock.destroyed = true;
               return;
-            case 'choose_vault': firstRun = !args.suggested; return !firstRun;
-            case 'read_preferences': return localStorage.getItem('notes.preferences.v2');
-            case 'save_preferences':
-            case 'set_language': return null;
-            case 'vault_status': return { active: firstRun ? null : '/test/rs_notes', suggested: '/test/rs_notes', legacy: false };
-            case 'confirm_workspace':
-              if (failBackup) throw new Error('No space for backup');
-              return { path: '/test/upgrade', bytes: 4096 };
-            case 'finish_open': return null;
-            case 'restore_backup': return '/test/recovered';
-            case 'load_workspace': {
-              if (initial) return {index:null,files:{}};
-              const workspace = mock.savedWorkspace ?? JSON.parse(localStorage.getItem('notes.workspace.v2')!);
-              mock.savedWorkspace = structuredClone(workspace);
-              const documents = workspace.notes.map((n: Workspace['notes'][number]) =>
-                ({id:n.id, markdown:n.plainText, path:'Notes/'+n.id+'.md', external:false}));
-              const files = Object.fromEntries(documents.map((d:{path:string;markdown:string}) => [d.path,d.markdown]));
-              return {index:{workspace,documents},files};
-            }
-            case 'plugin:pleiades-desktop|frame_state': {
-              const snapshot = { tiled: mock.tiled, decorationLayout };
-              if (mock.holdFrameQuery) {
-                mock.waitingFrameQueries++;
-                await new Promise<void>(resolve => frameQueryGates.push(resolve));
-                mock.waitingFrameQueries--;
+            case 'set_language':return;
+            case 'exchange':return null;
+            case 'library':{
+              const r=args.request;
+              if(r.op==='prefs'){
+                if(failBackup)throw Error('Invalid library');
+                return initial?null:JSON.parse(localStorage.getItem('notes.preferences.v2')||'{"language":"vi"}');
               }
-              return snapshot;
-            }
-            case 'external_changes': return false;
-            case 'save_changes':
-            case 'save_workspace': {
-              const workspace = structuredClone(args.workspace ?? mock.savedWorkspace) as Workspace;
-              if (args.notes) {
-                const changes = args.notes as Workspace['notes'];
-                workspace.notes = workspace.notes.map(n => changes.find(other => other.id === n.id) ?? n);
-              }
+              if(r.op==='preferences'){localStorage.setItem('notes.preferences.v2',JSON.stringify(r.value));return}
+              const lib=await import('/src/lib/preview.ts');
+              if(r.op!=='save')return lib.preview(r);
               mock.trace.push('save:start');
               if (mock.holdWrites) {
                 mock.waitingWrites++;
@@ -196,11 +172,20 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
                 mock.trace.push('save:failed');
                 throw new Error('Mock disk write failed');
               }
-              mock.savedWorkspace = workspace;
+              const revision=lib.preview(r);
+              mock.savedWorkspace=JSON.parse(localStorage.getItem('notes.demo.v3')!);
               mock.trace.push('save:complete');
-              return;
+              return revision;
             }
-            default: throw new Error(`Unexpected mocked IPC command: ${command}`);
+            case 'plugin:pleiades-desktop|frame_state': {
+              const snapshot = { tiled: mock.tiled, decorationLayout };
+              if (mock.holdFrameQuery) {
+                mock.waitingFrameQueries++;
+                await new Promise<void>(resolve => frameQueryGates.push(resolve));
+                mock.waitingFrameQueries--;
+              }
+              return snapshot;
+            }
           }
         },
       },
@@ -367,7 +352,7 @@ test('dialog keyboard focus returns from native window controls after minimize',
   await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
   const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
-  const last = dialog.getByRole('button', { name: 'Nhập bản sao lưu', exact: true });
+  const last = dialog.getByRole('button', { name: 'Tối ưu dung lượng', exact: true });
   const minimize = page.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true });
   await expect(dialog).toBeVisible();
 
@@ -412,14 +397,14 @@ test('custom close waits for an in-flight save and the newest pending edit befor
     trace: window.__mocWindowMock.trace,
     note: window.__mocWindowMock.savedWorkspace?.notes.find(note => note.title === 'Đóng sau khi lưu'),
   }));
-  expect(result.note?.plainText).toBe('Bản cuối cùng phải được giữ lại.');
+  expect(JSON.stringify(result.note?.content)).toContain('Bản cuối cùng phải được giữ lại.');
   expect(result.trace.filter(event => event === 'save:complete')).toHaveLength(2);
   const batches = await page.evaluate(() => window.__mocWindowMock.calls
-    .filter(call => call.command === 'save_changes').map(call => call.args));
+    .filter(call => call.command === 'library' && call.args.request?.op==='save').map(call => call.args));
   expect(batches).toHaveLength(2);
   for (const batch of batches) {
-    expect(batch.notes).toHaveLength(1);
-    expect(batch.documents).toHaveLength(1);
+    expect(batch.request.note.id).toBeTruthy();
+    expect(batch.request.note.content.type).toBe("doc");
     expect(batch.workspace).toBeUndefined();
   }
   expect(result.trace.indexOf('destroy')).toBeGreaterThan(result.trace.lastIndexOf('save:complete'));
@@ -441,7 +426,7 @@ test('a failed close-time save keeps the window open and can be retried', async 
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
   await page.getByRole('button', { name: 'Đóng cửa sổ', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__mocWindowMock.destroyed)).toBe(true);
-  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace?.notes.some(note => note.plainText === 'Nội dung chưa được phép mất.'))).toBe(true);
+  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace?.notes.some(note => JSON.stringify(note.content).includes('Nội dung chưa được phép mất.')))).toBe(true);
 });
 
 test('native zoom shortcuts use the webview API, preserve input and restore the saved level', async ({ page }) => {
@@ -515,43 +500,17 @@ test('native zoom requests are serialized and a failed change preserves the appl
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2') || '{}').zoom)).toBe(1);
 });
 
-freshInstall('first launch waits for a vault choice, and cancelling the picker writes nothing', async ({ page }) => {
-  await installNativeWindowMock(page, { firstRun: true });
-  await expect(page.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { name: 'Welcome to Notes' })).toBeVisible();
-  await page.getByRole('button', { name: 'Tiếng Việt' }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
-  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.calls.filter(c => c.command === 'set_language').at(-1)?.args.language)).toBe('vi');
-  await page.getByText('Tiếp tục').click();
-  await page.getByText('Tiếp tục').click();
-  await page.getByText('Chọn thư mục khác…').click();
-  await expect(page.getByText('Dùng thư mục mặc định')).toBeEnabled();
-  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toBeNull();
-  await page.getByText('Dùng thư mục mặc định').click();
-  await expect(page.getByText('Tạo thư mục đầu tiên')).toBeVisible();
-  expect(await page.evaluate(() => window.__mocWindowMock.savedWorkspace)).toEqual({version:1,folders:[],notes:[],tags:[]});
-  const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c=>c.command));
-  expect(commands.indexOf('save_workspace')).toBeLessThan(commands.indexOf('finish_open'));
+
+freshInstall('cancelled restore leaves the new library available',async({page})=>{
+ await installNativeWindowMock(page,{firstRun:true});
+ await page.getByText('Restore a backup').click();
+ await page.getByText('Choose backup and replace').click();
+ await page.getByText('Cancel').click();
+ await page.getByText('Start a new library').click();
+ await expect(page.locator('[data-folder-target=quicknotes]')).toBeVisible();
 });
-
-
-test('a failed snapshot blocks initial saves and sample notes', async ({ page }) => {
-  await installNativeWindowMock(page, { failBackup: true });
-  await expect(page.getByText(/No space for backup/)).toBeVisible();
-  await expect(titleInput(page)).toHaveCount(0);
-  expect(await page.evaluate(() => window.__mocWindowMock.calls.some(call => call.command === 'save_workspace'))).toBe(false);
-});
-
-test('restore creates a separate copy without switching libraries', async ({ page }) => {
-  await installNativeWindowMock(page);
-  const title = await titleInput(page).innerText();
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
-  await page.getByText(/Bản sao trước nâng cấp/).click();
-  await page.getByRole('button', { name: 'Khôi phục bản sao…' }).click();
-  await expect(page.getByText(/Đã khôi phục tại/)).toContainText('/test/recovered');
-  await page.keyboard.press('Escape');
-  await expect(titleInput(page)).toHaveText(title);
-  const commands = await page.evaluate(() => window.__mocWindowMock.calls.map(c => c.command));
-  expect(commands.indexOf('confirm_workspace')).toBeLessThan(commands.indexOf('finish_open'));
-  expect(commands).not.toContain('choose_vault');
+test('a failed open blocks initial saves',async({page})=>{
+ await installNativeWindowMock(page,{failBackup:true});
+ await expect(page.getByText(/Invalid library/)).toBeVisible();
+ expect(await page.evaluate(()=>window.__mocWindowMock.calls.some(c=>c.args?.request?.op==='save'))).toBe(false);
 });

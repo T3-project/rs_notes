@@ -243,7 +243,7 @@ test('window focus loss, reduced motion and note switching discard the overlay s
   await expect(caret(page)).toBeVisible();
 });
 
-test('scrolling clips the caret and trash documents keep native rendering', async ({ page }) => {
+test('scrolling clips the caret and archived documents keep native rendering', async ({ page }) => {
   await body(page).fill(Array.from({ length: 60 }, (_, i) => `Dòng ghi chú ${i + 1}`).join('\n'));
   await body(page).evaluate(element => {
     const editor = (element as HTMLElement & { editor: Editor }).editor;
@@ -256,9 +256,9 @@ test('scrolling clips the caret and trash documents keep native rendering', asyn
   await expect(caret(page)).toBeVisible();
 
   await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Chuyển vào thùng rác', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Lưu trữ', exact: true }).click();
   await expect(page.locator('.folder-panel')).toBeVisible();
-  await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Thùng rác/ }).click();
+  await page.getByRole('complementary', { name: 'Thư mục' }).getByRole('button', { name: /^Kho lưu trữ/ }).click();
   await page.getByRole('button', { name: /^Thử con trỏ(?:\s|$)/ }).click();
   await expect(body(page)).toHaveAttribute('contenteditable', 'false');
   await expectNativeCaret(page);

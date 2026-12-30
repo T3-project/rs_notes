@@ -1,6 +1,4 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { JSONContent } from '@tiptap/core';
-import type { Workspace } from '../types';
 import { t } from './i18n';
 
 export const imagePattern = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
@@ -60,7 +58,7 @@ export async function loadImage(key: string) {
 }
 
 export async function exportImage(key: string) {
-  if (native) return invoke('export_image', { key });
+  if (native) return invoke('exchange',{request:{op:'image',key}});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(await loadImage(key));
   a.download = 'image.' + key.split('.')[1];
@@ -79,57 +77,4 @@ export async function copyImage(key: string) {
     canvas.toBlob((b) => (b ? resolve(b) : reject(Error('PNG'))))
   );
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-}
-
-export function imageKeys(data: Workspace) {
-  const keys = new Set<string>();
-  const visit = (node: JSONContent) => {
-    if (node.type === 'noteImage') keys.add(node.attrs!.key);
-    node.content?.forEach(visit);
-  };
-  data.notes.forEach((n) => visit(n.content));
-  return keys;
-}
-
-export async function imageData(key: string): Promise<string> {
-  const blob = await loadImage(key);
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
-export async function portableBackup(data: Workspace) {
-  const images: Record<string, string> = {};
-  let length = 0;
-  for (const key of imageKeys(data)) {
-    images[key] = await imageData(key);
-    length += images[key].length;
-    if (length > 64 * 1024 * 1024)
-      throw Error(
-        t('Backup exceeds 64 MiB. Copy the vault folder.', 'Bản sao vượt 64 MiB. Hãy sao chép cả thư mục ghi chú.')
-      );
-  }
-  const result = JSON.stringify(Object.keys(images).length ? { ...data, images } : data);
-  if (new TextEncoder().encode(result).length > 64 * 1024 * 1024)
-    throw Error(
-      t('Backup exceeds 64 MiB. Copy the vault folder.', 'Bản sao vượt 64 MiB. Hãy sao chép cả thư mục ghi chú.')
-    );
-  return result;
-}
-
-export async function restoreImages(data: Workspace & { images?: Record<string, string> }) {
-  for (const key of imageKeys(data)) {
-    const url = data.images?.[key];
-    if (!url) {
-      await loadImage(key);
-      continue;
-    }
-    if (typeof url !== 'string' || !url.startsWith('data:' + mime(key) + ';base64,'))
-      throw Error('Invalid backup image');
-    const bytes = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
-    if ((await saveImage(new Blob([bytes], { type: mime(key) }))) !== key) throw Error('Image checksum mismatch');
-  }
 }

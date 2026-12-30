@@ -3,6 +3,8 @@ import { tone } from './palette';
 import { imagePattern, loadImage } from './images';
 import { t } from './i18n';
 
+export let imageDimensions:Record<string,[number,number]>={};
+export function setImageDimensions(value:typeof imageDimensions){imageDimensions=value}
 export const ink = (name: 'ink' | 'highlight') =>
   Mark.create({
     name,
@@ -109,22 +111,19 @@ export const noteImage = Node.create({
         caption.textContent = node.attrs.caption;
         dom.append(caption);
       }
-      let url = '',
-        disposed = false;
-      loadImage(node.attrs.key)
-        .then((blob) => {
-          if (!disposed) img.src = url = URL.createObjectURL(blob);
-        })
-        .catch(() => {
-          img.alt = t('Missing image', 'Thiếu tệp ảnh') + ' · ' + img.alt;
-        });
-      return {
-        dom,
-        destroy() {
-          disposed = true;
-          if (url) URL.revokeObjectURL(url);
-        },
-      };
+      const size=imageDimensions[node.attrs.key];
+      if(size)img.style.aspectRatio=size.join(' / ');
+      let url='',version=0;
+      const clear=()=>{version++;if(url){img.removeAttribute('src');URL.revokeObjectURL(url);url=''}};
+      const observer=new IntersectionObserver(([entry])=>{
+        if(!entry.isIntersecting){clear();return}
+        const v=++version;
+        loadImage(node.attrs.key).then(blob=>{
+          if(v===version)img.src=url=URL.createObjectURL(blob);
+        }).catch(()=>{img.alt=t('Missing image','Thiếu ảnh')});
+      },{rootMargin:'600px'});
+      observer.observe(img);
+      return {dom,destroy(){observer.disconnect();clear()} };
     };
   },
 });

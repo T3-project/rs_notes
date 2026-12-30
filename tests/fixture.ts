@@ -7,7 +7,7 @@ export function withLibrary(language: 'vi' | 'en') {
     page: async ({ page }, use) => {
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.addInitScript(({language, snapshot}) => {
-        if (!localStorage.getItem('notes.workspace.v2')) localStorage.setItem('notes.workspace.v2', snapshot);
+        if (!localStorage.getItem('notes.demo.v3')) localStorage.setItem('notes.demo.v3', snapshot);
         if (!localStorage.getItem('notes.language.v2')) localStorage.setItem('notes.language.v2', language);
       }, {language, snapshot:JSON.stringify(initialWorkspace(language))});
       await use(page);

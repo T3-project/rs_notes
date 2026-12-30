@@ -1,28 +1,69 @@
 import type { JSONContent } from '@tiptap/core';
+import type { Filters, SortOrder } from './lib/model';
 
-export interface Folder { id: string; name: string }
-
-export interface Tag { id: string; name: string; color: number; shade?: number }
-
-export interface Note {
-  tagIds?: string[];
+export interface Folder {
+  id: string;
+  name: string;
+  count?: number;
+}
+export interface Tag extends Folder {
+  color: number;
+  shade?: number;
+}
+export interface LibraryInfo {
+  folders: Folder[];
+  tags: Tag[];
+  live: number;
+  pinned: number;
+  archived: number;
+  untagged: number;
+}
+export interface NoteSummary {
   id: string;
   folderId: string;
   title: string;
-  content: JSONContent;
-  plainText: string;
+  tagIds: string[];
+  preview: string;
+  pinned: boolean;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  pinned: boolean;
-  deletedAt: string | null;
+  revision: number;
 }
-
-export interface Workspace {
-  tags?: Tag[];
-  version: 1;
-  folders: Folder[];
-  notes: Note[];
+export interface NoteDocument extends NoteSummary {
+  content: JSONContent;
 }
-
-export type View = 'untagged' | `tag:${string}` | 'all' | 'pinned' | 'trash' | `folder:${string}`;
+export interface NoteEdit {
+  title?: string;
+  content?: () => JSONContent;
+}
+export interface OpenNote {
+  note: NoteDocument;
+  dimensions: Record<string, [number, number]>;
+}
+export type View = 'all' | 'pinned' | 'archive' | 'untagged' | `folder:${string}`;
 export type SaveStatus = 'saved' | 'saving' | 'error';
+export interface NoteQuery {
+  view: View;
+  sort: SortOrder;
+  query: string;
+  filters: Filters;
+  linksTo?: string;
+}
+export interface NotePage {
+  items: NoteSummary[];
+  total: number;
+  offset: number;
+  index?: number | null;
+}
+export interface Move {
+  id: string;
+  from: string;
+  token: number;
+}
+export type BatchOperation =
+  | { op: 'move'; ids: string[]; target: string }
+  | { op: 'undo'; moves: Move[] }
+  | { op: 'pin'; ids: string[]; value: boolean }
+  | { op: 'assign'; ids: string[]; add?: string; remove?: string }
+  | { op: 'duplicate' | 'delete' | 'archive' | 'unarchive'; ids: string[] };

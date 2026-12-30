@@ -107,22 +107,22 @@ test('both columns slide, become inert when closed, and honor reduced motion', a
   await expect(list).toHaveCSS('margin-left', '0px');
 });
 
-test('large libraries keep group labels and selection across unmounted rows', async ({ page }) => {
+test('large libraries keep preview and selection across unmounted rows', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('Note title')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('notes.workspace.v2'))).toBeTruthy();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('notes.demo.v3'))).toBeTruthy();
   await page.evaluate(() => {
-    const key = 'notes.workspace.v2';
+    const key = 'notes.demo.v3';
     const data = JSON.parse(localStorage.getItem(key)!);
     data.notes = Array.from({ length: 500 }, (_, i) => ({
-      ...data.notes[0], id: 'note-' + i, title: 'Entry ' + i, pinned: false, deletedAt: null,
+      ...data.notes[0], id: 'note-' + i, title: 'Entry ' + i, pinned: false, archivedAt: null,
     }));
     localStorage.setItem(key, JSON.stringify(data));
   });
   await page.reload();
   const list = page.locator('.notes-scroll');
   await expect(list).toHaveAttribute('data-count', '500');
-  await expect(list.locator('h2').first()).toBeVisible();
+  await expect(list.locator('.card-preview').first()).toBeVisible();
   expect(await list.locator('.note-row').count()).toBeLessThan(100);
   await list.locator('.note-card').first().click();
   await list.evaluate(el => { el.scrollTop = el.scrollHeight; });

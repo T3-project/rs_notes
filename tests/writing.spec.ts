@@ -13,29 +13,15 @@ test.beforeEach(async ({ page }) => {
   await expect(title(page)).toBeVisible();
 });
 
-test('New note and Ctrl+N reuse the active blank note only', async ({ page }) => {
-  const create = button(page, 'New note (Ctrl+N)');
-  const cards = page.locator('.note-card');
-  await page.locator('.folder-items .nav-item').first().click();
-  await create.dblclick();
-  await expect(cards).toHaveCount(2);
-  const original = await body(page).elementHandle();
-  await body(page).click();
-  await page.keyboard.press('Control+n');
-  await expect(title(page)).toBeFocused();
-  expect(await original!.evaluate(el => el.isConnected)).toBe(true);
-  await expect(cards).toHaveCount(2);
-  await title(page).fill('Title only');
-  await create.click();
-  await expect(cards).toHaveCount(3);
-  await body(page).fill('Body only');
-  await page.keyboard.press('Control+n');
-  await expect(cards).toHaveCount(4);
-  await create.click();
-  await expect(cards).toHaveCount(4);
-  await expect(title(page)).toBeFocused();
-});
 
+test('Ctrl+N creates distinct notes in the open folder',async({page})=>{
+ await page.locator('[data-folder-target=personal]').click();
+ await expect(page.locator('.note-card')).toHaveCount(2);
+ await page.keyboard.press('Control+n');await expect(title(page)).toBeFocused();
+ await expect(page.locator('.note-card')).toHaveCount(3);
+ await page.keyboard.press('Control+n');await expect(page.locator('.note-card')).toHaveCount(4);
+ await expect(page.locator('.editor-location')).toContainText('Personal');
+});
 test('click a tag below the title to replace just that tag and keep the note open', async ({ page }) => {
   const chips = page.locator('.note-tags button:not([aria-label])');
   const original = await title(page).innerText();
@@ -44,6 +30,7 @@ test('click a tag below the title to replace just that tag and keep the note ope
     await action(page, 'New tag…');
     await page.getByLabel('Tag name').fill(name);
     await button(page, 'Save').click();
+    await expect(chips.last()).toHaveText(name);
   }
   await chips.last().click({ button: 'right' });
   await action(page, 'Remove from note');
@@ -168,7 +155,7 @@ test('colors persist and [[ creates a linked note with backlink across rename', 
   await expect(title(page)).toHaveText('Sau đổi tên');
 });
 
-test('file, clipboard, drop, resize, caption, preview, export, restore and remove images', async ({ page }) => {
+test('file, clipboard, drop, resize, caption, preview, PDF preview and remove images', async ({ page }) => {
   await page.locator('.folder-items .nav-item').first().click();
   await page.keyboard.press('Control+n');
   await title(page).fill('Ảnh');
@@ -225,23 +212,14 @@ test('file, clipboard, drop, resize, caption, preview, export, restore and remov
   await page.locator('.note-card').filter({ hasText: 'Ảnh' }).first().click();
   await expect(body(page).locator('.note-image')).toHaveCount(3);
   await expect(img).toBeVisible();
-  const download = page.waitForEvent('download');
-  await page.keyboard.press('Control+Shift+e');
-  await page.getByRole('button', { name: /json/i }).click();
-  const stream = await (await download).createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const part of stream) chunks.push(Buffer.from(part));
-  const buffer = Buffer.concat(chunks);
-  expect(Object.keys(JSON.parse(buffer.toString()).images)).toHaveLength(1);
-  await img.click({ button: 'right' });
-  await action(page, 'Remove');
-  await expect(body(page).locator('.note-image')).toHaveCount(2);
-  await page
-    .locator('input[accept^=".json"]')
-    .setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer });
-  await expect(page.locator('.note-card').filter({ hasText: 'Ảnh' })).toHaveCount(2);
-});
 
+  await page.keyboard.press('Control+Shift+e');
+  await button(page,'Preview').click();
+  await expect(page.locator('.print-preview img')).toHaveCount(3);
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+  await img.click({button:'right'});await action(page,'Remove');
+  await expect(body(page).locator('.note-image')).toHaveCount(2);
+});
 test('explicit menu actions navigate submenus and preserve copied note IDs after moving', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
   const desk = page.getByRole('button', { name: /^New desk setup / });
@@ -254,7 +232,7 @@ test('explicit menu actions navigate submenus and preserve copied note IDs after
   await expect(link).toHaveText('New desk setup');
   await desk.click({ button: 'right' });
   await action(page, 'Move to folder…');
-  await action(page, 'Notes');
+  await page.getByRole('dialog').getByText('Notes',{exact:true}).click();await desk.click();
   await expect(title(page)).toHaveText('New desk setup');
   await desk.press('F2');
   await expect(title(page)).toBeFocused();
@@ -266,10 +244,10 @@ test('explicit menu actions navigate submenus and preserve copied note IDs after
   await action(page, 'Open note');
   await expect(title(page)).toHaveText('Renamed');
   await page.locator('.note-card[aria-current=true]').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Export note…' }).press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: 'Markdown (.md)' })).toBeFocused();
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('menuitem', { name: 'Export note…' })).toBeVisible();
+
+  await action(page,'Export…');
+  await expect(page.getByLabel('Format',{exact:true})).toHaveValue('pdf');
+  await page.keyboard.press('Escape');
 });
 
 test('insert, edit and remove internal and web links, table context menu', async ({ page }) => {

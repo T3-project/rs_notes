@@ -2,18 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function seed(page: Page, count=4) {
   await page.addInitScript(size => {
-    const key = 'notes.workspace.v2';
+    const key = 'notes.demo.v3';
     if (localStorage.getItem(key)) return;
     const notes = Array.from({length:size}, (_,i) => ({
       id:i ? 'id'+i : 'welcome', title:i ? 'Target '+i : 'Source',
       folderId: i===2 ? 'other' : 'test', tagIds:i===0?['red','blue']:i===1?['red']:i===2?['blue']:[],
       createdAt:new Date(2026,0,3,0,5).toISOString(), updatedAt:new Date(2026,5,3).toISOString(),
-      plainText:'', pinned:false, deletedAt:null,
+      plainText:'', pinned:false, archivedAt:null, revision:1,
       content:{type:'doc',content:[{type:'paragraph',content:i ? [{type:'text',text:'Secret body '+i}] :
         [{type:'noteLink',attrs:{id:'id'+(size-1),label:'Last'}},{type:'noteLink',attrs:{id:'id2',label:'Across'}}]}]},
     }));
     localStorage.setItem(key,JSON.stringify({
-      version:1,folders:[{id:'test',name:'Test'},{id:'other',name:'Khác'}],
+      version:1,folders:[{id:'quicknotes',name:'QuickNotes'},{id:'test',name:'Test'},{id:'other',name:'Khác'}],
       tags:[{id:'red',name:'Alpha',color:0},{id:'blue',name:'Bravo',color:5}],notes,
     }));
   },count);
@@ -78,11 +78,11 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await red.click();
   await blue.click();
   await page.keyboard.press('Control+n');
-  await expect(page.getByText('Open a folder to create a note.')).toBeVisible();
+  await expect(page.locator('.editor-location').getByText('QuickNotes')).toBeVisible();
   await expect(cards(page)).toHaveCount(1);
   await expect(page.locator('.note-tags')).toContainText('Alpha');
   await expect(page.locator('.note-tags')).toContainText('Bravo');
-  await expect(page.getByLabel('Note title')).toHaveText('Source');
+  await expect(page.getByLabel('Note title')).toHaveText('');
   await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
   await expect(page.locator('.matches')).toContainText('No notes found');
@@ -96,41 +96,24 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await dialog.getByLabel('Created to').fill('2026-01-03');
   await dialog.getByRole('button',{name:'Search',exact:true}).click();
   await expect(cards(page)).toHaveCount(3);
-  await expect(cards(page).first()).not.toContainText('Secret');
+  await expect(cards(page).first()).toContainText('Secret');
 });
 
-test('a failed permanent deletion cannot leak into autosave, old Trash remains restorable', async ({page})=>{
-  await seed(page);
-  await cards(page).nth(1).click({button:'right'});
-  await page.getByRole('menuitem',{name:'Move to Trash'}).click();
-  await expect(cards(page)).toHaveCount(3);
-  await page.locator('.folder-row').filter({hasText:'Test'}).click({button:'right'});
-  await page.getByRole('menuitem',{name:'Delete folder'}).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio',{name:'Delete permanently'}).check();
-  await expect(dialog).toContainText('One note already in Trash');
-  await expect(dialog).toContainText('Permanently delete 2 notes');
-  await failNextWrite(page);
-  const confirm = dialog.getByRole('button',{name:'Delete permanently'});
-  await confirm.click();
-  await expect(page.locator('.toast')).toContainText('disk full');
-  await expect(dialog).toBeVisible();
-  await expect(cards(page)).toHaveCount(3);
-  await confirm.click();
-  await expect(cards(page)).toHaveCount(1);
-  await page.reload();
-  await page.locator('.trash-nav').click();
-  await expect(cards(page)).toHaveCount(1);
-  await page.getByRole('button',{name:'Restore',exact:true}).click();
-  await expect(heading(page)).toHaveText('Khác');
-  await expect(cards(page)).toHaveCount(2);
-});
 
+test('failed deletion keeps the note available for retry',async({page})=>{
+ await seed(page);await cards(page).last().click({button:'right'});
+ await page.getByRole('menuitem',{name:'Delete permanently'}).click();
+ const dialog=page.getByRole('dialog');await expect(dialog).toContainText('Broken links · 1');
+ await failNextWrite(page);const confirm=dialog.getByRole('button',{name:'Delete permanently'});
+ await confirm.click();await expect(page.locator('.toast')).toContainText('disk full');
+ await expect(cards(page)).toHaveCount(4);await confirm.click();await expect(cards(page)).toHaveCount(3);
+ await page.reload();await expect(cards(page)).toHaveCount(3);
+});
 async function failNextWrite(page:Page) {
   await page.evaluate(()=>{
     const save = Storage.prototype.setItem;
     Storage.prototype.setItem = function(key,value) {
-      if (key === 'notes.workspace.v2') {
+      if (key === 'notes.demo.v3') {
         Storage.prototype.setItem = save;
         throw new Error('disk full');
       }
@@ -139,22 +122,15 @@ async function failNextWrite(page:Page) {
   });
 }
 
-test('retrying a failed import adds exactly one set of copies',async ({page})=>{
-  await seed(page);
-  const source = await page.evaluate(()=>localStorage.getItem('notes.workspace.v2')!);
-  const input = page.locator('input[accept=".json,application/json"]');
-  const file = {name:'copy.json',mimeType:'application/json',buffer:Buffer.from(source)};
-  await page.locator('.settings-button').click();
-  await failNextWrite(page);
-  await input.setInputFiles(file);
-  await expect(page.locator('.toast')).toContainText('disk full');
-  await expect(cards(page)).toHaveCount(4);
-  await input.setInputFiles(file);
-  await expect(cards(page)).toHaveCount(8);
-  await page.reload();
-  await expect(cards(page)).toHaveCount(8);
-});
 
+test('failed drop shows no success or undo action',async({page})=>{
+ await seed(page);await failNextWrite(page);
+ const dest=page.locator('[data-folder-target=other]');
+ await cards(page).first().dragTo(dest);
+ await expect(page.locator('.toast')).toContainText('disk full');
+ await expect(page.locator('.toast-action')).toHaveCount(0);
+ await expect(page.locator('.editor-location')).toContainText('Test');
+});
 test('extended shades survive reload with a legacy fallback',async ({page})=>{
   await seed(page);
   await page.getByRole('button',{name:'Add tag',exact:true}).click();
@@ -164,7 +140,7 @@ test('extended shades survive reload with a legacy fallback',async ({page})=>{
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.locator('.save-state')).toHaveText('Saved');
   await page.reload();
-  const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('notes.workspace.v2')!));
+  const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('notes.demo.v3')!));
   expect(data.tags[2]).toMatchObject({name:'Slate sample',shade:23,color:5});
   await expect(tag(page,'Slate sample')).toBeVisible();
 });
@@ -172,10 +148,10 @@ test('extended shades survive reload with a legacy fallback',async ({page})=>{
 test('20,000 compact records stay windowed and quick search scrolls to the last result',async({page})=>{
   await page.addInitScript(()=>{
     const notes = Array.from({length:20_000},(_,i)=>({
-      id:String(i),title:'Entry '+i,folderId:'f',plainText:'',pinned:false,deletedAt:null,
+      id:String(i),title:'Entry '+i,folderId:'f',plainText:'',pinned:false,archivedAt:null, revision:1,
       createdAt:'2026-01-02T00:00:00Z',updatedAt:'2026-01-02T00:00:00Z',content:{type:'doc',content:[{type:'paragraph'}]},
     }));
-    localStorage.setItem('notes.workspace.v2',JSON.stringify({version:1,folders:[{id:'f',name:'F'}],notes}));
+    localStorage.setItem('notes.demo.v3',JSON.stringify({version:1,folders:[{id:'f',name:'F'}],notes}));
   });
   await page.goto('/');
   await expect(page.locator('.notes-scroll')).toHaveAttribute('data-count','20000',{timeout:15000});
@@ -200,16 +176,51 @@ test('duplicating linked notes rebinds only internal targets',async ({page})=>{
   await expect(page.getByLabel('Note title')).toHaveText('Target 2');
 });
 
-test('linked Trash is read-only and unavailable targets leave the source open',async ({page})=>{
+test('linked archive is read-only and unavailable targets leave the source open',async ({page})=>{
   await seed(page);
   await cards(page).last().click({button:'right'});
-  await page.getByRole('menuitem',{name:'Move to Trash'}).click();
+  await page.getByRole('menuitem',{name:'Archive'}).click();
   await page.locator('[data-note-id]').first().click();
   await expect(page.locator('.trash-banner')).toBeVisible();
   await page.locator('.trash-banner .danger').click();
-  await page.getByRole('dialog').getByText('Delete permanently',{exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Delete permanently',exact:true}).click();
   await page.locator('.folder-navigation').getByText('All notes').click();
   await page.locator('[data-note-id]').first().click();
-  await expect(page.locator('.toast')).toContainText('unavailable');
+  await expect(page.locator('.toast')).toContainText('Note not found');
   await expect(page.getByLabel('Note title')).toHaveText('Source');
+});
+
+test('dragging across search result pages keeps the query, group and source folders on undo', async ({ page }) => {
+  await seed(page, 325);
+  await page.getByLabel('Search notes').fill('Target');
+  await page.getByRole('option', { name: /Show all results/ }).click();
+  const list = page.locator('.notes-scroll');
+  await expect(list).toHaveAttribute('data-count', '324');
+  await cards(page).nth(1).click({ modifiers: ['Control'] });
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const last = cards(page).filter({ hasText: 'Target 324' });
+  await expect(last).toBeInViewport();
+  await last.click({ modifiers: ['Control'] });
+  await last.dragTo(page.locator('[data-folder-target=quicknotes]'));
+  await expect(page.locator('.toast')).toContainText('Moved 3');
+  await expect(list).toHaveAttribute('data-count', '324');
+  const folders = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('notes.demo.v3')!).notes
+      .filter((n: { id: string }) => ['id1', 'id2', 'id324'].includes(n.id))
+      .map((n: { folderId: string }) => n.folderId)
+  );
+  await expect.poll(folders).toEqual(['quicknotes', 'quicknotes', 'quicknotes']);
+  await page.locator('.toast').getByText('Undo').click();
+  await expect.poll(folders).toEqual(['test', 'other', 'test']);
+});
+
+test('moving the current note out of a folder selects the next visible one', async ({ page }) => {
+  await seed(page);
+  await page.locator('[data-folder-target=test]').click();
+  await expect(heading(page)).toHaveText('Test');
+  await cards(page).first().dragTo(page.locator('[data-folder-target=quicknotes]'));
+  await expect(page.locator('.toast')).toContainText('Moved 1');
+  await expect(heading(page)).toHaveText('Test');
+  await expect(page.getByLabel('Note title')).toHaveText('Target 1');
+  await expect(cards(page)).toHaveCount(2);
 });

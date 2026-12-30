@@ -1,124 +1,47 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, test, expect, vi } from 'vitest';
+import { newNote } from './model';
 import { SaveQueue } from './save-queue';
-
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
-
-describe('SaveQueue persistence ordering', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it('debounces typing and persists the latest snapshot rather than every intermediate keystroke', async () => {
-    const write = vi.fn(async (_value: string) => {});
-    const status = vi.fn();
-    const queue = new SaveQueue(write, status, 350);
-
-    queue.schedule('M');
-    await vi.advanceTimersByTimeAsync(100);
-    queue.schedule('Mộc');
-    await vi.advanceTimersByTimeAsync(349);
-    expect(write).not.toHaveBeenCalled();
-    expect(queue.hasPending).toBe(true);
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(write).toHaveBeenCalledExactlyOnceWith('Mộc');
-    expect(status).toHaveBeenLastCalledWith('saved');
-    expect(queue.hasPending).toBe(false);
-  });
-
-  it('serializes writes and makes a close-time flush wait for the newest pending data', async () => {
-    const first = deferred();
-    const last = deferred();
-    let concurrent = 0;
-    let maximumConcurrent = 0;
-    const write = vi.fn(async (value: string) => {
-      concurrent += 1;
-      maximumConcurrent = Math.max(maximumConcurrent, concurrent);
-      await (value === 'first' ? first.promise : last.promise);
-      concurrent -= 1;
-    });
-    const status = vi.fn();
-    const queue = new SaveQueue(write, status, 20);
-
-    queue.schedule('first');
-    const initialFlush = queue.flush();
-    queue.schedule('middle');
-    queue.schedule('latest');
-    const closeFlush = queue.flush();
-    expect(closeFlush).toBe(initialFlush);
-
-    // Even a fired debounce timer must not start a competing database write.
-    await vi.advanceTimersByTimeAsync(20);
-    expect(write.mock.calls.map(([value]) => value)).toEqual(['first']);
-    first.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(write.mock.calls.map(([value]) => value)).toEqual(['first', 'latest']);
-    expect(queue.hasPending).toBe(true);
-
-    last.resolve();
-    await closeFlush;
-    expect(maximumConcurrent).toBe(1);
-    expect(queue.hasPending).toBe(false);
-    expect(status).toHaveBeenLastCalledWith('saved');
-  });
-
-  it('keeps a failed snapshot available for a manual retry', async () => {
-    const write = vi.fn<(value: string) => Promise<void>>()
-      .mockRejectedValueOnce(new Error('disk full'))
-      .mockResolvedValueOnce(undefined);
-    const status = vi.fn();
-    const queue = new SaveQueue(write, status);
-
-    queue.schedule('important note');
-    await expect(queue.flush()).rejects.toThrow('disk full');
-    expect(queue.hasPending).toBe(true);
-    expect(status).toHaveBeenLastCalledWith('error', 'disk full');
-
-    await queue.flush();
-    expect(write.mock.calls.map(([value]) => value)).toEqual(['important note', 'important note']);
-    expect(queue.hasPending).toBe(false);
-    expect(status).toHaveBeenLastCalledWith('saved');
-  });
-
-  it('does not resurrect old content when a newer snapshot arrives during a failed write', async () => {
-    const first = deferred();
-    const write = vi.fn<(value: string) => Promise<void>>()
-      .mockImplementationOnce(() => first.promise)
-      .mockResolvedValue(undefined);
-    const queue = new SaveQueue(write, vi.fn());
-
-    queue.schedule('old content');
-    const rejection = expect(queue.flush()).rejects.toThrow('database locked');
-    queue.schedule('new content');
-    first.reject(new Error('database locked'));
-    await rejection;
-    expect(queue.hasPending).toBe(true);
-
-    await queue.flush();
-    expect(write.mock.calls.map(([value]) => value)).toEqual(['old content', 'new content']);
-    expect(queue.hasPending).toBe(false);
-  });
-
-  it('allows subsequent editing to retry after an autosave failure', async () => {
-    const write = vi.fn<(value: string) => Promise<void>>()
-      .mockRejectedValueOnce(new Error('temporary write failure'))
-      .mockResolvedValue(undefined);
-    const status = vi.fn();
-    const queue = new SaveQueue(write, status, 50);
-
-    queue.schedule('first version');
-    await vi.advanceTimersByTimeAsync(50);
-    expect(status).toHaveBeenLastCalledWith('error', 'temporary write failure');
-    expect(queue.hasPending).toBe(true);
-
-    queue.schedule('version after retry');
-    await vi.advanceTimersByTimeAsync(50);
-    expect(write.mock.calls.map(([value]) => value)).toEqual(['first version', 'version after retry']);
-    expect(queue.hasPending).toBe(false);
-    expect(status).toHaveBeenLastCalledWith('saved');
-  });
+afterEach(() => vi.useRealTimers());
+test('lazy snapshots, IME and dragging suppress commits', async () => {
+  vi.useFakeTimers();
+  const read = vi.fn(() => newNote('q').content),
+    write = vi.fn(async () => 2);
+  const q = new SaveQueue(write, vi.fn(), vi.fn());
+  q.composing = true;
+  q.edit(newNote('q'), { content: read });
+  await vi.advanceTimersByTimeAsync(5000);
+  q.composing = false;
+  q.dragging = true;
+  q.schedule();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(read).not.toHaveBeenCalled();
+  q.dragging = false;
+  q.schedule();
+  await vi.advanceTimersByTimeAsync(350);
+  expect(write).toHaveBeenCalledTimes(1);
+});
+test('keeps changes after failure, retries and serializes late edits by revision', async () => {
+  const n = newNote('q');
+  const write = vi.fn(async (data: typeof n) => data.revision + 1).mockRejectedValueOnce(Error('disk full'));
+  const q = new SaveQueue(write, vi.fn(), vi.fn());
+  q.edit(n, { title: 'draft' });
+  await expect(q.flush()).rejects.toThrow('disk full');
+  expect(q.pending).toBe(true);
+  const first = q.flush();
+  q.edit(n, { title: 'newer' });
+  await first;
+  await q.flush();
+  expect(write.mock.calls[2][0]).toMatchObject({ revision: 2, title: 'newer' });
+  expect(q.pending).toBe(false);
+});
+test('forces a save at five seconds while typing', async () => {
+  vi.useFakeTimers();
+  const write = vi.fn(async () => 2);
+  const q = new SaveQueue(write, vi.fn(), vi.fn()),
+    n = newNote('q');
+  for (let i = 0; i < 20; i++) {
+    q.edit(n, { title: String(i) });
+    await vi.advanceTimersByTimeAsync(250);
+  }
+  expect(write).toHaveBeenCalledTimes(1);
 });

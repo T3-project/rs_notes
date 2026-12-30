@@ -25,7 +25,8 @@ import { normalizeSearch, creationTime } from '../lib/model';
 import { palette, tone, colorName } from '../lib/palette';
 import { saveImage, copyImage, exportImage, loadImage } from '../lib/images';
 import { editorActions } from './editor-actions';
-import type { Note } from '../types';
+import { getNote, queryPage } from '../lib/storage';
+import type { NoteSummary as Note } from '../types';
 import type { Action } from './ActionMenu';
 
 export interface WritingTools {
@@ -68,7 +69,7 @@ function candidates(tools: WritingTools, id: string, s: Suggestion) {
   const folder = tools.notes.find(n=>n.id===id)?.folderId;
   const words = normalizeSearch(s.query).split(/[\s/]+/).filter(Boolean);
   const matches = tools.notes.filter(n=>{
-    if (n.deletedAt || n.id === id) return false;
+    if (n.archivedAt || n.id === id) return false;
     const path = normalizeSearch(locationOf(tools,n));
     return words.every(word=>path.includes(word));
   }).sort((a,b)=>Number(b.folderId===folder)-Number(a.folderId===folder));
@@ -99,6 +100,24 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     document.addEventListener('keydown', guard, true);
     return () => document.removeEventListener('keydown', guard, true);
   }, [entry, preview, editor]);
+  const [extra,setExtra]=useState<Note[]>([]);
+  useEffect(()=>{
+    let active=true;
+    if(!suggest){setExtra([]);return}
+    const term=suggest.query.split('/').pop()!.trim();
+    const limit=suggest.limit??20;
+    void (async()=>{
+      const rows:Note[]=[];
+      do{
+        const page=await queryPage({view:'all',sort:'created',filters:{tags:[],field:'title'},query:term},rows.length);
+        rows.push(...page.items);
+        if(!active||rows.length>=page.total||!page.items.length)break;
+      }while(rows.length<=limit+1);
+      if(active)setExtra(rows);
+    })().catch(console.error);
+    return ()=>{active=false};
+  },[suggest?.query,suggest?.limit]);
+  if(suggest)tools={...tools,notes:[...new Map([...tools.notes,...extra].map(n=>[n.id,n])).values()]};
   const latest = useRef({ tools, suggest });
   latest.current = { tools, suggest };
   const warn = (error: unknown) => latest.current.tools.warn(String(error));
@@ -205,7 +224,14 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       const image = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'));
       const link = /^#note-([^\s]+)$/.exec(e.clipboardData?.getData('text/plain') ?? '');
       const note =
-        link && latest.current.tools.notes.find((n) => !n.deletedAt && encodeURIComponent(n.id) === link[1]);
+        link && latest.current.tools.notes.find((n) => !n.archivedAt && encodeURIComponent(n.id) === link[1]);
+      if(link&&!image&&!note){
+        e.preventDefault();e.stopImmediatePropagation();
+        const pos=editor.state.selection.from;
+        void getNote(decodeURIComponent(link[1])).then(({note})=>{
+          if(!editor.isDestroyed&&editor.isEditable)editor.commands.insertContentAt(pos,{type:'noteLink',attrs:{id:note.id,label:titleOf(note)}});
+        }).catch(warn);return
+      }
       if (!image && !note) return;
       e.preventDefault();
       e.stopImmediatePropagation();

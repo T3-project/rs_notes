@@ -1,0 +1,94 @@
+.paged .note-row,
+.paged .note-card {
+  height: calc(100% - 2px);
+}
+.paged .note-card {
+  gap: 0;
+  user-select: none;
+  touch-action: pan-y;
+  overflow: hidden;
+}
+.paged .card-preview,
+.paged .card-folder {
+  font-size: var(--p-font-preview);
+  color: var(--muted);
+  line-height: 18px;
+  overflow: hidden;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.paged .card-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-height: 36px;
+  margin-block: 2px;
+}
+.paged .card-folder {
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drag-note {
+  z-index: 99999;
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--raised, var(--p-surface));
+  box-shadow: 0 6px 24px #0003;
+  border: 1px solid var(--accent, currentColor);
+  font-size: 14px;
+}
+.drag-note.invalid {
+  opacity: 0.7;
+}
+.drag-note.invalid:before {
+  content: '⊘ ';
+  color: #df553f;
+}
+.app-shell [data-folder-target].drop-active {
+  background: var(--p-selection);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.welcome {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+}
+.stats,
+.options,
+.print-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 14px;
+  font-size: 13px;
+}
+.options h3,
+.print-options .full {
+  grid-column: 1/-1;
+}
+.dialog select {
+  max-width: 100%;
+  background: var(--raised);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px;
+}
+.dialog input[type='checkbox'] {
+  accent-color: var(--accent);
+  margin-right: 6px;
+}
+.toast .toast-action {
+  white-space: nowrap;
+}

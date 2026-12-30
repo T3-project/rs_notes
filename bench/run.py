@@ -1,5 +1,10 @@
 """Run under Xvfb and an isolated dbus-run-session in a new scratch directory."""
+from compression import zstd
 import hashlib
+import sqlite3
+import struct
+import zlib
+import uuid
 import json
 import os
 from pathlib import Path
@@ -22,37 +27,66 @@ def emit(**data):
     print(encode(data).decode(), flush=True)
 
 
-def fixture(root, size, metadata=".notes"):
-    n = {'heavy': 1000, 'rich': 100}.get(size) or int(size)
-    notes, docs = [], []
-    (root / metadata).mkdir(parents=True)
-    (root / 'Notes').mkdir()
+def image(db):
+    # One uncompressed 4K PNG. Multiple notes reference the same BLOB.
+    def chunk(name, data):
+        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+    width, height = 3840, 2160
+    scanline = b'\x00' + b'\x88' * width
+    png = (b'\x89PNG\r\n\x1a\n' +
+           chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0)) +
+           chunk(b'IDAT', zlib.compress(scanline * height, level=0)) + chunk(b'IEND', b''))
+    key = hashlib.sha256(png).hexdigest() + '.png'
+    db.execute('INSERT INTO assets VALUES(?,?,?,?)', (key, width, height, png))
+    return key
+
+
+def pack(raw, archived):
+    if len(raw) >= 512:
+        level = 6 if archived else 1
+        body = zstd.compress(raw, level=level)
+        saves_space = len(body) < len(raw) if archived else len(body) * 10 <= len(raw) * 9
+        if saves_space:
+            return level, body
+    return 0, raw
+
+
+def fixture(config,size):
+    n=int(size)
+    path=config/'library.sqlite3'
+    db=sqlite3.connect(path)
+    db.executescript((base.parent/'src-tauri/src/schema.sql').read_text())
+    db.execute("INSERT INTO library VALUES(?, 'library')",(str(uuid.uuid4()),))
+    db.execute("INSERT INTO preferences VALUES(1, '{}')")
+    live=n if n<100000 else 20000
+    asset = image(db)
     for i in range(n):
-        title = f'Note{i:05}'
-        path = f'Notes/{title}.md'
-        text = ('đặcbiệt ' if not i else '') + 'điện thoại ' + str(i)
-        length = 4096 if not i else (27000 if size == 'heavy' else 256)
-        text += 'a' * (length - len(text.encode()))
-        blocks = [dict(type='paragraph', content=[dict(type='text', text=text)])]
-        md = text + '\n'
-        if size == 'rich':
-            for _ in range(20):
-                cell = dict(type='tableCell', content=[dict(type='paragraph', content=[dict(type='text', text='cell')])])
-                blocks.extend([dict(type='taskList', content=[dict(type='taskItem', attrs=dict(checked=False),
-                    content=[dict(type='paragraph', content=[dict(type='text', text='task')])])]),
-                    dict(type='table', content=[dict(type='tableRow', content=[cell, cell])])])
-                md += '\n- [ ] task\n\n| cell | cell |\n| --- | --- |\n'
-        (root / path).write_bytes(md.encode())
-        notes.append(dict(id=title, folderId='f', title=title, content=dict(type='doc', content=blocks),
-                          plainText=text + ('\ntask\ncell\tcell' * 20 if size == 'rich' else ''),
-                          createdAt=stamp, updatedAt=stamp, pinned=i == 0, deletedAt=None))
-        docs.append(dict(id=title, path=path, markdown=md, external=False))
-    workspace = dict(version=1, folders=[dict(id='f', name='Notes')], notes=notes)
-    raw = encode(dict(workspace=workspace, documents=docs))
-    assert len(encode(workspace)) <= 64 * 1024**2
-    emit(size=size, event='fixture', count=n, snapshot=len(encode(workspace)), index=len(raw),
-         sha256=hashlib.sha256(raw).hexdigest())
-    return raw, n
+        key=f'00000000-0000-4000-9000-{i:012d}'
+        title=f'Note{i:05}'
+        text=('đặcbiệt ' if not i else '')+'điện thoại '+str(i)
+        text+='a'*((4096 if not i else 256)-len(text.encode()))
+        doc=dict(type='doc',content=[dict(type='paragraph',content=[dict(type='text',text=text)])])
+        large = i % 250 == 248
+        if large:
+            line = 'long text ' * 52
+            doc['content'].extend(dict(type='paragraph', content=[dict(type='text', text=line)])
+                                  for _ in range(128))
+            doc['content'].append(dict(type='paragraph', content=[
+                dict(type='noteImage', attrs=dict(key=asset, caption='4K', width=100))]))
+            text += '\n' + (line + '\n') * 128 + '4K'
+        raw=encode(doc)
+        level, body = pack(raw, i >= live)
+        db.execute("INSERT INTO notes(id,folder,title,folded,preview,created,updated,pinned,archived) VALUES(?,?,?,?,?,?,?,?,?)",
+                   (key,'quicknotes',title,title.lower(),text[:160],stamp,stamp,i==0,stamp if i>=live else None))
+        db.execute('INSERT INTO note_documents VALUES(?,?,?,?)',(key,level,len(raw),body))
+        if large:
+            db.execute('INSERT INTO note_assets VALUES(?,?)', (key, asset))
+        if i<live:
+            db.execute("INSERT INTO note_search(rowid,body) VALUES(?,?)",(i+1,text.lower().replace('đặcbiệt','dacbiet').replace('điện thoại','dien thoai')))
+    db.commit()
+    db.close()
+    emit(size=size,event='fixture',count=n,active=live,bytes=path.stat().st_size)
+    return path,live
 
 
 def pss(pid):
@@ -84,7 +118,7 @@ def launch(home, cycles, size, trial, n):
                 row = json.loads(line[6:])
                 if row['event'] == 'ready':
                     row.update(elapsed=elapsed, pssKiB=pss(proc.pid))
-                if row['event'] in ('idle5', 'idle60'):
+                if row['event'] in ('idle1','idle5', 'idle60'):
                     row.update(memoryKiB=pss(proc.pid))
                 emit(size=size, trial=trial, **row)
                 if row['event'] == 'error':
@@ -102,34 +136,20 @@ def launch(home, cycles, size, trial, n):
                 proc.wait(timeout=10)
 
 
-def run(size, repeats, cycles):
-    if size not in ('rich', 'heavy') and not (size.isdecimal() and 0 < int(size) <= 20000):
-        raise ValueError(size)
-    home = Path(os.environ.get('NOTES_DATA', scratch)) / ('profile-' + size)
+def run(size,repeats,cycles):
+    home=Path(os.environ.get('NOTES_DATA',scratch))/('profile-'+size)
     home.mkdir(mode=0o700)
     (home/'run').mkdir(mode=0o700)
-    config = home/'.local/share/Notes'
+    config=home/'.local/share/Notes'
     config.mkdir(parents=True)
-    root = home/'vault'
-    raw, n = fixture(root, size)
-    (config/'vault.json').write_bytes(encode(dict(root=str(root))))
-    index = root/'.notes/workspace.json'
-    first = root/'Notes/Note00000.md'
-    original = first.read_bytes()
-    for trial in range(-3, repeats):
-        index.write_bytes(raw)
-        first.write_bytes(original)
-        edits = cycles if trial >= 0 else 0
-        launch(home, edits, size, trial, n)
-        if not edits:
-            assert index.read_bytes() == raw
-        else:
-            changed = json.loads(index.read_bytes())
-            note = changed['workspace']['notes'][0]
-            assert note['id'] == 'Note00000'
-            assert note['plainText'].count('x') == edits
-            assert first.read_bytes().count(b'x') == edits
-    emit(event='verified', size=size)
+    path,n=fixture(config,size)
+    for trial in range(-3,repeats):
+        launch(home,cycles if trial>=0 else 0,size,trial,n)
+        db=sqlite3.connect(path)
+        codec,data=db.execute('SELECT codec,body FROM note_documents JOIN notes ON id=note WHERE pinned').fetchone()
+        assert json.loads(zstd.decompress(data) if codec else data)['content'][0]['content'][0]['text'].count('x')==max(0,trial+1)*cycles
+        db.close()
+    emit(event='verified',size=size)
 
 
 if __name__ == '__main__':
