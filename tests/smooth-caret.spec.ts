@@ -57,6 +57,20 @@ test('caret follows collapsed text selections without changing text or the docum
   await expect(body(page)).toHaveText('Một trang ghi chú riêng của tôi');
 });
 
+test('idle blink yields to typing and stops when the editor loses focus', async ({ page }) => {
+  const visual = caret(page);
+  await expect(visual).toHaveCSS('animation-name', 'none');
+  await expect(visual).toHaveCSS('opacity', '0');
+  await expect(visual).toHaveCSS('opacity', '1');
+  await expect(visual).toHaveCSS('opacity', '0');
+  await page.keyboard.insertText('!');
+  await expect(visual).toHaveCSS('opacity', '1');
+  await expectCaretAtSelection(page);
+  await body(page).blur();
+  await expectNativeCaret(page);
+  await expect(visual).toHaveAttribute('data-blink-off', 'false');
+});
+
 test('continuous typing stays immediate while the caret follows and catches up', async ({ page }) => {
   await expect(caret(page)).toBeVisible();
   await body(page).evaluate(element => {

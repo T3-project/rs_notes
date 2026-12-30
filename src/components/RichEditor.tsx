@@ -71,11 +71,12 @@ export function RichEditor({
   const tableTrigger = useRef<HTMLButtonElement>(null);
   const pageScrollRef = useRef<HTMLDivElement>(null);
 
+  const [extensions] = useState(() => [
+    ...richContentExtensions(),
+    Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
+  ]);
   const editor = useEditor({
-    extensions: [
-      ...richContentExtensions(),
-      Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
-    ],
+    extensions,
     content,
     editable,
     shouldRerenderOnTransaction: false,

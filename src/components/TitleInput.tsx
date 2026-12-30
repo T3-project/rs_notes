@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { Node } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -18,32 +18,33 @@ export function TitleInput(props: {
   const latest = useRef(props);
   latest.current = props;
   const language = currentLanguage();
+  const [extensions] = useState(() => [
+    titleDoc,
+    StarterKit.configure({
+      bold: false,
+      italic: false,
+      code: false,
+      strike: false,
+      underline: false,
+      document: false,
+      paragraph: false,
+      heading: false,
+      blockquote: false,
+      horizontalRule: false,
+      codeBlock: false,
+      hardBreak: false,
+      bulletList: false,
+      orderedList: false,
+      listItem: false,
+      listKeymap: false,
+      trailingNode: false,
+      link: false,
+      dropcursor: false,
+      gapcursor: false,
+    }),
+  ]);
   const editor = useEditor({
-    extensions: [
-      titleDoc,
-      StarterKit.configure({
-        bold: false,
-        italic: false,
-        code: false,
-        strike: false,
-        underline: false,
-        document: false,
-        paragraph: false,
-        heading: false,
-        blockquote: false,
-        horizontalRule: false,
-        codeBlock: false,
-        hardBreak: false,
-        bulletList: false,
-        orderedList: false,
-        listItem: false,
-        listKeymap: false,
-        trailingNode: false,
-        link: false,
-        dropcursor: false,
-        gapcursor: false,
-      }),
-    ],
+    extensions,
     content: doc(props.title),
     editable: props.editable,
     enableInputRules: false,

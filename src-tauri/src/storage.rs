@@ -74,7 +74,7 @@ impl Library {
             check_header(&db, "library")?;
             db.execute_batch("DELETE FROM assets WHERE key IN(SELECT asset FROM unused_assets) AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=assets.key);DELETE FROM unused_assets;")?;
             db.execute_batch(
-                "PRAGMA synchronous=FULL; PRAGMA cache_size=-8192; PRAGMA journal_mode=DELETE;",
+                "PRAGMA synchronous=FULL; PRAGMA cache_size=-3072; PRAGMA journal_mode=DELETE;",
             )?;
             *lock = Some(db);
         }

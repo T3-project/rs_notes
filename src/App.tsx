@@ -9,6 +9,7 @@ import { Button, IconButton, Input, ToggleButton } from '@pleiades/ui';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -447,13 +448,20 @@ function NotesWorkspace({
     loaded,
     open,
   } = useLibrary(criteria, notesScroller, viewport.height, rowHeight, onWindowError);
-  const folderNames = new Map(workspace.folders.map((f) => [f.id, f.name]));
+  const folderNames = useMemo(
+    () => new Map(workspace.folders.map((f) => [f.id, f.name])),
+    [workspace.folders]
+  );
   const multiple = ids.size > 1;
   const targets = notes.filter((n) => ids.has(n.id));
   const [aggregate, setAggregate] = useState<{ ids: Set<string>; pinned: number; tags: Record<string, number> }>();
   const partial = targets.length !== ids.size;
   useEffect(() => {
-    if (!partial || !ids.size) return;
+    if (!partial || !ids.size) {
+      // Drop the previous ID set after leaving a large cross-page selection.
+      setAggregate(undefined);
+      return;
+    }
     let current = true;
     void request<{ pinned: number; tags: Record<string, number> }>({ op: 'selection', ids: [...ids] })
       .then((result) => {
@@ -693,56 +701,58 @@ function NotesWorkspace({
       if (!all.length && !archived.length) throw Error(t('Empty folder', 'Thư mục trống'));
       setModal({ type: 'export', ids: new Set([...all, ...archived]) });
     });
-  useEffect(() => {
-    const hotkeys = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229) return;
-      if (writing.current || modal || popup || !started || !loaded) {
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') event.preventDefault();
-        return;
-      }
-      if (event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        event.preventDefault();
-        travel(event.key === 'ArrowLeft' ? 'back' : 'forward');
-        return;
-      }
-      const mod = event.ctrlKey || event.metaKey;
-      if (!mod) {
-        if (event.key === 'Escape') {
-          setMenu(null);
-          clearSelection();
-          setFocus(false);
-          setListRequested(false);
-        }
-        return;
-      }
-      if (event.key.toLowerCase() === 'n' && !event.shiftKey && !event.altKey) {
-        event.preventDefault();
-        createNote();
-      }
-      if (event.key.toLowerCase() === 'p' && !event.altKey) {
-        event.preventDefault();
-        setFocus(false);
+  // The first key can arrive as soon as the empty workspace becomes visible.
+  // Keep one listener and read the current committed state, including loaded.
+  const hotkeys = useEffectEvent((event: KeyboardEvent) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (writing.current || modal || popup || !started || !loaded) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') event.preventDefault();
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      travel(event.key === 'ArrowLeft' ? 'back' : 'forward');
+      return;
+    }
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod) {
+      if (event.key === 'Escape') {
         setMenu(null);
-        if (event.shiftKey) setModal({ type: 'search' });
-        else requestAnimationFrame(() => searchRef.current?.focus());
+        clearSelection();
+        setFocus(false);
+        setListRequested(false);
       }
-      if (event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void queue.flush().catch(() => {});
-      }
-      if (event.key.toLowerCase() === 'e' && event.shiftKey) {
-        event.preventDefault();
-        if (selected) setModal({ type: 'export', ids });
-      }
-      if (event.key === '\\') {
-        event.preventDefault();
-        if (browseFolders) setMenu((current) => (current === 'browse' ? null : 'browse'));
-        else setFoldersOpen((open) => !open);
-      }
-    };
+      return;
+    }
+    if (event.key.toLowerCase() === 'n' && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      createNote();
+    }
+    if (event.key.toLowerCase() === 'p' && !event.altKey) {
+      event.preventDefault();
+      setFocus(false);
+      setMenu(null);
+      if (event.shiftKey) setModal({ type: 'search' });
+      else requestAnimationFrame(() => searchRef.current?.focus());
+    }
+    if (event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void queue.flush().catch(() => {});
+    }
+    if (event.key.toLowerCase() === 'e' && event.shiftKey) {
+      event.preventDefault();
+      if (selected) setModal({ type: 'export', ids });
+    }
+    if (event.key === '\\') {
+      event.preventDefault();
+      if (browseFolders) setMenu((current) => (current === 'browse' ? null : 'browse'));
+      else setFoldersOpen((open) => !open);
+    }
+  });
+  useLayoutEffect(() => {
     document.addEventListener('keydown', hotkeys);
     return () => document.removeEventListener('keydown', hotkeys);
-  }, [createNote, selected, modal, popup, ids, clearSelection, browseFolders, travel]);
+  }, []);
 
   useEffect(() => {
     if (!menu) return;
@@ -857,8 +867,8 @@ function NotesWorkspace({
           },
         ]),
   ];
-  const tags = workspace.tags ?? [];
-  const tagsById = new Map(tags.map((tag) => [tag.id, tag]));
+  const tags = workspace.tags;
+  const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
   const editTag = (tag?: Tag, targets?: Set<string>, replace?: string) => {
     setModal({
       type: 'tag',

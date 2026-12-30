@@ -89,23 +89,41 @@ def fixture(config,size):
     return path,live
 
 
-def pss(pid):
+def process_memory(pid):
     proc = Path('/proc') / str(pid)
     try:
-        total = sum(int(line.split()[1]) for line in (proc/'smaps_rollup').read_text().splitlines()
-                    if line.startswith('Pss:'))
-        children = set(c for f in (proc/'task').glob('*/children') for c in f.read_text().split())
-        return total + sum(pss(c) for c in children)
-    except (OSError, ProcessLookupError):
-        return 0
+        name = (proc / 'comm').read_text().strip()
+        counters = {}
+        for line in (proc / 'smaps_rollup').read_text().splitlines():
+            key, _, rest = line.partition(':')
+            if key in ('Pss', 'Pss_Anon', 'Pss_File', 'Pss_Shmem', 'Private_Dirty', 'Rss'):
+                counters[key] = int(rest.split()[0])
+        # First field after the parenthesized comm is field 3 (state).
+        fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+        cpu = (int(fields[11]) + int(fields[12])) * 1000 / os.sysconf('SC_CLK_TCK')
+        yield dict(name=name, cpuMs=cpu, **counters)
+        children = set()
+        for entry in (proc / 'task').glob('*/children'):
+            try:
+                children.update(entry.read_text().split())
+            except FileNotFoundError:
+                pass  # Short-lived WebKit worker.
+        for child in children:
+            yield from process_memory(child)
+    except (FileNotFoundError, ProcessLookupError):
+        return
 
 
-def launch(home, cycles, size, trial, n):
+def launch(home, cycles, size, trial, n, *, binary=None, probe=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith('XDG_')}
+    script = probe or base / ('steady.js' if os.environ.get('STEADY') else 'probe.js')
+    backend = os.environ.get('NOTES_BACKEND', 'x11')
+    if backend == 'wayland':
+        env['WAYLAND_DISPLAY'] = str(Path(os.environ['XDG_RUNTIME_DIR']) / os.environ['WAYLAND_DISPLAY'])
     env.update(HOME=str(home), XDG_RUNTIME_DIR=str(home/'run'), GTK_MODULES=str(scratch/'probe.so'),
-               NOTES_PROBE=str(base/('steady.js' if os.environ.get('STEADY') else 'probe.js')), NOTES_CYCLES=str(cycles if trial % 2 == 0 else -cycles), GDK_BACKEND='x11')
+               NOTES_PROBE=str(script), NOTES_CYCLES=str(cycles if trial % 2 == 0 else -cycles), GDK_BACKEND=backend)
     start = time.monotonic()
-    with subprocess.Popen([str(scratch/'rs_notes')], env=env, stdout=subprocess.PIPE,
+    with subprocess.Popen([str(binary or scratch/'rs_notes')], env=env, stdout=subprocess.PIPE,
                           start_new_session=True, bufsize=0) as proc:
         try:
             while select.select([proc.stdout], [], [], 90)[0]:
@@ -116,10 +134,16 @@ def launch(home, cycles, size, trial, n):
                 if not line.startswith(b'BENCH '):
                     continue
                 row = json.loads(line[6:])
-                if row['event'] == 'ready':
-                    row.update(elapsed=elapsed, pssKiB=pss(proc.pid))
-                if row['event'] in ('idle1','idle5', 'idle60'):
-                    row.update(memoryKiB=pss(proc.pid))
+                event = row['event']
+                if event in ('ready', 'idle1', 'idle5', 'idle60', 'typed', 'imageOpen', 'after1', 'after5', 'after60'):
+                    items = list(process_memory(proc.pid))
+                    total = sum(item['Pss'] for item in items)
+                    if not total or not any(p['name'].startswith('WebKitWeb') for p in items):
+                        raise RuntimeError('Incomplete process tree')
+                    if event == 'ready':
+                        row.update(elapsed=elapsed, pssKiB=total)
+                    else:
+                        row.update(memoryKiB=total, processes=items, cpuMs=sum(p['cpuMs'] for p in items))
                 emit(size=size, trial=trial, **row)
                 if row['event'] == 'error':
                     raise RuntimeError(row)
@@ -136,22 +160,48 @@ def launch(home, cycles, size, trial, n):
                 proc.wait(timeout=10)
 
 
-def run(size,repeats,cycles):
-    home=Path(os.environ.get('NOTES_DATA',scratch))/('profile-'+size)
-    home.mkdir(mode=0o700)
-    (home/'run').mkdir(mode=0o700)
-    config=home/'.local/share/Notes'
-    config.mkdir(parents=True)
-    path,n=fixture(config,size)
-    for trial in range(-3,repeats):
-        launch(home,cycles if trial>=0 else 0,size,trial,n)
-        db=sqlite3.connect(path)
-        codec,data=db.execute('SELECT codec,body FROM note_documents JOIN notes ON id=note WHERE pinned').fetchone()
-        assert json.loads(zstd.decompress(data) if codec else data)['content'][0]['content'][0]['text'].count('x')==max(0,trial+1)*cycles
-        db.close()
-    emit(event='verified',size=size)
+def run(size, repeats, cycles, binaries=None):
+    base_dir = Path(os.environ.get('NOTES_DATA', scratch))
+    profiles = []
+    for label, binary in (binaries or {'': scratch / 'rs_notes'}).items():
+        key = f'{label}-{size}' if label else size
+        home = base_dir / ('profile-' + key)
+        home.mkdir(mode=0o700)
+        (home / 'run').mkdir(mode=0o700)
+        config = home / '.local/share/Notes'
+        config.mkdir(parents=True)
+        path, active = fixture(config, size)
+        profiles.append((key, binary, home, path, active))
+
+    for trial in range(-3, repeats):
+        # Alternate order so neither build always runs first.
+        for key, binary, home, path, active in (profiles if trial % 2 == 0 else reversed(profiles)):
+            launch(home, cycles if trial >= 0 else 0, key, trial, active, binary=binary)
+            db = sqlite3.connect(path)
+            try:
+                codec, data = db.execute(
+                    'SELECT codec,body FROM note_documents JOIN notes ON id=note WHERE pinned'
+                ).fetchone()
+                text = json.loads(zstd.decompress(data) if codec else data)['content'][0]['content'][0]['text']
+                if text.count('x') != max(0, trial + 1) * cycles:
+                    raise RuntimeError(f'Unexpected saved text in {key} trial {trial}')
+            finally:
+                db.close()
+    emit(event='verified', size=size)
 
 
 if __name__ == '__main__':
-    for group in sys.argv[3:]:
-        run(group, int(sys.argv[1]), int(sys.argv[2]))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pair', type=Path, nargs=2, metavar=('BEFORE', 'AFTER'))
+    parser.add_argument('repeats', type=int)
+    parser.add_argument('cycles', type=int)
+    parser.add_argument('groups', nargs='+')
+    args = parser.parse_args()
+    builds = None
+    if args.pair:
+        builds = {key: path.resolve(strict=True) for key, path in zip(('before', 'after'), args.pair)}
+        for label, path in builds.items():
+            emit(event='build', size=label, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    for group in args.groups:
+        run(group, args.repeats, args.cycles, builds)

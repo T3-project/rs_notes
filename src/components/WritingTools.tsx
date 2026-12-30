@@ -183,7 +183,9 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       const { $from, from, to } = selection;
       const match =
         selection.empty && !$from.parent.type.spec.code
-          ? /\[\[([^\[\]\n]{0,120})$/.exec($from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc'))
+          ? /\[\[([^\[\]\n]{0,120})$/.exec(
+              $from.parent.textBetween(Math.max(0, $from.parentOffset - 122), $from.parentOffset, '\n', '\ufffc')
+            )
           : null;
       setSuggest(
         match ? { ...anchor(editor, 320), query: match[1], from: from - match[0].length, to, index: 0 } : null

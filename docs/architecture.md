@@ -23,6 +23,18 @@ Kết nối SQLite nằm trong `Library` với khóa tuần tự. IPC truy vấn
 4. Cập nhật nội dung và chỉ mục chung giao dịch. Thay đổi thư mục, ghim hay phân loại chỉ tác động metadata. Khi đưa vào kho, mã hóa lại và gỡ khỏi FTS. Khi lấy ra, dựng lại hàng FTS. Xóa thư mục chuyển bài trong kho về QuickNotes.
 5. `use-note-drag.ts` dùng Pointer Events và pointer capture, bắt đầu sau 6 px. Nhận diện đích và tự cuộn tại chỗ. Khi thả, cùng một lệnh `move` xử lý cả menu và kéo. Giao dịch trả ID, nguồn và số lần di chuyển sau ghi. Trong 8 giây, `undo` chỉ trả lại các bài chưa chuyển tiếp và còn thư mục nguồn.
 
+## Bộ nhớ giao diện
+
+- SQLite đặt mục tiêu bộ đệm trang 3 MiB cho kết nối chính. Giới hạn này không bao gồm bộ nhớ của truy vấn, ảnh hay bộ đệm tệp của hệ điều hành.
+- Danh sách cuộn theo điểm ảnh của trình duyệt. React cập nhật vùng dựng theo bước ba hàng, bên trong khoảng đệm sáu hàng. Bỏ tập ID dùng tính tổng khi kết thúc chọn nhiều trang. Mỗi phiên trình soạn thảo tạo một bộ extension Tiptap. Gợi ý liên kết chỉ đọc phần cuối đoạn đủ cho `[[` và 120 ký tự.
+- Trình xử lý phím tắt được gắn một lần trước khi giao diện xuất hiện. `useEffectEvent` đọc trạng thái của lần hiển thị mới nhất. Khi thư viện đã mở, Ctrl+N dùng được ngay cả tại khung hình đầu tiên.
+- SmoothCaret giữ chuyển động 150 ms. Khi con trỏ dừng, bộ hẹn giờ đổi trạng thái nháy lần đầu sau 550 ms, sau đó mỗi 500 ms. WebKit chỉ cần cập nhật lúc trạng thái thay đổi. Khi không còn hiển thị con trỏ tùy chỉnh, bao gồm mất tiêu điểm, chuyển trang hay bật giảm chuyển động, Notes hủy hẹn giờ.
+- Trong trình soạn thảo, `VisibleImages` dùng chung một yêu cầu đọc và một URL cho mỗi khóa ảnh còn được quan sát gần màn hình. Tối đa hai lượt đọc chạy đồng thời. Khi hết nơi dùng, hủy URL, bỏ yêu cầu chưa chạy và bỏ qua phản hồi đến muộn. WebKit vẫn có thể giải mã riêng từng vị trí. Tệp gốc, chất lượng hiển thị, in và xuất không đổi.
+- WebKitGTK dùng chế độ xem tài liệu một trang, tắt bộ đệm lịch sử trang, WebGL, Web Audio và media. Giữ lựa chọn dựng hình mặc định của hệ thống. Trên Linux, Notes đề xuất `JSC_forceMiniVMMode=true` và `JSC_useDFGJIT=false` nếu từng biến chưa được đặt. Cách này giữ tầng biên dịch nhanh cơ bản của JavaScriptCore và giới hạn phần tối ưu tốn bộ nhớ. Hai tùy chọn phụ thuộc phiên bản WebKit. Đặt `NOTES_JS_PROFILE=system` khi khởi động để so sánh với JavaScriptCore mặc định. Các biến JSC do Notes tự đặt được gỡ khi mở liên kết ngoài.
+- Trên Linux dùng glibc, sau khi đọc ảnh từ 1 MiB, yêu cầu trả các trang heap trống cho hệ điều hành trên luồng nền sau khoảng hai giây. Chỉ yêu cầu mới nhất trong đợt được thực hiện. Không có vòng quét định kỳ.
+
+Xem [kết quả đo RAM và độ trễ](../bench/MEMORY.md).
+
 ## Trao đổi và in
 
 Xem [sao lưu và khôi phục](RECOVERY.md). Mọi đường dẫn nhập hoặc xuất native do hộp thoại hệ thống chọn. Các tệp xuất được dựng trong thư mục tạm. Tên tệp không được chứa thành phần đường dẫn. Ảnh cho Markdown và TXT nằm trong `assets/`. Đường dẫn ảnh từ Markdown chỉ được đọc trong thư mục assets liền kề, loại bỏ liên kết tượng trưng. HTML lạ và ảnh chưa hỗ trợ được giữ dạng văn bản.

@@ -18,7 +18,13 @@ export function useLibrary(
   const [backlinks, setBacklinks] = useState<NoteSummary[]>([]);
   const [saveStatus, status] = useState<SaveStatus>('saved');
   const [saveError, error] = useState('');
-  const [offset, setOffset] = useState(0);
+  const [offset, setWindowTop] = useState(0);
+  // The scroller owns exact pixels. Move the virtual window in steps smaller
+  // than its six-row overscan instead of rebuilding the whole app per pixel.
+  const setOffset = (top: number) => {
+    const step = rowHeight * 3;
+    setWindowTop(Math.floor(Math.max(0, top) / step) * step);
+  };
   const [total, setTotal] = useState(0);
   const [version, refresh] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -164,7 +170,7 @@ export function useLibrary(
       setLoaded(true);
       const note = first.items[i - first.offset];
       const top = dest.top ?? (i ? Math.max(0, (i - 1) * scroll.current.rowHeight) : 0);
-      setOffset(top);
+      setWindowTop(top);
       requestAnimationFrame(() => {
         if (gen === generation.current && scroll.current.scroller) scroll.current.scroller.scrollTop = top;
       });

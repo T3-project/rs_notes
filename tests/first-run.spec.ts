@@ -19,6 +19,23 @@ for (const width of [400, 720, 1300])
       'quicknotes'
     );
   });
+
+test('Ctrl+N is active on the first commit of the empty workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 780 });
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('.empty-editor')) return;
+      observer.disconnect();
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'n', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  });
+  await page.goto('/');
+  await expect(page.getByLabel('Note title')).toBeFocused();
+});
+
 test('QuickNotes cannot be renamed or deleted', async ({ page }) => {
   await page.goto('/');
   const quick = page.locator('[data-folder-target="quicknotes"]');

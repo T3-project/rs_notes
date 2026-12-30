@@ -49,7 +49,7 @@ export function SmoothCaret({ editor, scrollRef, enabled, title }: SmoothCaretPr
       scroller.classList.remove(active);
       caret.hidden = true;
       visible = false;
-      caret.dataset.blinking = 'false';
+      caret.dataset.blinkOff = 'false';
       interruptedPosition = null;
       resumeAnimation?.cancel();
       resumeAnimation = null;
@@ -78,6 +78,15 @@ export function SmoothCaret({ editor, scrollRef, enabled, title }: SmoothCaretPr
       } catch {
         return false;
       }
+    };
+
+    // An infinite opacity animation makes WebKit composite on every refresh
+    // even with step-end. Blink only when the visible phase actually changes.
+    const blink = () => {
+      blinkTimer = null;
+      if (disposed || !visible) return;
+      caret.dataset.blinkOff = caret.dataset.blinkOff === 'true' ? 'false' : 'true';
+      blinkTimer = win.setTimeout(blink, 500);
     };
 
     const update = () => {
@@ -179,12 +188,9 @@ export function SmoothCaret({ editor, scrollRef, enabled, title }: SmoothCaretPr
       }
 
       if (!visible || position !== lastPosition) {
-        caret.dataset.blinking = 'false';
+        caret.dataset.blinkOff = 'false';
         if (blinkTimer !== null) win.clearTimeout(blinkTimer);
-        blinkTimer = win.setTimeout(() => {
-          blinkTimer = null;
-          if (!disposed && visible) caret.dataset.blinking = 'true';
-        }, 550);
+        blinkTimer = win.setTimeout(blink, 550);
       }
       lastPosition = position;
       visible = true;

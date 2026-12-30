@@ -211,6 +211,12 @@ test('file, clipboard, drop, resize, caption, preview, PDF preview and remove im
   await page.reload();
   await page.locator('.note-card').filter({ hasText: 'Ảnh' }).first().click();
   await expect(body(page).locator('.note-image')).toHaveCount(3);
+  await expect.poll(() =>
+    body(page).locator('.note-image img').evaluateAll((nodes) => {
+      const urls = nodes.map((node) => (node as HTMLImageElement).src);
+      return urls.every((url) => url.startsWith('blob:')) && new Set(urls).size === 1;
+    })
+  ).toBe(true);
   await expect(img).toBeVisible();
 
   await page.keyboard.press('Control+Shift+e');
