@@ -99,7 +99,7 @@ test('drag cancellation, same folder and outside selection', async ({ page }) =>
   await page.locator('.toast').getByText('Open folder').click();
   await expect(page.locator('.note-card')).toHaveCount(1);
 });
-test('drag opens temporary targets in a hidden column', async ({ page }) => {
+for (const target of ['folder', 'archive']) test('drag opens a hidden ' + target + ' target', async ({ page }) => {
   await seed(page);
   await page.getByLabel('Hide folders').click();
   const a = await page.locator('.note-card').first().boundingBox();
@@ -107,10 +107,18 @@ test('drag opens temporary targets in a hidden column', async ({ page }) => {
   await page.mouse.move(a!.x + 36, a!.y + 20);
   await page.mouse.down();
   await page.mouse.move(b!.x + 10, b!.y + 10, { steps: 8 });
-  const folder = page.locator('.browse-dropdown [data-folder-target=ideas]');
-  await expect(folder).toBeVisible();
-  const rect = await folder.boundingBox();
+  const destination = page.locator('.browse-dropdown').locator(
+    target === 'folder' ? '[data-folder-target=ideas]' : '[data-archive-target]'
+  );
+  await expect(destination).toBeVisible();
+  const rect = await destination.boundingBox();
   await page.mouse.move(rect!.x + 10, rect!.y + 10);
+  await expect(destination).toHaveClass(/drop-active/);
   await page.mouse.up();
-  await expect(page.locator('.toast')).toContainText('Moved 1');
+  await expect(page.locator('.browse-dropdown')).toHaveCount(0);
+  if (target === 'folder') await expect(page.locator('.toast')).toContainText('Moved 1');
+  else {
+    await expect(page.locator('.note-card')).toHaveCount(3);
+    await expect(page.locator('.trash-nav')).toContainText('1');
+  }
 });

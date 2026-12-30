@@ -17,6 +17,18 @@ export function newNote(folderId: string, now = new Date().toISOString()): NoteD
   };
 }
 
+// Inspect the document itself: an image or a link may have no text preview.
+export function isBlankNote({ title, content }: NoteDocument) {
+  return (
+    !title.trim() &&
+    (content.content ?? []).every(
+      (block) =>
+        block.type === 'paragraph' &&
+        (block.content ?? []).every((node) => node.type === 'text' && !node.text?.trim())
+    )
+  );
+}
+
 export const normalizeSearch = (value: string) =>
   value
     .normalize('NFD')

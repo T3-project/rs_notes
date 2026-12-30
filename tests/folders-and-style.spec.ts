@@ -120,3 +120,89 @@ test('compact view exposes folder deletion through the list menu', async ({ page
   await confirm(page).click();
   await expect(page.locator('.list-heading h1')).toHaveText('All notes');
 });
+
+test('folder icons follow the folder through creation and rename and are cleared on deletion', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Add folder').click();
+  const dialog = page.getByRole('dialog');
+  const choice = (name: string) => dialog.getByRole('radio', { name, exact: true });
+  await expect(choice('Default')).toBeChecked();
+  await expect(dialog.getByRole('radio')).toHaveCount(24);
+  await page.getByLabel('Folder name').fill('Road trip');
+  await choice('Travel').check();
+  await button(page, 'Create folder').click();
+  await expect(folder(page, 'Road trip').locator('.lucide-plane')).toBeVisible();
+  await page.keyboard.press('Control+n');
+  await expect(page.locator('.editor-location .lucide-plane')).toBeVisible();
+  await expect(page.locator('.card-folder .lucide-plane')).toBeVisible();
+  await folder(page, 'Road trip').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename folder' }).click();
+  await expect(choice('Travel')).toBeChecked();
+  await page.getByLabel('Folder name').fill('Summer trip');
+  await button(page, 'Save').click();
+  await expect(folder(page, 'Summer trip').locator('.lucide-plane')).toBeVisible();
+  await page.reload();
+  await expect(folder(page, 'Summer trip').locator('.lucide-plane')).toBeVisible();
+  await page.locator('.note-card').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move to folder…' }).click();
+  await expect(button(page, 'Summer trip').locator('.lucide-plane')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openDeletion(page, 'Summer trip');
+  await confirm(page).click();
+  await expect(folder(page, 'Summer trip')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.preferences.v2')!).folderIcons)).toEqual({});
+});
+
+test('change, cancel and reset QuickNotes icon without opening it or changing the editor', async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = 'notes.preferences.v2';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({folderIcons: {quicknotes: 'unknown'}}));
+  });
+  await page.goto('/');
+  const quick = folder(page, 'QuickNotes');
+  const editor = await page.getByLabel('Note content').elementHandle();
+  const change = async () => {
+    await quick.hover();
+    await button(page, 'Folder actions for QuickNotes').click();
+    await page.getByRole('menuitem', {name:'Change icon'}).click();
+  };
+  const choice = (name: string) => page.getByRole('radio', { name, exact: true });
+  await expect(quick.locator('.lucide-folder')).toBeVisible();
+  await change();
+  await expect(choice('Default')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(choice('Open folder')).toBeChecked();
+  await expect(page.locator('.folder-icon-preview .lucide-folder-open')).toBeVisible();
+  await button(page, 'Cancel').click();
+  await expect(quick.locator('.lucide-folder')).toBeVisible();
+  await change();
+  await choice('Star').check();
+  await button(page, 'Save').click();
+  await expect(quick.locator('.lucide-star')).toBeVisible();
+  await expect(page.locator('.list-heading h1')).toHaveText('All notes');
+  expect(await editor!.evaluate((el) => el.isConnected)).toBe(true);
+  await page.reload();
+  await expect(quick.locator('.lucide-star')).toBeVisible();
+  await change();
+  await expect(choice('Star')).toBeFocused();
+  await choice('Default').check();
+  await button(page, 'Save').click();
+  await expect(quick.locator('.lucide-folder')).toBeVisible();
+  await page.reload();
+  await expect(quick.locator('.lucide-folder')).toBeVisible();
+});
+
+test('compact list changes the icon in the folder browser, cards and editor', async ({ page }) => {
+  await page.setViewportSize({width: 720, height: 480});
+  await page.goto('/');
+  await button(page, 'Browse folders').click();
+  await page.getByRole('menuitem', {name: 'Ideas'}).click();
+  await button(page, 'Sort and choose list').click();
+  await page.getByRole('menuitem', {name: 'Change icon'}).click();
+  await page.getByRole('radio', {name: 'Ideas', exact: true}).check();
+  await button(page, 'Save').click();
+  await expect(page.locator('.card-folder .lucide-lightbulb')).toBeVisible();
+  await expect(page.locator('.editor-location .lucide-lightbulb')).toBeVisible();
+  await button(page, 'Browse folders').click();
+  await expect(page.locator('.browse-dropdown [data-folder-target=ideas] .lucide-lightbulb')).toBeVisible();
+});

@@ -8,7 +8,8 @@ export function useNoteDrag(
   ids: Set<string>,
   visible: boolean,
   browse: (on: boolean) => void,
-  move: (ids: Set<string>, folder: string) => void
+  move: (ids: Set<string>, folder: string) => void,
+  archive: (ids: Set<string>) => void
 ) {
   const cancel = useRef<() => void>(() => {});
   useEffect(() => () => cancel.current(), []);
@@ -36,7 +37,7 @@ export function useNoteDrag(
         box.scrollTop += y < rect.top + 30 ? -8 : y > rect.bottom - 30 ? 8 : 0;
       }
       over?.classList.remove('drop-active');
-      over = el?.closest<HTMLElement>('[data-folder-target]') ?? null;
+      over = el?.closest<HTMLElement>('[data-folder-target], [data-archive-target]') ?? null;
       if (keys.size === 1 && over?.dataset.folderTarget === note.folderId) over = null;
       over?.classList.add('drop-active');
       ghost!.classList.toggle('invalid', !over);
@@ -96,9 +97,10 @@ export function useNoteDrag(
         y = ev.clientY;
         paint();
       }
-      const target = over?.dataset.folderTarget;
+      const target = over?.dataset;
       stop();
-      if (target) move(keys, target);
+      if (target?.archiveTarget !== undefined) archive(keys);
+      else if (target?.folderTarget) move(keys, target.folderTarget);
     }
     cancel.current = stop;
     button.setPointerCapture(pointer);

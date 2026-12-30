@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { request, getNote, queryPage, queryIds } from './storage';
-import type { LibraryInfo, NoteSummary, NotePage, NoteDocument, NoteEdit, NoteQuery, SaveStatus } from '../types';
+import { isBlankNote, newNote } from './model';
+import type { OpenNote, LibraryInfo, NoteSummary, NotePage, NoteDocument, NoteEdit, NoteQuery, SaveStatus } from '../types';
 import { SaveQueue } from './save-queue';
 import { setImageDimensions } from './rich-nodes';
 
@@ -93,6 +94,32 @@ export function useLibrary(
     }
     queue.edit(n, patch);
   };
+  const activate = useCallback(({ note, dimensions }: OpenNote) => {
+    setImageDimensions(dimensions);
+    selectedRef.current = note;
+    setSelected(note);
+    setBacklinks([]);
+  }, []);
+  // Called after the write queue flushes, so even the last keystroke counts.
+  const createOrReuse = async (folderId: string, tagIds: string[]) => {
+    const active = selectedRef.current;
+    if (
+      active &&
+      !active.archivedAt &&
+      active.folderId === folderId &&
+      tagIds.every((id) => active.tagIds.includes(id)) &&
+      isBlankNote(active)
+    ) {
+      return active.id;
+    }
+
+    const note = { ...newNote(folderId), tagIds };
+    await request({ op: 'create', note });
+    // A second click can arrive before the refreshed list has loaded.
+    ticket.current++;
+    activate({ note, dimensions: {} });
+    return note.id;
+  };
   const open = useCallback(
     async (id: string) => {
       const token = ++ticket.current;
@@ -105,12 +132,9 @@ export function useLibrary(
           setBacklinks([]);
           return;
         }
-        const { note, dimensions } = await getNote(id);
+        const data = await getNote(id);
         if (token !== ticket.current || queue.pending) return;
-        setImageDimensions(dimensions);
-        selectedRef.current = note;
-        setSelected(note);
-        setBacklinks([]);
+        activate(data);
         const page = await queryPage({
           view: 'all',
           sort: 'updated',
@@ -123,7 +147,7 @@ export function useLibrary(
         fail.current(String(e));
       }
     },
-    [queue]
+    [queue, activate]
   );
   const at = (i: number) => pages.get(Math.floor(i / PAGE) * PAGE)?.items[i % PAGE];
   const notes = useMemo(() => [...pages.values()].flatMap((p) => p.items), [pages]);
@@ -177,7 +201,9 @@ export function useLibrary(
       });
       const active = selectedRef.current;
       if (active && note && active.id === note.id && active.revision === note.revision) {
-        const updated = { ...active, ...note };
+        // The list can arrive after typing starts in a newly opened note.
+        // At the same revision only the editor can have a newer title.
+        const updated = { ...active, ...note, title: active.title };
         selectedRef.current = updated;
         setSelected(updated);
       } else await open(note?.id || '');
@@ -276,6 +302,7 @@ export function useLibrary(
     rows,
     queue,
     edit,
+    createOrReuse,
     reload,
     reveal,
     open,

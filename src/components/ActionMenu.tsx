@@ -128,10 +128,10 @@ export function ActionMenu({ popup, close }: { popup: Popup; close: () => void }
               }
             }}
           >
-            {item.color ? (
-              <i className="tag-dot" style={{ background: item.color }} />
+            {item.icon ? (
+              <item.icon size={15} aria-hidden="true" style={{ color: item.color }} />
             ) : (
-              item.icon && <item.icon size={15} />
+              item.color && <i className="color-sample" style={{ background: item.color }} />
             )}
             <span>{item.label}</span>
             {item.checked && !item.color && <Check size={15} />}

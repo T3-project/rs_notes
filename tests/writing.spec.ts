@@ -14,14 +14,54 @@ test.beforeEach(async ({ page }) => {
 });
 
 
-test('Ctrl+N creates distinct notes in the open folder',async({page})=>{
- await page.locator('[data-folder-target=personal]').click();
- await expect(page.locator('.note-card')).toHaveCount(2);
- await page.keyboard.press('Control+n');await expect(title(page)).toBeFocused();
- await expect(page.locator('.note-card')).toHaveCount(3);
- await page.keyboard.press('Control+n');await expect(page.locator('.note-card')).toHaveCount(4);
- await expect(page.locator('.editor-location')).toContainText('Personal');
+test('New note and Ctrl+N reuse the current blank note, including before autosave', async ({ page }) => {
+  await page.locator('[data-folder-target=personal]').click();
+  const cards = page.locator('.note-card');
+  const create = button(page, 'New note (Ctrl+N)');
+  await expect(cards).toHaveCount(2);
+  await create.dblclick();
+  await expect(title(page)).toBeFocused();
+  await expect(cards).toHaveCount(3);
+  await body(page).click();
+  await page.keyboard.press('Control+n');
+  await expect(title(page)).toBeFocused();
+  await create.click();
+  await expect(title(page)).toBeFocused();
+  await expect(cards).toHaveCount(3);
+
+  await body(page).fill('Keep this untitled body');
+  await page.keyboard.press('Control+n');
+  await expect(cards).toHaveCount(4);
+  await expect(body(page)).toHaveText('');
+  await title(page).fill('Title only');
+  await create.click();
+  await expect(cards).toHaveCount(5);
+  await expect(title(page)).toHaveText('');
+  await expect(page.locator('.editor-location')).toContainText('Personal');
+  await cards.nth(2).click();
+  await expect(body(page)).toHaveText('Keep this untitled body');
 });
+
+test('New note here respects the target folder and never reuses an archived blank', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  await expect(title(page)).toBeFocused();
+  await page.locator('[data-folder-target=ideas]').click({ button: 'right' });
+  await action(page, 'New note here');
+  await expect(page.locator('.editor-location')).toContainText('Ideas');
+  await expect(page.locator('.note-card')).toHaveCount(2);
+  await page.locator('[data-folder-target=quicknotes]').click();
+  const archive = page.locator('.trash-nav');
+  await page.locator('.note-card').first().dragTo(archive);
+  await expect(archive).toContainText('1');
+  await archive.click();
+  await expect(page.locator('.trash-banner')).toBeVisible();
+  await page.keyboard.press('Control+n');
+  await expect(title(page)).toBeFocused();
+  await expect(page.locator('.trash-banner')).toHaveCount(0);
+  await expect(archive).toContainText('1');
+  await expect(page.locator('.editor-location')).toContainText('QuickNotes');
+});
+
 test('click a tag below the title to replace just that tag and keep the note open', async ({ page }) => {
   const chips = page.locator('.note-tags button:not([aria-label])');
   const original = await title(page).innerText();

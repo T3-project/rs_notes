@@ -1,6 +1,7 @@
 import { queryPage } from '../lib/storage';
 import { useState, useRef, useEffect, type RefObject } from 'react';
-import { Search, X, FileText } from 'lucide-react';
+import { Search, X, FileText, Tag } from 'lucide-react';
+import { tagSwatch } from '../lib/palette';
 import type { NoteSummary as Note, View, LibraryInfo, NotePage } from '../types';
 import { t } from '../lib/i18n';
 import { type Filters, type SortOrder, normalizeSearch, toggleId } from '../lib/model';
@@ -287,6 +288,7 @@ export function AdvancedSearch({
               aria-pressed={draft.tags.includes(tag.id)}
               onClick={() => setDraft({ ...draft, tags: toggleId(draft.tags, tag.id) })}
             >
+              <Tag size={14} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
               {tag.name}
             </button>
           ))}

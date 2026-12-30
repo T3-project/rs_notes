@@ -1,9 +1,10 @@
 import { version as appVersion } from '../package.json';
-import { tagPalette as palette, tagTone as tone, tagColorName as colorName, tagColor } from './lib/palette';
+import { defaultTagColor, tagPalette, tagSwatch } from './lib/palette';
 import { AdvancedSearch, NoteSearch } from './components/NoteSearch';
 import { changeLanguage, currentLanguage, t } from './lib/i18n';
 import { ActionMenu, type Action, type Popup } from './components/ActionMenu';
 import { AccentPicker, accentColor } from './components/AccentPicker';
+import { FolderIcon, FolderIconPicker, readFolderIcons, type FolderIconId } from './components/FolderIcon';
 import { pleiadesThemeDefaults, ThemeProvider } from '@pleiades/theme';
 import { Button, IconButton, Input, ToggleButton } from '@pleiades/ui';
 import {
@@ -38,7 +39,7 @@ import {
   CheckCheck,
   CircleAlert,
   FileText,
-  Folder,
+  Shapes,
   FolderPlus,
   HardDrive,
   Keyboard,
@@ -98,7 +99,7 @@ type Modal =
   | { type: 'tag'; draft: Tag; targets?: Set<string>; replace?: string }
   | { type: 'removeTag'; tag: Tag }
   | { type: 'restore' | 'settings' }
-  | { type: 'folder'; id?: string; write?: boolean }
+  | { type: 'folder'; id?: string; name: string; icon: FolderIconId; iconOnly: boolean }
   | { type: 'export' | 'move' | 'delete'; ids: Set<string> }
   | null;
 type Toast = {
@@ -150,7 +151,8 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
   closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement;
-    ref.current?.querySelector<HTMLElement>('input, select, button:not(.dialog-close)')?.focus();
+    const inputs = 'input:not([type="radio"]), input[type="radio"]:checked';
+    ref.current?.querySelector<HTMLElement>(`${inputs}, select, button:not(.dialog-close)`)?.focus();
     const keydown = (event: KeyboardEvent) => {
       if (ref.current?.closest('[inert]') || event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') {
@@ -162,7 +164,7 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
       if (event.key !== 'Tab' && event.code !== 'Tab') return;
       const elements = Array.from(
         ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input, select, a[href], [tabindex="0"]'
+          `button:not(:disabled), ${inputs}, select, a[href], [tabindex="0"]`
         ) || []
       );
       const first = elements[0];
@@ -273,7 +275,7 @@ function NotesWorkspace({
   const history = useRef<{ back: Visit[]; forward: Visit[] }>({ back: [], forward: [] });
   const [menu, setMenu] = useState<'sort' | 'browse' | null>(null);
   const [modal, setModal] = useState<Modal>(null);
-  const [folderName, setFolderName] = useState('');
+  const [folderIcons, setFolderIcons] = useState(() => readFolderIcons(initial?.folderIcons));
   const [toast, setToast] = useState<Toast | null>(null);
   const {
     zoom,
@@ -435,6 +437,7 @@ function NotesWorkspace({
     saveError,
     queue,
     edit,
+    createOrReuse,
     total,
     rows,
     notes,
@@ -492,6 +495,7 @@ function NotesWorkspace({
       theme,
       accent,
       folders: foldersOpen,
+      folderIcons,
       panelOrder,
       columnWidths,
       zoom,
@@ -507,7 +511,7 @@ function NotesWorkspace({
       return;
     }
     prefsWrite.current = prefsWrite.current.then(() => request<void>({ op: 'preferences', value })).catch(report);
-  }, [started, language, theme, accent, foldersOpen, panelOrder, columnWidths, zoom, zoomReady, display, print]);
+  }, [started, language, theme, accent, foldersOpen, folderIcons, panelOrder, columnWidths, zoom, zoomReady, display, print]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), toast.destination ? 8000 : toast.kind === 'error' ? 12000 : 4500);
@@ -611,16 +615,16 @@ function NotesWorkspace({
       });
     });
   };
-  const drag = useNoteDrag(queue, ids, showFolders, (on) => setMenu(on ? 'browse' : null), moveNotes);
-  const createInFolder = (id: string) => {
-    const note = { ...newNote(id), tagIds: filters.tags };
-    mutate({ op: 'create', note }, () => {
-      focusId.current = note.id;
-      changeView(('folder:' + id) as View, { tags: filters.tags });
+  const archiveNotes = (keys: Set<string>) => mutate({ op: 'archive', ids: [...keys] });
+  const drag = useNoteDrag(queue, ids, showFolders, (on) => setMenu(on ? 'browse' : null), moveNotes, archiveNotes);
+  const createInFolder = (id: string) =>
+    void run(async () => {
+      const noteId = await createOrReuse(id, filters.tags);
+      focusId.current = noteId;
+      changeView(`folder:${id}`, { tags: filters.tags });
       setListRequested(false);
-      reveal(note.id);
+      reveal(noteId);
     });
-  };
   const createNote = () => createInFolder(view.startsWith('folder:') ? view.slice(7) : QUICK);
   const rename = (id: string) => {
     focusId.current = id;
@@ -797,10 +801,27 @@ function NotesWorkspace({
       y: pointer ? event.clientY : bounds.bottom,
     });
   };
-  const addFolder = () => {
-    setFolderName('');
-    setModal({ type: 'folder' });
+  const setFolderIcon = (id: string, icon: FolderIconId) => {
+    setFolderIcons((current) => {
+      if ((current[id] ?? 'folder') === icon) return current;
+      const next = { ...current };
+      if (icon === 'folder') delete next[id];
+      else next[id] = icon;
+      return next;
+    });
   };
+  const editFolder = (folder?: FolderData, iconOnly = false) => {
+    setMenu(null);
+    setModal({
+      type: 'folder',
+      id: folder?.id,
+      name: folder?.name ?? '',
+      icon: (folder && folderIcons[folder.id]) ?? 'folder',
+      iconOnly,
+    });
+  };
+  const addFolder = () => editFolder();
+  const changeIconLabel = t('Change icon', 'Đổi biểu tượng');
   const chooseLayout = (order: PanelOrder) => {
     setPanelOrder(order);
     setFoldersOpen(true);
@@ -847,16 +868,11 @@ function NotesWorkspace({
     { label: t('Open folder', 'Mở thư mục'), run: () => changeView(`folder:${folder.id}`) },
     { label: t('New note here', 'Ghi chú mới ở đây'), run: () => createInFolder(folder.id) },
     { label: t('Export folder…', 'Xuất thư mục…'), run: () => exportFolder(folder.id) },
+    { label: changeIconLabel, icon: Shapes, run: () => editFolder(folder, true) },
     ...(folder.id === QUICK
       ? []
       : [
-          {
-            label: t('Rename folder', 'Đổi tên thư mục'),
-            run: () => {
-              setFolderName(folder.name);
-              setModal({ type: 'folder', id: folder.id });
-            },
-          },
+          { label: t('Rename folder', 'Đổi tên thư mục'), run: () => editFolder(folder) },
           { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
           {
             label: t('Delete folder', 'Xoá thư mục'),
@@ -872,7 +888,7 @@ function NotesWorkspace({
   const editTag = (tag?: Tag, targets?: Set<string>, replace?: string) => {
     setModal({
       type: 'tag',
-      draft: tag ?? { id: '', name: '', ...tagColor(tags.length % palette.length) },
+      draft: tag ?? { id: '', name: '', ...defaultTagColor(tags.length) },
       targets,
       replace,
     });
@@ -906,14 +922,14 @@ function NotesWorkspace({
       : []),
     ...manageTag(tag),
   ];
+  const tagMenuItem = (tag: Tag) => ({ label: tag.name, icon: TagIcon, color: tagSwatch(tag).tone });
   const replacements = (tag: Tag, note: Note, includeAssigned = false): Action[] => {
     const keys = new Set([note.id]);
     return [
       ...tags
         .filter((other) => other.id !== tag.id && (includeAssigned || !note.tagIds?.includes(other.id)))
         .map((other) => ({
-          label: other.name,
-          color: tone(other.shade ?? other.color),
+          ...tagMenuItem(other),
           checked: note.tagIds?.includes(other.id),
           run: () => changeTags(keys, tag.id, other.id),
         })),
@@ -946,8 +962,7 @@ function NotesWorkspace({
             ? tagged(tag.id) === keys.size
             : items.length === keys.size && items.every((note) => note.tagIds?.includes(tag.id));
         return {
-          label: tag.name,
-          color: tone(tag.shade ?? tag.color),
+          ...tagMenuItem(tag),
           checked,
           run: () => (checked ? changeTags(keys, tag.id) : changeTags(keys, undefined, tag.id)),
         };
@@ -959,8 +974,7 @@ function NotesWorkspace({
               label: t('Manage tags', 'Quản lý thẻ'),
               icon: Pencil,
               children: tags.map((tag) => ({
-                label: tag.name,
-                color: tone(tag.shade ?? tag.color),
+                ...tagMenuItem(tag),
                 children: manageTag(tag),
               })),
             },
@@ -973,7 +987,7 @@ function NotesWorkspace({
       key={tag.id}
       className={onCard ? 'card-tag' : undefined}
       title={tag.name}
-      style={{ '--tag-color': tone(tag.shade ?? tag.color) } as CSSProperties}
+      style={{ '--tag-color': tagSwatch(tag).tone } as CSSProperties}
       disabled={onCard && !!note.archivedAt}
       aria-haspopup={note.archivedAt ? undefined : 'menu'}
       onClick={(e) =>
@@ -985,7 +999,8 @@ function NotesWorkspace({
         openActions(e, tag.name, note.archivedAt ? manageTag(tag) : attachedTagActions(tag, note))
       }
     >
-      {tag.name}
+      <TagIcon size={onCard ? 12 : 14} aria-hidden="true" />
+      <span>{tag.name}</span>
     </button>
   );
   const cardDetails = (note: Note) => {
@@ -1000,7 +1015,7 @@ function NotesWorkspace({
         <div className="card-details">
           {folder && (
             <span className="card-folder" id={`card-folder-${note.id}`}>
-              <Folder size={14} aria-hidden="true" />
+              <FolderIcon id={folderIcons[note.folderId]} size={14} />
               <span>{folder}</span>
             </span>
           )}
@@ -1022,8 +1037,7 @@ function NotesWorkspace({
                       assigned.map((id) => {
                         const tag = tagsById.get(id)!;
                         return {
-                          label: tag.name,
-                          color: tone(tag.shade ?? tag.color),
+                          ...tagMenuItem(tag),
                           children: note.archivedAt ? undefined : attachedTagActions(tag, note),
                           disabled: !!note.archivedAt,
                         };
@@ -1084,7 +1098,7 @@ function NotesWorkspace({
           run: () =>
             mutate({ op: 'duplicate', ids: batch, suffix: t(' (copy)', ' (bản sao)') }, (id) => reveal(id)),
         },
-        { label: t('Archive', 'Lưu trữ'), icon: Archive, run: () => mutate({ op: 'archive', ids: batch }) }
+        { label: t('Archive', 'Lưu trữ'), icon: Archive, run: () => archiveNotes(keys) }
       );
       if (!group)
         actions.unshift({
@@ -1120,6 +1134,9 @@ function NotesWorkspace({
   const { live: liveCount, pinned: pinnedCount, archived: archiveCount, untagged: noTags } = workspace;
   const folder = view.startsWith('folder:') ? workspace.folders.find((f) => f.id === view.slice(7)) : null;
   const untagged = t('Uncategorized', 'Chưa phân loại');
+  const hasAdvancedFilters =
+    filters.pinned || filters.folder || (filters.field && filters.field !== 'both') ||
+    filters.createdFrom || filters.createdTo || filters.updatedFrom || filters.updatedTo;
   const tagLabel =
     view === 'untagged'
       ? untagged
@@ -1236,13 +1253,7 @@ function NotesWorkspace({
             <Pin size={16} />
             {t('Pinned', 'Đã ghim')}
           </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              setMenu(null);
-              addFolder();
-            }}
-          >
+          <button role="menuitem" onClick={addFolder}>
             <FolderPlus size={16} />
             {t('Add folder', 'Thêm thư mục')}
           </button>
@@ -1252,9 +1263,10 @@ function NotesWorkspace({
               data-folder-target={f.id}
               role="menuitem"
               key={f.id}
+              onContextMenu={(event) => openActions(event, f.name, folderActions(f))}
               onClick={() => changeView(`folder:${f.id}`)}
             >
-              <Folder size={16} />
+              <FolderIcon id={folderIcons[f.id]} size={16} />
               <span>{f.name}</span>
             </button>
           ))}
@@ -1270,7 +1282,7 @@ function NotesWorkspace({
               aria-checked={filters.tags.includes(tag.id)}
               onClick={() => toggleTag(tag.id)}
             >
-              <i className="tag-dot" style={{ background: tone(tag.shade ?? tag.color) }} />
+              <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
               {tag.name}
             </button>
           ))}
@@ -1285,7 +1297,7 @@ function NotesWorkspace({
             {t('Add tag', 'Thêm thẻ')}
           </button>
           <hr />
-          <button role="menuitem" onClick={() => changeView('archive')}>
+          <button data-archive-target role="menuitem" onClick={() => changeView('archive')}>
             <Archive size={16} />
             {t('Archive', 'Kho lưu trữ')}
           </button>
@@ -1456,13 +1468,7 @@ function NotesWorkspace({
             </nav>
             <div className="folder-section-label label-with-action">
               <span>{t('Folders', 'Thư mục')}</span>
-              <IconButton
-                label={t('Add folder', 'Thêm thư mục')}
-                onClick={() => {
-                  setFolderName('');
-                  setModal({ type: 'folder' });
-                }}
-              >
+              <IconButton label={t('Add folder', 'Thêm thư mục')} onClick={addFolder}>
                 <Plus size={15} />
               </IconButton>
             </div>
@@ -1479,7 +1485,7 @@ function NotesWorkspace({
                     aria-current={view === `folder:${f.id}` ? 'page' : undefined}
                     onClick={() => changeView(`folder:${f.id}`)}
                   >
-                    <Folder size={17} />
+                    <FolderIcon id={folderIcons[f.id]} size={17} />
                     <span title={f.name}>{f.name}</span>
                     <small>{f.count ?? 0}</small>
                   </button>
@@ -1525,7 +1531,7 @@ function NotesWorkspace({
                       aria-pressed={filters.tags.includes(tag.id)}
                       onClick={() => toggleTag(tag.id)}
                     >
-                      <i className="tag-dot" style={{ background: tone(tag.shade ?? tag.color) }} />
+                      <TagIcon size={16} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
                       <span title={tag.name}>{tag.name}</span>
                       <small>{tag.count ?? 0}</small>
                     </button>
@@ -1541,6 +1547,7 @@ function NotesWorkspace({
               </nav>
             )}
             <button
+              data-archive-target
               className="nav-item trash-nav"
               onContextMenu={(event) =>
                 openActions(event, t('Archive', 'Kho lưu trữ'), [
@@ -1680,17 +1687,16 @@ function NotesWorkspace({
                           {t('Archive', 'Kho lưu trữ')}
                         </button>
                         <hr />
-                        <button
-                          role="menuitem"
-                          onClick={() => {
-                            setMenu(null);
-                            setFolderName('');
-                            setModal({ type: 'folder' });
-                          }}
-                        >
+                        <button role="menuitem" onClick={addFolder}>
                           <FolderPlus size={16} />
                           {t('Add folder', 'Thêm thư mục')}
                         </button>
+                        {folder && (
+                          <button role="menuitem" onClick={() => editFolder(folder, true)}>
+                            <Shapes size={16} />
+                            {changeIconLabel}
+                          </button>
+                        )}
                         {folder && folder.id !== QUICK && (
                           <button
                             role="menuitem"
@@ -1711,20 +1717,9 @@ function NotesWorkspace({
                 </>
               )}
             </div>
-            {(filters.tags.length > 0 || Object.keys(filters).length > 1) && (
+            {hasAdvancedFilters && (
               <div className="filter-strip">
-                {filters.tags.map((id) => (
-                  <button
-                    key={id}
-                    onClick={() => changeView(view, { ...filters, tags: toggleId(filters.tags, id) }, query)}
-                  >
-                    <span>{tagsById.get(id)?.name}</span>
-                    <X size={12} />
-                  </button>
-                ))}
-                {Object.keys(filters).length > 1 && (
-                  <button onClick={() => setModal({ type: 'search' })}>{t('Filters', 'Bộ lọc')}</button>
-                )}
+                <button onClick={() => setModal({ type: 'search' })}>{t('Filters', 'Bộ lọc')}</button>
                 <button onClick={() => changeView('all')}>{t('Clear filters', 'Bỏ lọc')}</button>
               </div>
             )}
@@ -1926,7 +1921,7 @@ function NotesWorkspace({
                         creationTime(selected.updatedAt)
                       }
                     >
-                      <Folder size={15} />
+                      <FolderIcon id={folderIcons[selected.folderId]} size={15} />
                       {folderOfSelected?.name}
                     </span>
                     <span>·</span>
@@ -2038,14 +2033,15 @@ function NotesWorkspace({
                 onChange={(e) => setModal({ ...modal, draft: { ...modal.draft, name: e.target.value } })}
               />
               <div className="tag-colors">
-                {palette.map((_, i) => (
+                {tagPalette.map((swatch) => (
                   <button
-                    key={i}
+                    key={swatch.code}
                     type="button"
-                    aria-pressed={i === (modal.draft.shade ?? modal.draft.color)}
-                    aria-label={colorName(i)}
-                    style={{ background: tone(i) }}
-                    onClick={() => setModal({ ...modal, draft: { ...modal.draft, ...tagColor(i) } })}
+                    aria-pressed={swatch === tagSwatch(modal.draft)}
+                    aria-label={swatch.name()}
+                    title={swatch.name()}
+                    style={{ background: swatch.tone }}
+                    onClick={() => setModal({ ...modal, draft: { ...modal.draft, ...swatch.value } })}
                   />
                 ))}
               </div>
@@ -2076,43 +2072,64 @@ function NotesWorkspace({
         )}
         {modal?.type === 'folder' && (
           <Dialog
-            title={modal.id ? t('Rename folder', 'Đổi tên thư mục') : t('New folder', 'Một thư mục mới')}
+            title={
+              modal.iconOnly
+                ? changeIconLabel
+                : modal.id
+                  ? t('Rename folder', 'Đổi tên thư mục')
+                  : t('New folder', 'Một thư mục mới')
+            }
             onClose={() => setModal(null)}
           >
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                const name = folderName.trim();
-
+                if (modal.iconOnly && modal.id) {
+                  setFolderIcon(modal.id, modal.icon);
+                  setModal(null);
+                  return;
+                }
+                const name = modal.name.trim();
                 if (!name || /[\/\\]/.test(name)) {
                   report(t('Use a single folder name', 'Chỉ hỗ trợ thư mục một cấp'));
                   return;
                 }
                 const id = modal.id ?? crypto.randomUUID();
                 mutate({ op: 'folder', name, id }, () => {
+                  setFolderIcon(id, modal.icon);
                   setFoldersOpen(true);
                   changeView(('folder:' + id) as View);
                 });
               }}
             >
-              <label className="input-label" htmlFor="folder-name">
-                {t('Folder name', 'Tên thư mục')}
-              </label>
-              <Input
-                className="dialog-input"
-                id="folder-name"
-                placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')}
-                value={folderName}
-                onChange={(e) => setFolderName(e.target.value)}
-                maxLength={120}
-                required
-              />
+              {modal.iconOnly ? (
+                <div className="folder-icon-preview">
+                  <FolderIcon id={modal.icon} size={20} />
+                  <span>{modal.name}</span>
+                </div>
+              ) : (
+                <>
+                  <label className="input-label" htmlFor="folder-name">
+                    {t('Folder name', 'Tên thư mục')}
+                  </label>
+                  <Input
+                    className="dialog-input"
+                    id="folder-name"
+                    placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')}
+                    value={modal.name}
+                    onChange={(e) => setModal({ ...modal, name: e.target.value })}
+                    maxLength={120}
+                    required
+                  />
+                </>
+              )}
+              <FolderIconPicker value={modal.icon} onChange={(icon) => setModal({ ...modal, icon })} />
               <div className="dialog-actions">
                 <Button variant="secondary" onClick={() => setModal(null)}>
                   {t('Cancel', 'Huỷ')}
                 </Button>
-                <Button variant="primary" type="submit" disabled={!folderName.trim()}>
-                  {modal.id ? t('Save name', 'Lưu tên') : t('Create folder', 'Tạo thư mục')}
+                <Button variant="primary" type="submit" disabled={!modal.name.trim()}>
+                  {modal.id ? t('Save', 'Lưu') : t('Create folder', 'Tạo thư mục')}
                 </Button>
               </div>
             </form>
@@ -2137,7 +2154,7 @@ function NotesWorkspace({
                     moveNotes(modal.ids, f.id);
                   }}
                 >
-                  <Folder size={18} />
+                  <FolderIcon id={folderIcons[f.id]} size={18} />
                   <span>{f.name}</span>
                 </button>
               ))}
@@ -2169,7 +2186,10 @@ function NotesWorkspace({
               <Button onClick={() => setModal(null)}>{t('Cancel', 'Huỷ')}</Button>
               <Button
                 onClick={() =>
-                  mutate({ op: 'removeFolder', id: modal.id, target: destination }, () => changeView('all'))
+                  mutate({ op: 'removeFolder', id: modal.id, target: destination }, () => {
+                    setFolderIcon(modal.id, 'folder');
+                    changeView('all');
+                  })
                 }
               >
                 {t('Delete folder', 'Xoá thư mục')}
