@@ -89,7 +89,10 @@ def publish(release):
     title = "Rolling " + version if rolling else tag
     notes = (f"Source commit {sha}\n\nBuild version {version}\n\n"
              f"Source repository https://github.com/{repo}\n\nArch SHA256 {files['arch']['sha256']}\n\n"
-             "For signed Arch rolling packages use https://t3-project.github.io/packages/.")
+             "For signed Arch rolling packages use https://t3-project.github.io/packages/.\n\n"
+             "**Notes dùng thư viện SQLite.** Giữ bản sao kho Markdown cũ trước khi nâng cấp. "
+             "Notes không tự chuyển dữ liệu từ kho cũ. Có thể nhập tệp `.md` thành ghi chú mới. "
+             f"[Hướng dẫn sao lưu và khôi phục](https://github.com/{repo}/blob/{sha}/docs/RECOVERY.md)")
     assets = sorted(out.iterdir())
     if not release:
         flags = ["--prerelease", "--latest=false", "--target", sha] if rolling else ["--verify-tag"]

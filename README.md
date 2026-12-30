@@ -2,7 +2,7 @@
 
 Ứng dụng ghi chú rich text cá nhân, hoạt động ngoại tuyến bằng Rust, Tauri, React và Tiptap. Giao diện Pleiades Balanced có ba cột, chế độ tập trung, giao diện sáng tối, bộ gõ tiếng Việt và SmoothCaret.
 
-**Nhánh phát triển SQLite.** Khi mở lần đầu, chọn tạo thư viện hoặc khôi phục tệp `.notesbackup`. Bản này không tự chuyển đổi dữ liệu từ kho Markdown cũ. Các bản đã phát hành có thể còn dùng kiến trúc trước. Xem [sao lưu và khôi phục](docs/RECOVERY.md).
+**Nâng cấp từ bản dùng kho Markdown.** Hãy giữ bản sao kho cũ. Notes dùng thư viện SQLite riêng và không tự chuyển dữ liệu cũ. Khi mở lần đầu, chọn tạo thư viện hoặc khôi phục tệp `.notesbackup` của bản SQLite. Có thể nhập tệp `.md` thành ghi chú mới. Xem [sao lưu và khôi phục](docs/RECOVERY.md).
 
 ## Tải và cập nhật trên x86_64
 
