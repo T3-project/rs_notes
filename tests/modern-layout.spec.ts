@@ -67,6 +67,9 @@ test('three aligned panels, 90px list rows and a compact mode without folder or 
   await expect(cards).toHaveCount(4);
   await expect(cards.locator('.note-card-time')).toHaveCount(4);
   const rows = page.locator('.note-group');
+  const firstGap = await cards.first().evaluate(card =>
+    card.getBoundingClientRect().top - card.closest('.notes-scroll')!.getBoundingClientRect().top);
+  expect(firstGap).toBe(10);
   await expect(rows.locator('.card-preview')).toHaveCount(0);
   await expect(rows.locator('.card-folder svg')).toHaveCount(4);
   await expect(rows.first().locator('.card-folder')).toHaveText('Ghi chú');

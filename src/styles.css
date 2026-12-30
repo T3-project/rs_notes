@@ -87,7 +87,7 @@ svg { vertical-align: middle; }
 .search-field input { border: 0; width: 100%; min-width: 0; background: transparent; color: var(--text); font-size: var(--p-font-size); }
 .search-field kbd { font-size: 11px; line-height: 17px; white-space: nowrap; background: var(--shell); border: 1px solid var(--border); padding: 0 5px; border-radius: 4px; }
 .search-field button { padding: 0; color: var(--muted); }
-.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 12px; scroll-padding: 10px; }
+.notes-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 10px 12px; scroll-padding: 10px; }
 .note-group h2 { display: flex; align-items: center; gap: 6px; height: 40px; margin: 0; padding: 10px 12px 4px; font-size: var(--p-font-secondary); font-weight: 600; color: var(--muted); }
 .note-group h2 svg { color: var(--accent); }
 .note-card { width: 100%; text-align: left; border-radius: var(--panel-radius); padding: 10px 12px; margin-bottom: 2px; display: flex; flex-direction: column; gap: 2px; position: relative; min-height: 0; transition: background-color var(--p-duration); }
