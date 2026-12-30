@@ -15,6 +15,8 @@ interface NativeWindowMock {
   holdFrameQuery: boolean;
   waitingFrameQueries: number;
   releaseFrameQueries: () => void;
+  holdNextList?: boolean;
+  releaseList?: () => void;
   holdWrites: boolean;
   failWrites: boolean;
   waitingWrites: number;
@@ -161,6 +163,12 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
               }
               if(r.op==='preferences'){localStorage.setItem('notes.preferences.v2',JSON.stringify(r.value));return}
               const lib=await import('/src/lib/preview.ts');
+              if (r.op === 'page' && r.locate && mock.holdNextList) {
+                mock.holdNextList = false;
+                const snapshot = lib.preview(r);
+                await new Promise<void>((resolve) => { mock.releaseList = resolve; });
+                return snapshot;
+              }
               if(r.op!=='save')return lib.preview(r);
               mock.trace.push('save:start');
               if (mock.holdWrites) {
@@ -203,6 +211,23 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
   await expect(titleInput(page)).toBeVisible();
   await expect(page.locator('.save-state')).toHaveText('Đã lưu');
 }
+
+test('delayed list refresh preserves the first keystrokes in a new note', async ({ page }) => {
+  await installNativeWindowMock(page);
+  await page.evaluate(() => { window.__mocWindowMock.holdNextList = true; });
+  await page.keyboard.press('Control+n');
+  await expect(titleInput(page)).toBeFocused();
+  await page.waitForFunction(() => !!window.__mocWindowMock.releaseList);
+  await titleInput(page).fill('Giữ');
+  await page.evaluate(() => window.__mocWindowMock.releaseList!());
+  await expect(page.locator('.note-card')).toHaveCount(1);
+  await expect(titleInput(page)).toHaveText('Giữ');
+  await titleInput(page).press('End');
+  await page.keyboard.insertText(' nguyên');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await expect(page.locator('.note-card-title')).toHaveText('Giữ nguyên');
+});
 
 test('browser preview shows the rounded frame with unavailable native controls', async ({ page }) => {
   await page.goto('/');

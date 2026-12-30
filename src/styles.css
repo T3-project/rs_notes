@@ -228,6 +228,45 @@ svg { vertical-align: middle; }
 .input-label { display: block; color: var(--muted); font-size: var(--p-font-secondary); margin: 25px 0 9px; }
 .dialog-input { width: 100%; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 28px; }
+.folder-icon-preview {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border-radius: var(--panel-radius); color: var(--accent); background: var(--accent-soft);
+}
+.folder-icon-preview svg, .editor-location svg { flex: none; }
+.folder-icon-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.folder-icons { container-type: inline-size; min-width: 0; margin: 20px 0 0; border: 0; padding: 0; }
+.folder-icons legend {
+  width: 100%; padding: 0; margin-bottom: 9px; color: var(--muted); font-size: var(--p-font-secondary);
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+.folder-icons legend span { color: var(--accent); text-align: right; }
+.folder-icon-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.folder-icon-grid label {
+  position: relative; display: grid; place-items: center; height: 40px;
+  border: 1px solid transparent; border-radius: var(--panel-radius); color: var(--p-icon);
+}
+.folder-icon-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.folder-icon-grid label:hover { color: var(--text); background: var(--hover); }
+.folder-icon-grid label:has(:checked) { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.folder-icon-grid label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+@container (max-width: 330px) {
+  .folder-icon-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .folder-icon-grid label { height: 34px; }
+}
+@media (max-height: 520px) {
+  .dialog-backdrop:has(.folder-icons) { padding: 10px; }
+  .dialog:has(.folder-icons) {
+    max-height: calc(var(--viewport-height, 100dvh) - var(--chrome-height) - 20px);
+    padding: 10px 16px;
+  }
+  .dialog:has(.folder-icons) .dialog-close { top: 8px; }
+  .dialog:has(.folder-icons) h2 { margin-block: 0 10px; }
+  .dialog:has(.folder-icons) .input-label { margin: 0 0 4px; }
+  .folder-icons { margin-top: 10px; }
+  .folder-icons legend { margin-bottom: 4px; }
+  .folder-icon-grid label { height: 32px; }
+  .folder-icons + .dialog-actions { margin-top: 12px; }
+}
 .move-options { display: flex; flex-direction: column; gap: 5px; }
 .move-options button { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: var(--control-radius); background: var(--raised); font-size: var(--p-font-size); }
 .move-options button:hover { background: var(--hover); }
@@ -298,10 +337,6 @@ svg { vertical-align: middle; }
 .note-group + .note-group > .note-row:only-child:not(:has(.selected))::before {
   content: ''; position: absolute; top: -1px; left: 12px; right: 12px; height: 1px; background: var(--border);
 }
-.note-tags button[style]::before, .card-tag::before {
-  content: ''; display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--tag-color);
-}
-.card-tag::before { margin-right: 5px; }
 .note-more { display: none; position: absolute; right: 4px; top: 3px; width: 24px; height: 24px; padding: 0; border-radius: var(--control-radius); background: var(--raised); }
 .note-row:is(:hover, :focus-within) .note-more { display: grid; place-items: center; }
 .note-row:is(:hover, :focus-within) .note-card-title { padding-right: 54px; }
@@ -330,11 +365,11 @@ svg { vertical-align: middle; }
 .notes-panel:has(.selection-actions) .note-card[aria-current] { box-shadow: inset 3px 0 var(--accent); }
 .selection-check { color: var(--accent); }
 
-.tag-dot { display: inline-block; width: 11px; height: 11px; margin-inline: 3px; flex-shrink: 0; border-radius: 50%; }
+.color-sample { display: inline-block; width: 11px; height: 11px; margin-inline: 3px; flex-shrink: 0; border-radius: 50%; }
 .tag-toggle, .note-tags, .note-tags button, .tag-colors { display:flex; align-items:center; gap:6px; }
 .tag-toggle { padding:0; color:var(--muted); }
 .tag-toggle[aria-expanded=false] svg { transform:rotate(-90deg); }
-.tag-colors { margin:16px 0; gap:12px; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); justify-items:center; }
+.tag-colors { margin:16px 0; gap:12px; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); justify-items:center; }
 .tag-colors button { width:22px; height:22px; border-radius:50%; }
 .tag-colors button[aria-pressed=true] { outline:2px solid var(--text); outline-offset:3px; }
 .note-tags { flex-wrap: wrap; min-width: 0; margin: 0; }
@@ -351,6 +386,9 @@ svg { vertical-align: middle; }
 .card-tags {
   min-width: 0; display: flex; align-items: center; gap: 4px;
 }
+.note-tags .lucide-tag, .card-tag .lucide-tag { color: var(--tag-color); flex: none; }
+.card-tag { display: flex; align-items: center; gap: 4px; }
+.card-tag span { overflow: hidden; text-overflow: ellipsis; }
 .card-tag, .tag-overflow {
   pointer-events: auto; min-width: 0; height: 19px; padding: 0 7px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -441,9 +479,9 @@ svg { vertical-align: middle; }
 .filter-strip button, .advanced button, .browse-dropdown [aria-checked=true] {
   background:var(--hover); padding:5px 9px; border-radius:var(--control-radius); max-width:100%; overflow-wrap:anywhere;
 }
-.filter-strip button { display:flex; align-items:center; gap:4px; font-size:var(--p-font-preview); }
-.filter-strip span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.filter-strip svg { flex-shrink:0; }
+.filter-strip button { font-size:var(--p-font-preview); }
+.advanced [role=group] button { display:flex; align-items:center; gap:5px; }
+.advanced [role=group] svg, .tag-list svg, .browse-dropdown svg { flex-shrink:0; }
 .action-menu button[aria-current=true], .filter-strip button:not(:last-child), .browse-dropdown [aria-checked=true], .advanced button[aria-pressed=true] {
   color:var(--accent); background:var(--p-current);
 }

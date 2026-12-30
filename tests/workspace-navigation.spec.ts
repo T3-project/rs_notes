@@ -67,7 +67,16 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await blue.click();
   await expect(red).toHaveAttribute('aria-pressed','true');
   await expect(blue).toHaveAttribute('aria-pressed','true');
-  await expect(blue.locator('svg')).toHaveCount(0);
+  await expect(blue.locator('.lucide-tag')).toBeVisible();
+  await expect(blue.locator('.lucide-check')).toHaveCount(0);
+  await expect(page.locator('.filter-strip')).toHaveCount(0);
+  const color = await blue.locator('svg').evaluate((el) => getComputedStyle(el).color);
+  for (const selector of ['.note-tags button', '.card-tag']) {
+    await expect(page.locator(selector).filter({hasText:'Bravo'}).locator('.lucide-tag')).toHaveCSS('color', color);
+  }
+  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await expect(page.getByRole('menuitem',{name:'Bravo'}).locator('.lucide-tag')).toHaveCSS('color', color);
+  await page.keyboard.press('Escape');
   await expect(cards(page)).toHaveCount(1);
   await red.click();
   await expect(cards(page)).toHaveCount(2);
@@ -83,6 +92,9 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await expect(cards(page)).toHaveCount(1);
   await expect(page.locator('.note-tags')).toContainText('Alpha');
   await expect(page.locator('.note-tags')).toContainText('Bravo');
+  await page.keyboard.press('Control+n');
+  await expect(page.getByLabel('Note title')).toBeFocused();
+  await expect(cards(page)).toHaveCount(1);
   await expect(page.getByLabel('Note title')).toHaveText('');
   await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
@@ -97,6 +109,7 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await dialog.getByLabel('Created to').fill('2026-01-03');
   await dialog.getByRole('button',{name:'Search',exact:true}).click();
   await expect(cards(page)).toHaveCount(3);
+  await expect(page.locator('.filter-strip')).toContainText('Clear filters');
   await expect(cards(page).locator('.note-card-title')).toHaveText(['Target 1', 'Target 2', 'Target 3']);
   await expect(cards(page).first()).not.toContainText('Secret');
   await cards(page).first().click();
@@ -176,18 +189,57 @@ test('folder and tags share one line on a narrow card even with old preview pref
   await expect(row.locator('.card-details')).toHaveCount(0);
 });
 
-test('extended shades survive reload with a legacy fallback',async ({page})=>{
+test('seven tag colors in three shades retain the selection and fallback after reload', async ({ page }) => {
   await seed(page);
-  await page.getByRole('button',{name:'Add tag',exact:true}).click();
-  await page.getByLabel('Tag name').fill('Slate sample');
-  await expect(page.locator('.tag-colors button')).toHaveCount(24);
-  await page.getByRole('button',{name:'Slate',exact:true}).click();
-  await page.getByRole('button',{name:'Save',exact:true}).click();
-  await expect(tag(page,'Slate sample')).toBeVisible();
+  await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+  await page.getByLabel('Tag name').fill('Gray sample');
+  const colors = page.locator('.tag-colors button');
+  const names = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Gray'];
+  await expect(colors).toHaveCount(21);
+  const swatches = await colors.evaluateAll((items) => items.map((el) => ({
+    name: el.getAttribute('aria-label'), color: getComputedStyle(el).backgroundColor, y: el.getBoundingClientRect().y,
+  })));
+  expect(swatches.map((item) => item.name)).toEqual(
+    ['Light ', '', 'Dark '].flatMap((prefix) => names.map((name) => prefix + name))
+  );
+  expect(new Set(swatches.map((item) => item.color)).size).toBe(21);
+  expect(new Set(swatches.map((item) => item.y)).size).toBe(3);
+  await page.getByRole('button', { name: 'Dark Gray', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(tag(page,'Gray sample')).toBeVisible();
   await page.reload();
-  const data = await page.evaluate(()=>JSON.parse(localStorage.getItem('notes.demo.v3')!));
-  expect(data.tags[2]).toMatchObject({name:'Slate sample',shade:23,color:5});
-  await expect(tag(page,'Slate sample')).toBeVisible();
+  const data = await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!));
+  expect(data.tags[2]).toMatchObject({name:'Gray sample', shade:23, color:5});
+  await tag(page,'Gray sample').click({button:'right'});
+  await page.getByRole('menuitem', { name: 'Rename or recolor' }).click();
+  await expect(page.locator('.tag-colors [aria-pressed=true]')).toHaveAccessibleName('Dark Gray');
+  await page.getByRole('button', { name: 'Purple', exact: true }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(tag(page,'Gray sample').locator('.lucide-tag')).toHaveCSS('color', swatches[12].color);
+});
+
+test('dropping a selection in Archive saves pending text and preserves the original folders', async ({ page }) => {
+  await seed(page);
+  await cards(page).nth(2).click({ modifiers: ['Control'] });
+  await expect(page.locator('.selection-actions')).toContainText('2 selected');
+  const archive = page.locator('.trash-nav');
+  await cards(page).first().dragTo(archive);
+  await expect(archive).toContainText('2');
+  await expect(cards(page)).toHaveCount(2);
+  await expect(heading(page)).toHaveText('All notes');
+  await page.getByLabel('Note content').fill('Just edited');
+  await cards(page).first().dragTo(archive);
+  await expect(archive).toContainText('3');
+  await archive.click();
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page.getByLabel('Note content')).toHaveText('Just edited');
+  await expect(page.getByLabel('Note content')).toHaveAttribute('contenteditable', 'false');
+  await cards(page).filter({hasText:'Target 2'}).click();
+  await page.getByRole('button', { name: 'Unarchive', exact: true }).click();
+  await expect(page.locator('.editor-location')).toContainText('Khác');
+  await expect(archive).toContainText('2');
 });
 
 test('20,000 compact records stay windowed and quick search scrolls to the last result',async({page})=>{
