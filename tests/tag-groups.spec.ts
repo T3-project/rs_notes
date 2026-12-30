@@ -117,7 +117,11 @@ test('empty and cancelled group names create no tags or orphan groups', async ({
   await page.locator('.tag-list').getByText('Only',{exact:true}).click({button:'right'});
   await menuItem(page, 'Delete tag').click();
   await page.getByRole('button',{name:'Delete tag',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
+  await expect(page.locator('.tag-list .tag-group-heading')).toHaveCount(0);
   await page.reload();
+  await expect(page.getByLabel('Note title')).toBeVisible();
   await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
   await page.getByRole('button',{name:'Add tag',exact:true}).click();
   await expect(groupPicker(page).locator('option')).toHaveText(['Ungrouped','+ New group…']);
