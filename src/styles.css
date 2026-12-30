@@ -347,15 +347,12 @@ svg { vertical-align: middle; }
 .action-menu button.danger svg { color:inherit; }
 
 
-/* A tagged row reserves one line even in the virtualized list. The controls
-   are siblings of the card, so changing a tag cannot switch open notes. */
-.note-row.tagged .note-card { padding-bottom: 33px; }
+/* Keep interactive tags outside the note button so they don't open the note. */
 .card-tags {
-  position: absolute; left: 12px; right: 12px; bottom: 8px;
-  display: flex; align-items: center; gap: 4px; pointer-events: none;
+  min-width: 0; display: flex; align-items: center; gap: 4px;
 }
 .card-tag, .tag-overflow {
-  pointer-events: auto; min-width: 0; max-width: 65%; height: 19px; padding: 0 7px;
+  pointer-events: auto; min-width: 0; height: 19px; padding: 0 7px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 11px; font-weight: 500; border-radius: 6px;
   background: color-mix(in srgb, var(--tag-color, currentColor) 11%, transparent);

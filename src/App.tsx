@@ -411,21 +411,22 @@ function NotesWorkspace({
   );
 
   const [started, setStarted] = useState(!native || initial != null);
-  const [display, setDisplay] = useState({
-    preview: true,
-    date: true,
-    folder: true,
-    tags: true,
-    ...initial?.display,
-  } as Record<string, boolean>);
+  const [display, setDisplay] = useState<Record<string, boolean>>(() => {
+    const saved = initial?.display;
+    return {
+      details: saved?.details ?? saved?.preview ?? true,
+      date: saved?.date ?? true,
+      folder: saved?.folder ?? true,
+      tags: saved?.tags ?? true,
+    };
+  });
   const [print, setPrint] = useState<PrintOptions | undefined>(initial?.print);
   const [stats, setStats] = useState<Record<string, number>>();
   const [affected, setAffected] = useState(0);
   const [destination, setDestination] = useState(QUICK);
-  const rowHeight =
-    46 +
-    (display.date ? 20 : 0) +
-    (display.preview ? 40 + (display.folder ? 18 : 0) + (display.tags ? 26 : 0) : 0);
+  // One fixed stride for every page, including notes without tags.
+  const showDetails = display.details && (display.folder || display.tags);
+  const rowHeight = 46 + (display.date ? 20 : 0) + (showDetails ? 24 : 0);
   const criteria = useMemo(() => ({ view, sort, filters, query }), [view, sort, filters, query]);
   const {
     info: workspace,
@@ -987,47 +988,56 @@ function NotesWorkspace({
       {tag.name}
     </button>
   );
-  const cardTags = (note: Note) => {
-    const assigned = note.tagIds.filter((id) => tagsById.has(id));
+  const cardDetails = (note: Note) => {
+    const folder = display.folder ? folderNames.get(note.folderId) : undefined;
+    const assigned = display.tags ? note.tagIds.filter((id) => tagsById.has(id)) : [];
     const limit = listLayout.notesWidth < 265 ? 1 : 2;
     const keys = new Set([note.id]);
     const label = t('Tags for', 'Thẻ của') + ' ' + (note.title || t('New note', 'Ghi chú mới'));
     const open = (e: React.MouseEvent<HTMLElement>) => openActions(e, label, assignTags(keys));
     return (
       <>
-        {!!assigned.length && (
-          <div className="card-tags">
-            {assigned.slice(0, limit).map((id) => tagButton(tagsById.get(id)!, note, true))}
-            {assigned.length > limit && (
-              <button
-                className="tag-overflow"
-                title={assigned
-                  .slice(limit)
-                  .map((id) => tagsById.get(id)?.name)
-                  .join(', ')}
-                aria-label={t('All assigned tags', 'Tất cả thẻ đã gắn')}
-                onClick={(event) =>
-                  openActions(
-                    event,
-                    label,
-                    assigned.map((id) => {
-                      const tag = tagsById.get(id)!;
-                      return {
-                        label: tag.name,
-                        color: tone(tag.shade ?? tag.color),
-                        children: note.archivedAt ? undefined : attachedTagActions(tag, note),
-                        disabled: !!note.archivedAt,
-                      };
-                    })
-                  )
-                }
-              >
-                +{assigned.length - limit}
-              </button>
-            )}
-          </div>
-        )}
-        {!note.archivedAt && (
+        <div className="card-details">
+          {folder && (
+            <span className="card-folder" id={`card-folder-${note.id}`}>
+              <Folder size={14} aria-hidden="true" />
+              <span>{folder}</span>
+            </span>
+          )}
+          {!!assigned.length && (
+            <div className="card-tags">
+              {assigned.slice(0, limit).map((id) => tagButton(tagsById.get(id)!, note, true))}
+              {assigned.length > limit && (
+                <button
+                  className="tag-overflow"
+                  title={assigned
+                    .slice(limit)
+                    .map((id) => tagsById.get(id)?.name)
+                    .join(', ')}
+                  aria-label={t('All assigned tags', 'Tất cả thẻ đã gắn')}
+                  onClick={(event) =>
+                    openActions(
+                      event,
+                      label,
+                      assigned.map((id) => {
+                        const tag = tagsById.get(id)!;
+                        return {
+                          label: tag.name,
+                          color: tone(tag.shade ?? tag.color),
+                          children: note.archivedAt ? undefined : attachedTagActions(tag, note),
+                          disabled: !!note.archivedAt,
+                        };
+                      })
+                    )
+                  }
+                >
+                  +{assigned.length - limit}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {display.tags && !note.archivedAt && (
           <button
             aria-label={label}
             className="card-add-tag"
@@ -1604,13 +1614,14 @@ function NotesWorkspace({
                       <div className="dropdown list-dropdown" ref={menuRef} role="menu" onKeyDown={menuKeys}>
                         <button
                           role="menuitemcheckbox"
-                          aria-checked={display.preview}
+                          aria-checked={!display.details}
                           onClick={() => {
-                            setDisplay({ ...display, preview: !display.preview });
+                            setDisplay({ ...display, details: !display.details });
                             setMenu(null);
                           }}
                         >
-                          {display.preview ? t('Compact list', 'Danh sách gọn') : t('Show previews', 'Xem trước')}
+                          <span>{t('Compact list', 'Danh sách gọn')}</span>
+                          {!display.details && <Check size={16} />}
                         </button>
                         <hr />
                         <div className="menu-heading">{t('SORT BY', 'SẮP XẾP THEO')}</div>
@@ -1746,16 +1757,13 @@ function NotesWorkspace({
                           }}
                         >
                           <div
-                            className={
-                              display.preview && display.tags && note.tagIds.length
-                                ? 'note-row tagged'
-                                : 'note-row'
-                            }
+                            className="note-row"
                             onContextMenu={(event) => showNoteMenu(event, note)}
                           >
                             <button
                               className={`note-card ${ids.has(note.id) ? 'selected' : ''}`}
                               aria-pressed={ids.has(note.id)}
+                              aria-describedby={showDetails && display.folder ? `card-folder-${note.id}` : undefined}
                               onPointerDown={(e) => drag(e, note)}
                               aria-current={selected?.id === note.id ? 'true' : undefined}
                               onKeyDown={(event) => {
@@ -1779,17 +1787,13 @@ function NotesWorkspace({
                                 {note.pinned && <Pin size={14} className="card-pin" aria-hidden="true" />}
                               </div>
 
-                              {display.preview && <span className="card-preview">{note.preview}</span>}
                               {display.date && (
                                 <time className="note-card-time" dateTime={note.createdAt}>
                                   {creationTime(note.createdAt)}
                                 </time>
                               )}
-                              {display.preview && display.folder && (
-                                <span className="card-folder">{folderNames.get(note.folderId)}</span>
-                              )}
                             </button>
-                            {display.preview && display.tags && cardTags(note)}
+                            {showDetails && cardDetails(note)}
                             <button
                               className="note-more"
                               aria-haspopup="menu"
@@ -2272,7 +2276,7 @@ function NotesWorkspace({
                 {t('Note list', 'Danh sách ghi chú')}
               </h3>
               {Object.entries({
-                preview: t('Preview', 'Xem trước'),
+                details: t('Show details', 'Hiện chi tiết'),
                 date: t('Time', 'Thời gian'),
                 folder: t('Folder', 'Thư mục'),
                 tags: t('Tags', 'Thẻ'),
@@ -2281,6 +2285,7 @@ function NotesWorkspace({
                   <input
                     type="checkbox"
                     checked={display[key]}
+                    disabled={!display.details && (key === 'folder' || key === 'tags')}
                     onChange={() => setDisplay({ ...display, [key]: !display[key] })}
                   />
                   {label}

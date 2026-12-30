@@ -74,7 +74,8 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await blue.click();
   await expect(cards(page)).toHaveCount(4);
   await expect(cards(page).first().locator('time')).toHaveText('00:05 03/01/26');
-  await expect(page.locator('.note-card-folder,.note-card-preview')).toHaveCount(0);
+  await expect(page.locator('.card-preview')).toHaveCount(0);
+  await expect(page.locator('.card-folder').first()).toHaveText('Test');
   await red.click();
   await blue.click();
   await page.keyboard.press('Control+n');
@@ -96,7 +97,10 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await dialog.getByLabel('Created to').fill('2026-01-03');
   await dialog.getByRole('button',{name:'Search',exact:true}).click();
   await expect(cards(page)).toHaveCount(3);
-  await expect(cards(page).first()).toContainText('Secret');
+  await expect(cards(page).locator('.note-card-title')).toHaveText(['Target 1', 'Target 2', 'Target 3']);
+  await expect(cards(page).first()).not.toContainText('Secret');
+  await cards(page).first().click();
+  await expect(page.getByLabel('Note content', {exact:true})).toHaveText('Secret body 1');
 });
 
 
@@ -131,6 +135,47 @@ test('failed drop shows no success or undo action',async({page})=>{
  await expect(page.locator('.toast-action')).toHaveCount(0);
  await expect(page.locator('.editor-location')).toContainText('Test');
 });
+test('folder and tags share one line on a narrow card even with old preview preferences', async ({page}) => {
+  await seed(page);
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('notes.demo.v3')!);
+    db.folders[1].name = 'Dự án có tên thư mục rất dài';
+    db.tags[0].name = 'Một thẻ quan trọng có tên rất dài';
+    db.notes[0].preview = 'Hidden note excerpt';
+    localStorage.setItem('notes.demo.v3', JSON.stringify(db));
+    localStorage.setItem('notes.preferences.v2', JSON.stringify({
+      display: {preview: true, folder: true, tags: true, date: true},
+      columnWidths: {notesWidth: 200},
+    }));
+  });
+  await page.reload();
+  const row = page.locator('.note-group').first();
+  await expect(row.locator('.card-folder svg')).toBeVisible();
+  await expect(row.locator('.tag-overflow')).toHaveText('+1');
+  await expect(row.locator('.note-card')).toHaveAccessibleDescription('Dự án có tên thư mục rất dài');
+  const shortTag = page.locator('.note-group').nth(2).locator('.card-tag');
+  await expect(shortTag).toHaveText('Bravo');
+  expect(await shortTag.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(row).not.toContainText('Hidden note excerpt');
+  const bounds = await row.evaluate(el => {
+    const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
+    const card = rect('.note-card'), folder = rect('.card-folder'), tag = rect('.card-tag');
+    return {
+      height: el.getBoundingClientRect().height,
+      aligned: Math.abs(folder.y + folder.height / 2 - tag.y - tag.height / 2) <= 1,
+      separate: folder.right < tag.left && folder.top >= rect('time').bottom,
+      fits: folder.left >= card.left && rect('.tag-overflow').right <= card.right && tag.bottom <= card.bottom,
+    };
+  });
+  expect(bounds).toEqual({height: 90, aligned: true, separate: true, fits: true});
+  await page.getByLabel('Sort and choose list').click();
+  await page.getByText('Compact list', {exact: true}).click();
+  await expect(row).toHaveCSS('height', '66px');
+  await page.reload();
+  await expect(row).toHaveCSS('height', '66px');
+  await expect(row.locator('.card-details')).toHaveCount(0);
+});
+
 test('extended shades survive reload with a legacy fallback',async ({page})=>{
   await seed(page);
   await page.getByRole('button',{name:'Add tag',exact:true}).click();

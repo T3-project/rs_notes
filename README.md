@@ -18,7 +18,7 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 - **Ctrl+N** tạo ghi chú trong thư mục đang mở. Ở các màn hình khác, bài mới thuộc QuickNotes. Nếu đang lọc thẻ, bài mới nhận các thẻ đang lọc. QuickNotes luôn có sẵn và được bảo vệ.
 - Nhấn **Ctrl** khi chọn từng bài, **Shift** để chọn một khoảng hoặc **Ctrl+A** khi danh sách được lấy nét. Dùng menu hoặc kéo thả để di chuyển. Thông báo trong 8 giây cho phép hoàn tác hoặc mở thư mục đích.
-- Bật **Xem trước** để hiện tối đa hai dòng, thư mục và thẻ. Có thể chọn riêng các thành phần trong **Cài đặt**. Danh sách gọn hiển thị tiêu đề, trạng thái ghim và thời gian nếu bật.
+- Mỗi hàng cao tối đa 90 px, gồm tiêu đề, thời gian và một dòng chung cho thư mục cùng các thẻ. Trong **Cài đặt → Danh sách ghi chú**, chọn thông tin muốn hiện. Bật **Danh sách gọn** trong menu dấu ba chấm để ẩn dòng thư mục và thẻ.
 - Dùng nút **…** hoặc nhấn chuột phải để ghim, nhân bản, gắn thẻ, xuất, lưu trữ hoặc xóa. Tìm kiếm hỗ trợ tiếng Việt không dấu. Trong Kho lưu trữ, có thể đọc trực tiếp, tìm theo tiêu đề và lọc theo thẻ hoặc thư mục. Lấy bài ra trước khi chỉnh sửa.
 - Nhập `[[` trong nội dung để tạo liên kết. Chèn ảnh PNG, JPEG, GIF hoặc WebP tối đa 12 MiB bằng nút ảnh, dán hoặc kéo vào trình soạn thảo.
 - **Xóa vĩnh viễn** cần xác nhận. Không có thùng rác. Nếu chưa chắc có còn cần nội dung, hãy lưu trữ bài.

@@ -51,7 +51,7 @@ async function expectCaretAligned(page: Page) {
   })).toBeLessThan(2.5);
 }
 
-test('three floating surfaces align below the title bar, and folder cards omit redundant locations', async ({ page }) => {
+test('three aligned panels, 90px list rows and a compact mode without folder or tags', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
   const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
@@ -66,17 +66,21 @@ test('three floating surfaces align below the title bar, and folder cards omit r
   const cards = page.locator('.note-card');
   await expect(cards).toHaveCount(4);
   await expect(cards.locator('.note-card-time')).toHaveCount(4);
-  await expect(cards.locator('.card-preview')).toHaveCount(4);
+  const rows = page.locator('.note-group');
+  await expect(rows.locator('.card-preview')).toHaveCount(0);
+  await expect(rows.locator('.card-folder svg')).toHaveCount(4);
+  await expect(rows.first().locator('.card-folder')).toHaveText('Ghi chú');
+  expect(await rows.evaluateAll(items => items.map(el => el.getBoundingClientRect().height))).toEqual([90, 90, 90, 90]);
   await page.getByLabel('Sắp xếp và chọn danh sách').click();
   await page.getByText('Danh sách gọn').click();
   await expect(cards.locator('.card-preview')).toHaveCount(0);
   const allHeight = (await cards.first().boundingBox())!.height;
-  expect(allHeight).toBeLessThanOrEqual(92);
+  await expect(rows.first()).toHaveCSS('height', '66px');
 
   const folders = page.getByRole('complementary', { name: 'Thư mục' });
   await folders.getByRole('button', { name: /^Cá nhân/ }).click();
   await expect(cards).toHaveCount(2);
-  await expect(cards.locator('.note-card-folder')).toHaveCount(0);
+  await expect(rows.locator('.card-folder')).toHaveCount(0);
   expect((await cards.first().boundingBox())!.height).toBe(allHeight);
 
   await folders.getByRole('button', { name: /^Đã ghim/ }).click();
@@ -187,7 +191,7 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
   await expectFits(page, folders);
   await folders.getByRole('menuitem', { name: 'Cá nhân', exact: true }).click();
   await expect(page.locator('.note-card')).toHaveCount(2);
-  await expect(page.locator('.note-card-folder')).toHaveCount(0);
+  await expect(page.locator('.card-folder')).toHaveText(['Cá nhân', 'Cá nhân']);
   await page.locator('.note-card').first().click();
   for (const [button, label] of [['Kiểu văn bản', 'Kiểu văn bản'], ['Bảng', 'Thao tác bảng']]) {
     await page.getByRole('button', { name: button, exact: true }).click();

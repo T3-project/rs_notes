@@ -8,27 +8,39 @@
   touch-action: pan-y;
   overflow: hidden;
 }
-.paged .card-preview,
-.paged .card-folder {
-  font-size: var(--p-font-preview);
+.card-details {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  pointer-events: none;
+}
+.card-folder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 100%;
+  font-size: 12px;
   color: var(--muted);
   line-height: 18px;
+}
+.card-folder svg {
+  flex: none;
+}
+.card-folder span {
   overflow: hidden;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.paged .card-preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 36px;
-  margin-block: 2px;
-}
-.paged .card-folder {
-  font-size: 12px;
-  color: var(--accent);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.card-folder:has(+ .card-tags) {
+  max-width: calc(50% - 4px);
+}
+.card-folder + .card-tags {
+  margin-inline-start: auto;
 }
 .drag-note {
   z-index: 99999;
