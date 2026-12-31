@@ -11,6 +11,7 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
+mod groups;
 mod query;
 pub mod transfer;
 mod workspace;
@@ -21,7 +22,7 @@ pub struct Library {
 }
 const QUICK: &str = "quicknotes";
 // The original v1 tables stay intact. Existing libraries and restored
-// backups gain both optional tables before the next catalog query.
+// backups gain optional tables before the next catalog query.
 const DETAILS: &str = include_str!("catalog.sql");
 const MAX_DOC: usize = 64 * 1024 * 1024;
 fn uuid() -> String {
@@ -140,6 +141,8 @@ pub struct Note {
     archived_at: Option<String>,
     #[serde(default)]
     tag_ids: Vec<String>,
+    #[serde(default)]
+    deadlines: HashMap<String, groups::Deadline>,
     #[serde(default)]
     revision: i64,
     #[serde(default)]
@@ -395,6 +398,7 @@ fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
                 params![n.id, tag, pos],
             )?;
         }
+        groups::insert(c, n)?;
         1
     } else {
         if c.execute("UPDATE notes SET title=?,folded=?,preview=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND archived IS NULL",params![n.title,folded(&n.title),preview,n.updated_at,n.id,n.revision])?!=1 {return Err("Stale, archived or missing note".into())}
@@ -584,10 +588,12 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
                     .transpose()?
                     .unwrap_or(&previous_text);
                 set_tag_details(c, id, group, text.trim())?;
+                groups::configure(c, id, group, r.get("policy"))?;
             }
         }
         "removeTag" => {
             c.execute("DELETE FROM tags WHERE id=?", [id])?;
+            groups::prune(c)?;
         }
         _ => return Err("Unknown catalog operation".into()),
     }
@@ -650,19 +656,7 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
                     params![r["value"].as_bool(), id],
                 )?;
             }
-            "assign" | "tag" => {
-                let pos: Option<i64> = c
-                    .query_row(
-                        "SELECT position FROM note_tags WHERE note=? AND tag=?",
-                        params![id, r["remove"].as_str()],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                c.execute("DELETE FROM note_tags WHERE note=? AND tag=? AND EXISTS(SELECT 1 FROM notes WHERE id=note AND archived IS NULL)",params![id,r["remove"].as_str()])?;
-                if let Some(tag) = r["add"].as_str() {
-                    c.execute("INSERT OR IGNORE INTO note_tags SELECT id,?,coalesce(?,(SELECT coalesce(max(position),-1)+1 FROM note_tags WHERE note=?)) FROM notes WHERE id=? AND archived IS NULL",params![tag,pos,id,id])?;
-                }
-            }
+            "assign" | "tag" => groups::assign(c, &id, r)?,
             "delete" => {
                 let mut stmt = c.prepare_cached("SELECT asset FROM note_assets WHERE note=?")?;
                 let keys = stmt

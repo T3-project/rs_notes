@@ -25,7 +25,9 @@ import { insertDiagram, pickFile } from './lib/extra-nodes';
 import './workspace.css';
 import { version as appVersion } from '../package.json';
 import { defaultTagColor, tagPalette, tagSwatch } from './lib/palette';
-import { groupKey, groupTags, TagSections } from './components/TagGroups';
+import { groupKey, nextState, policyFor, toggleFilter } from './lib/tag-groups';
+import { DeadlineForm, GroupFields, readPolicy, TagChip } from './components/TagControls';
+import { groupTags, TagSections } from './components/TagGroups';
 import { LibraryTooltip } from './components/LibraryTooltip';
 import { AdvancedSearch, NoteSearch } from './components/NoteSearch';
 import { changeLanguage, currentLanguage, t } from './lib/i18n';
@@ -105,10 +107,10 @@ import { normalizeZoom, useAppZoom } from '@pleiades/desktop';
 import { installSmoothScroll } from './lib/smooth-scroll';
 
 import { initial, native, request, exchange, queryIds, QUICK, getNote } from './lib/storage';
-import { newNote, creationTime, toggleId, type Filters, type SortOrder } from './lib/model';
+import { newNote, creationTime, type Filters, type SortOrder } from './lib/model';
 import { useLibrary } from './lib/use-library';
 import { useNoteDrag } from './lib/use-note-drag';
-import type { NoteSummary as Note, Folder as FolderData, Tag, View, BatchOperation, Move } from './types';
+import type { NoteSummary as Note, Folder as FolderData, Tag, Deadline, View, BatchOperation, Move } from './types';
 import { ExportPanel, type PrintOptions } from './components/ExportPanel';
 import './library.css';
 type Visit = {
@@ -124,6 +126,7 @@ type Modal =
   | { type: 'search' }
   | { type: 'deleteFolder'; id: string }
   | { type: 'tag'; draft: Tag; newGroup?: string; targets?: Set<string>; replace?: string }
+  | { type: 'deadline'; tag: Tag; value?: Deadline; request: { op: string; ids: string[]; [key: string]: unknown } }
   | { type: 'removeTag'; tag: Tag }
   | { type: 'restore' | 'settings' }
   | { type: 'folder'; id?: string; name: string; icon: FolderIconId; iconOnly: boolean }
@@ -522,6 +525,14 @@ function NotesWorkspace({
     open,
   } = useLibrary(criteria, notesScroller, viewport.height, rowHeight, onWindowError);
   const selected = current?.template ? undefined : current;
+  const refreshDue = useEffectEvent(() => {
+    if (!queue.pending && !queue.dragging && !writing.current && !modal) reload(true);
+  });
+  useEffect(() => {
+    if (filters.deadline !== 'soon' && filters.deadline !== 'overdue') return;
+    const timer = window.setInterval(refreshDue, 60_000);
+    return () => window.clearInterval(timer);
+  }, [filters.deadline]);
   const folderNames = useMemo(
     () => new Map(workspace.folders.map((f) => [f.id, f.name])),
     [workspace.folders]
@@ -575,7 +586,16 @@ function NotesWorkspace({
       report(err);
     }
   };
-  const report = (err: unknown) => onWindowError(String(err));
+  const report = (err: unknown) => {
+    const message = String(err);
+    if (message.includes('Multiple states in one group')) {
+      onWindowError(t('Keep just one tag from this group on each note before switching to Dynamic.',
+        'Hãy giữ tối đa một thẻ của nhóm trên mỗi ghi chú trước khi đổi sang Dynamic.'));
+    } else if (message.includes('A deadline still uses this group')) {
+      onWindowError(t('Remove deadlines or unlink their completion states before changing this group.',
+        'Hãy gỡ hạn hoặc bỏ liên kết trạng thái hoàn thành trước khi đổi nhóm này.'));
+    } else onWindowError(message);
+  };
   const focusId = useRef('');
   const prefsWrite = useRef(Promise.resolve());
   const lastPrefs = useRef<Record<string, unknown> | null>(null);
@@ -790,7 +810,7 @@ function NotesWorkspace({
     reveal();
   }
   function toggleTag(id: string) {
-    changeView(view === 'untagged' ? 'all' : view, { ...filters, tags: toggleId(filters.tags, id) }, query);
+    changeView(view === 'untagged' ? 'all' : view, { ...filters, tags: toggleFilter(filters.tags, workspace.tagGroups, id) }, query);
   }
   const mutate = (r: BatchOperation | { op: string; [key: string]: unknown }, done?: (data: any) => void) =>
     void run(async () => {
@@ -893,8 +913,14 @@ function NotesWorkspace({
       navigate(dest.id, dest);
     }
   };
-  const changeTags = (keys: Set<string>, remove?: string, add?: string) =>
-    mutate({ op: 'assign', ids: [...keys], remove, add });
+  const changeTags = (keys: Set<string>, remove?: string, add?: string) => {
+    const tag = add && tagsById.get(add);
+    const request = { op: 'assign', ids: [...keys], remove, add };
+    if (tag && policyFor(workspace.tagGroups, tag.id)?.kind === 'temporal') {
+      const note = keys.size === 1 ? notes.find((n) => keys.has(n.id)) : undefined;
+      setModal({ type: 'deadline', tag, value: note?.deadlines?.[tag.id], request });
+    } else mutate(request);
+  };
   const patchNotes = (keys: Set<string>, patch: { pinned: boolean }) =>
     mutate({ op: 'pin', ids: [...keys], value: patch.pinned });
   const restoreNotes = (keys: Set<string>) =>
@@ -1237,11 +1263,13 @@ function NotesWorkspace({
         ]),
   ];
   const tags = workspace.tags;
-  const tagSections = useMemo(() => groupTags(tags), [tags, language]);
+  const tagSections = useMemo(() => groupTags(tags, workspace.tagGroups), [tags, workspace.tagGroups, language]);
   const tagGroups = tagSections.filter((section) => section.name);
   const groupName = (name?: string | null) =>
     tagGroups.find((section) => groupKey(section.name) === groupKey(name))?.name ?? name?.trim().normalize();
   const tagsById = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags]);
+  const draftGroup = modal?.type === 'tag' ? groupKey(modal.newGroup ?? modal.draft.group) : '';
+  const draftMembers = tagGroups.find((section) => groupKey(section.name) === draftGroup)?.tags ?? [];
   const editTag = (tag?: Tag, targets?: Set<string>, replace?: string) => {
     setModal({
       type: 'tag',
@@ -1309,7 +1337,7 @@ function NotesWorkspace({
     const sameGroup = (section: (typeof tagSections)[number]) =>
       groupKey(section.name) === groupKey(tag.group);
     const items = groupedActions(choice, quick ? tagSections.filter(sameGroup) : tagSections);
-    if (quick) {
+    if (quick && policyFor(workspace.tagGroups, tag.id)?.kind !== 'dynamic') {
       const others = groupedActions(
         choice,
         tagSections.filter((section) => !sameGroup(section))
@@ -1337,6 +1365,11 @@ function NotesWorkspace({
         icon: ArrowLeftRight,
         children: replacements(tag, note, true),
       },
+      ...(policyFor(workspace.tagGroups, tag.id)?.kind === 'temporal' ? [{
+        label: t('Set deadline', 'Đặt hạn'),
+        icon: Pencil,
+        run: () => changeTags(keys, undefined, tag.id),
+      }] : []),
       { label: t('Remove from note', 'Gỡ khỏi ghi chú'), icon: X, run: () => changeTags(keys, tag.id) },
       ...manageTag(tag),
     ];
@@ -1370,27 +1403,27 @@ function NotesWorkspace({
         : []),
     ];
   };
-  const tagButton = (tag: Tag, note: Note, onCard = false) => (
-    <button
-      key={tag.id}
-      className={onCard ? 'card-tag' : undefined}
-      data-hint-tag={tag.id}
-      style={{ '--tag-color': tagSwatch(tag).tone } as CSSProperties}
-      disabled={onCard && !!note.archivedAt}
-      aria-haspopup={note.archivedAt ? undefined : 'menu'}
-      onClick={(e) =>
-        note.archivedAt
-          ? changeView('all', { tags: [tag.id] })
-          : openActions(e, t('Replace tag', 'Đổi sang thẻ khác') + ' · ' + tag.name, replacements(tag, note))
-      }
-      onContextMenu={(e) =>
-        openActions(e, tag.name, note.archivedAt ? manageTag(tag) : attachedTagActions(tag, note))
-      }
-    >
-      <TagIcon size={onCard ? 12 : 14} aria-hidden="true" />
-      <span>{tag.name}</span>
-    </button>
-  );
+  const tagButton = (tag: Tag, note: Note, onCard = false) => {
+    const group = policyFor(workspace.tagGroups, tag.id);
+    const next = nextState(group, tag.id);
+    return (
+      <TagChip key={tag.id} tag={tag} onCard={onCard} archived={!!note.archivedAt}
+        kind={group?.kind} deadline={note.deadlines?.[tag.id]} next={next ? tagsById.get(next) : undefined}
+        advance={() => changeTags(new Set([note.id]), tag.id, next)}
+        click={(e) => {
+          if (note.archivedAt) return changeView('all', { tags: [tag.id] });
+          if (group?.kind === 'temporal') {
+            setModal({ type: 'deadline', tag, value: note.deadlines?.[tag.id],
+              request: { op: 'assign', ids: [note.id], add: tag.id } });
+            return;
+          }
+          const label = group?.kind === 'dynamic' ? t('Change state', 'Đổi trạng thái') : t('Replace tag', 'Đổi sang thẻ khác');
+          openActions(e, label + ' · ' + tag.name, replacements(tag, note));
+        }}
+        context={(e) => openActions(e, tag.name, note.archivedAt ? manageTag(tag) : attachedTagActions(tag, note))}
+      />
+    );
+  };
   const noteHandlers = (note: Note) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag(event, note),
     onClick: (event: React.MouseEvent<HTMLElement>) => {
@@ -1552,6 +1585,7 @@ function NotesWorkspace({
   const folder = view.startsWith('folder:') ? workspace.folders.find((f) => f.id === view.slice(7)) : null;
   const untagged = t('Uncategorized', 'Chưa phân loại');
   const hasAdvancedFilters =
+    filters.deadline ||
     filters.pinned ||
     filters.folder ||
     (filters.field && filters.field !== 'both') ||
@@ -2663,6 +2697,14 @@ function NotesWorkspace({
             />
           </Dialog>
         )}
+        {modal?.type === 'deadline' && (
+          <Dialog title={t('Set deadline', 'Đặt hạn') + ' · ' + modal.tag.name} onClose={() => setModal(null)}>
+            <DeadlineForm value={modal.value} count={modal.request.ids.length}
+              states={tagSections.flatMap((section) => section.tags)
+                .filter((tag) => policyFor(workspace.tagGroups, tag.id)?.kind === 'dynamic')}
+              save={(deadline) => mutate({ ...modal.request, deadline })} />
+          </Dialog>
+        )}
         {modal?.type === 'tag' && (
           <Dialog
             title={modal.draft.id ? t('Edit tag', 'Sửa thẻ') : t('New tag', 'Thẻ mới')}
@@ -2685,14 +2727,20 @@ function NotesWorkspace({
                   return;
                 }
                 const tag = { ...modal.draft, id: modal.draft.id || crypto.randomUUID(), name, group };
-                mutate({
+                const policy = readPolicy(event.currentTarget, groupKey(group), draftMembers, tag.id);
+                const request = {
                   op: 'tag',
                   ...tag,
+                  policy,
                   description: descriptionOf(event.currentTarget),
-                  ids: modal.targets ? [...modal.targets] : undefined,
                   remove: modal.replace,
                   add: tag.id,
-                });
+                };
+                if (modal.targets && policy.kind === 'temporal') {
+                  setModal({ type: 'deadline', tag, request: { ...request, ids: [...modal.targets] } });
+                } else {
+                  mutate({ ...request, ids: modal.targets ? [...modal.targets] : undefined });
+                }
               }}
             >
               <Input
@@ -2736,6 +2784,11 @@ function NotesWorkspace({
                   value={modal.newGroup}
                   onChange={(event) => setModal({ ...modal, newGroup: event.target.value })}
                 />
+              )}
+              {(modal.newGroup !== undefined || modal.draft.group) && (
+                <GroupFields key={draftMembers.length ? draftGroup : 'new-group'}
+                  policy={workspace.tagGroups?.find((g) => g.key === draftGroup)}
+                  members={draftMembers} draft={modal.draft} />
               )}
               <DescriptionField value={modal.draft.description} />
               <div className="tag-colors">

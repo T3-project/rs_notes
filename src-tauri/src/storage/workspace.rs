@@ -10,6 +10,7 @@ pub(super) fn exists(c: &Connection) -> Result<bool> {
 pub(super) fn upgrade(c: &Connection) -> Result<()> {
     let tx = c.unchecked_transaction()?;
     tx.execute_batch(DETAILS)?;
+    tx.execute_batch(groups::SCHEMA)?;
     tx.execute_batch(SCHEMA)?;
     tx.commit()?;
     Ok(())

@@ -5,7 +5,8 @@ import { groupTags, TagSections } from './TagGroups';
 import { tagSwatch } from '../lib/palette';
 import type { NoteSummary as Note, View, LibraryInfo, NotePage } from '../types';
 import { t } from '../lib/i18n';
-import { type Filters, type SortOrder, normalizeSearch, toggleId } from '../lib/model';
+import { toggleFilter } from '../lib/tag-groups';
+import { type Filters, type SortOrder, normalizeSearch } from '../lib/model';
 
 function excerpt(text: string, words: string[], crop = false) {
   const folded = text.normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -238,7 +239,7 @@ export function AdvancedSearch({
       className="advanced"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!invalid) apply(scope, scope === 'untagged' ? { ...draft, tags: [] } : draft, text.trim());
+        if (!invalid) apply(scope, scope === 'untagged' ? { ...draft, deadline: undefined, tags: [] } : draft, text.trim());
       }}
     >
       <input
@@ -283,14 +284,14 @@ export function AdvancedSearch({
       </label>
       {!!workspace.tags?.length && scope !== 'untagged' && (
         <div role="group" aria-label={t('Match all tags', 'Có đủ các thẻ')}>
-          <TagSections sections={groupTags(workspace.tags)}>
+          <TagSections sections={groupTags(workspace.tags, workspace.tagGroups)}>
             {(tag) => (
               <button
                 key={tag.id}
                 data-hint-tag={tag.id}
                 type="button"
                 aria-pressed={draft.tags.includes(tag.id)}
-                onClick={() => setDraft({ ...draft, tags: toggleId(draft.tags, tag.id) })}
+                onClick={() => setDraft({ ...draft, tags: toggleFilter(draft.tags, workspace.tagGroups, tag.id) })}
               >
                 <Tag size={14} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
                 {tag.name}
@@ -298,6 +299,19 @@ export function AdvancedSearch({
             )}
           </TagSections>
         </div>
+      )}
+      {scope !== 'untagged' && (draft.deadline || workspace.tagGroups?.some((g) => g.kind === 'temporal')) && (
+        <label>
+          {t('Deadline', 'Hạn')}
+          <select value={draft.deadline ?? ''}
+            onChange={(e) => setDraft({ ...draft, deadline: (e.target.value || undefined) as Filters['deadline'] })}>
+            <option value="">{t('Any', 'Tất cả')}</option>
+            <option value="open">{t('Incomplete', 'Chưa hoàn thành')}</option>
+            <option value="soon">{t('Due in 24 hours', 'Đến hạn trong 24 giờ')}</option>
+            <option value="overdue">{t('Overdue', 'Quá hạn')}</option>
+            <option value="completed">{t('Completed', 'Đã hoàn thành')}</option>
+          </select>
+        </label>
       )}
       {dates.map(([field, label]) => (
         <fieldset key={field}>

@@ -17,6 +17,7 @@ fn row(r: &Row) -> rusqlite::Result<Note> {
             .get::<_, Option<String>>(9)?
             .map(|s| s.split(',').map(String::from).collect())
             .unwrap_or_default(),
+        deadlines: HashMap::new(),
         content: Value::Null,
     })
 }
@@ -25,6 +26,10 @@ pub(super) fn get(c: &Connection, id: &str) -> Result<Note> {
         .prepare_cached(&format!("{SELECT} WHERE id=?"))?
         .query_row([id], row)?;
     n.content = document(c, id)?;
+    // Legacy transfer files are opened read-only, without upgrades.
+    if groups::exists(c)? {
+        groups::load(c, std::slice::from_mut(&mut n))?;
+    }
     Ok(n)
 }
 pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
@@ -61,7 +66,7 @@ pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
     }
     let (live,pinned,archived,untagged):(i64,i64,i64,i64)=c.query_row("SELECT (SELECT count(*) FROM notes WHERE archived IS NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND pinned=1),(SELECT count(*) FROM notes WHERE archived IS NOT NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=id))",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
     Ok(
-        json!({"folders":folders,"tags":tags,"live":live,"pinned":pinned,"archived":archived,"untagged":untagged}),
+        json!({"folders":folders,"tags":tags,"tagGroups":groups::policies(c)?,"live":live,"pinned":pinned,"archived":archived,"untagged":untagged}),
     )
 }
 fn pattern(s: &str) -> String {
@@ -107,6 +112,25 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
             cond.push_str(" AND EXISTS(SELECT 1 FROM note_tags WHERE note=n.id AND tag=?)");
             args.push(string(t)?.into())
         }
+    }
+    if let Some(filter) = f["deadline"].as_str() {
+        let now = Utc::now().timestamp_millis();
+        let condition = match filter {
+            "completed" => "completed_at IS NOT NULL",
+            "open" => "completed_at IS NULL",
+            "overdue" => {
+                args.push(now.to_string());
+                "completed_at IS NULL AND due_at<=?"
+            }
+            "soon" => {
+                args.extend([now.to_string(), (now + 86_400_000).to_string()]);
+                "completed_at IS NULL AND due_at>? AND due_at<=?"
+            }
+            _ => return Err("Unknown deadline filter".into()),
+        };
+        cond.push_str(&format!(
+            " AND EXISTS(SELECT 1 FROM note_deadlines WHERE note=n.id AND {condition})"
+        ));
     }
     for (col, field, op) in [
         ("created", "createdFrom", ">="),
@@ -210,8 +234,9 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
     let mut stmt = c.prepare(&format!(
         "{SELECT} WHERE {cond} ORDER BY {order} LIMIT 100 OFFSET {skip}"
     ))?;
-    let items = stmt
+    let mut items = stmt
         .query_map(params_from_iter(&args), row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    groups::load(c, &mut items)?;
     Ok(json!({"items":items,"offset":offset,"total":total,"index":index}))
 }
