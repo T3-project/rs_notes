@@ -75,7 +75,7 @@ test('click a tag below the title to replace just that tag and keep the note ope
   await chips.last().click({ button: 'right' });
   await action(page, 'Remove from note');
   await chips.first().click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Done', 'New tag…']);
+  await expect(page.locator('.action-menu').getByRole('menuitem')).toHaveText(['Done', 'New tag…']);
   await page.keyboard.press('Escape');
   await expect(chips).toHaveText(['Todo', 'Project']);
   await chips.first().click();
@@ -307,6 +307,13 @@ test('insert, edit and remove internal and web links, table context menu', async
   await page.keyboard.press('Enter');
   const link = body(page).locator('[data-note-id]');
   await expect(link).toHaveText('New desk setup');
+  const popup = page.waitForEvent('popup');
+  await link.click({ button: 'right' });
+  await action(page, 'Open in new window');
+  const target = await popup;
+  await expect(title(target)).toHaveText('New desk setup');
+  await expect(link).toHaveText('New desk setup');
+  await target.close();
   await link.click({ button: 'right' });
   await action(page, 'Change link');
   await page.locator('.suggestions input').fill('quiet');

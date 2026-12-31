@@ -28,11 +28,24 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 - Nhập `[[` trong nội dung để tạo liên kết. Chèn ảnh PNG, JPEG, GIF hoặc WebP tối đa 12 MiB bằng nút ảnh, dán hoặc kéo vào trình soạn thảo.
 - **Xóa vĩnh viễn** cần xác nhận. Không có thùng rác. Nếu chưa chắc có còn cần nội dung, hãy lưu trữ bài.
 
+### Cửa sổ, mẫu và sơ đồ
+
+- **Tệp → Cửa sổ mới** mở danh sách trong thư mục hiện tại hoặc Tất cả mà không tạo hay chọn bài. Nhấn vào liên kết để chuyển bài tại chỗ. Bấm phải vào liên kết hoặc liên kết ngược rồi chọn **Mở trong cửa sổ mới** để đọc riêng. Nếu bài đã mở ở cửa sổ khác, Notes đưa cửa sổ đó lên trước.
+- Bấm phải vào thư mục, chọn **Mẫu → Thêm mẫu…** rồi soạn như một ghi chú. Có thể lấy bài hiện tại làm mẫu. Khi tạo bài, `{{date}}` và `{{time}}` được thay bằng ngày, giờ địa phương. `{{cursor}}` đầu tiên trong nội dung đặt vị trí gõ. Chọn mẫu bằng mũi tên cạnh **Ghi chú mới** hoặc menu thư mục.
+- Chọn **Sửa → Chèn → Tệp trên máy…**. Nhấp vào tên để mở tệp, mở thư mục chứa, sao chép đường dẫn, chọn lại tệp hoặc gỡ liên kết. Gỡ liên kết giữ tên trong ghi chú và giữ nguyên tệp trên ổ đĩa.
+- Chọn **Sửa → Chèn → Sơ đồ**. Chọn hình rồi bấm hoặc kéo để đặt. Dùng **Đường nối** để kéo giữa các điểm trên hình. Nhấp đúp để sửa chữ. Dùng **Shift** để chọn thêm hình rồi **Sắp xếp** để gom nhóm hoặc căn đều. Bấm **Xong** để tiếp tục viết.
+- Trong **Cài đặt → Phông chữ**, chọn riêng phông và cỡ cho giao diện và ghi chú. Nút tách ở góc trên mở Cài đặt thành cửa sổ riêng. Gắn lại để trở về cùng mục. Kéo đường giữa thư mục và thẻ để chia chiều cao, nhấp đúp để đặt lại.
+- Menu **Tệp**, **Sửa**, **Xem**, **Trợ giúp** thu gọn khi thiếu chỗ. Trên GNOME, Notes theo số lượng, vị trí và thứ tự nút cửa sổ do hệ thống đặt.
+
 ### Thao tác nhanh
 
 | Phím tắt trong ứng dụng desktop | Thao tác |
 | --- | --- |
 | `Ctrl+N` | Tạo ghi chú |
+| `Ctrl+Shift+N` | Mở cửa sổ mới |
+| `Ctrl+,` | Mở Cài đặt |
+| `Ctrl+W` | Đóng cửa sổ hiện tại |
+| `Ctrl+Q` | Lưu các chỉnh sửa đang chờ và thoát Notes |
 | `Ctrl+P` | Tìm nhanh trong danh sách đang xem |
 | `Ctrl+Shift+P` | Chọn phạm vi, thẻ, thời gian và nội dung tìm kiếm |
 | `Alt+←` / `Alt+→` | Trở lại / đi tới sau khi mở liên kết |

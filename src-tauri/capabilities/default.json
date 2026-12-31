@@ -1,9 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Local main window controls, zoom and coordinated close after saving notes.",
+  "description": "Local Notes and settings window controls, zoom and coordinated close after saving notes.",
   "windows": [
-    "main"
+    "main", "note-*", "settings"
   ],
   "permissions": [
     "core:event:allow-listen",
@@ -19,6 +19,7 @@
     "core:window:allow-close",
     "core:webview:allow-set-webview-zoom",
     "pleiades-desktop:allow-frame-state",
+    "pleiades-desktop:allow-system-fonts",
     "pleiades-desktop:allow-close-ready",
     "pleiades-desktop:allow-close-response"
   ]

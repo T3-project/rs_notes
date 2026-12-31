@@ -1,6 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
 import type { LibraryInfo, NoteDocument } from '../types';
 import type { PrintOptions } from '../components/ExportPanel';
+import { diagramSVG } from './diagram-svg';
+import { sceneHeight } from './diagram';
 import { palette } from './palette';
 import { loadImage } from './images';
 import { t } from './i18n';
@@ -36,6 +38,19 @@ export async function renderNote(
   };
   const block = async (n: JSONContent): Promise<HTMLElement> => {
     const a = n.attrs ?? {};
+    if(n.type==='fileLink')return el('span',a.label);
+    if(n.type==='diagram'){
+      const section=el('div');
+      const total=sceneHeight(a.scene.items);
+      for(let i=0;i<total;i+=390){
+        const part=el('div');
+        part.className='print-diagram';
+        part.innerHTML=diagramSVG(a.scene,i,Math.min(390,total-i));
+        part.querySelector('svg')!.style.cssText='width:100%;height:auto;display:block';
+        section.append(part);
+      }
+      return section;
+    }
     if (n.type === 'noteImage') {
       const figure = el('span');
       figure.className = 'picture';
@@ -117,7 +132,11 @@ export async function renderNote(
       .filter(Boolean)
       .join('  ·  ');
     if (meta) draft.append(el('small', meta));
-    for (const n of note.content.content ?? []) draft.append(await block(n));
+    for (const n of note.content.content ?? []) {
+      const printed=await block(n);
+      if(n.type==='diagram')draft.append(...Array.from(printed.children));
+      else draft.append(printed);
+    }
     root.append(draft);
     document.body.append(root);
     await Promise.all([...draft.querySelectorAll('img')].map((img) => img.decode()));

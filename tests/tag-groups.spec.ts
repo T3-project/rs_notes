@@ -76,7 +76,7 @@ test('left click offers same-group replacements, skips assigned tags and preserv
     await expect(chips.last()).toHaveText(name);
   }
   await chips.first().click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Doing','Other groups','New tag…']);
+  await expect(page.locator('.action-menu').getByRole('menuitem')).toHaveText(['Doing','Other groups','New tag…']);
   await menuItem(page, 'Doing').click();
   await expect(chips).toHaveText(['Doing','High']);
   await page.locator('.card-tag').filter({hasText:'Doing'}).click();

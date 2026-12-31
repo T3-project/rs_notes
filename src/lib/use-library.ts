@@ -1,7 +1,17 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { request, getNote, queryPage, queryIds } from './storage';
+import { detached, startup, task } from './workspace';
+import { request, getNote, queryPage, queryIds, native } from './storage';
 import { isBlankNote, newNote } from './model';
-import type { OpenNote, LibraryInfo, NoteSummary, NotePage, NoteDocument, NoteEdit, NoteQuery, SaveStatus } from '../types';
+import type {
+  OpenNote,
+  LibraryInfo,
+  NoteSummary,
+  NotePage,
+  NoteDocument,
+  NoteEdit,
+  NoteQuery,
+  SaveStatus,
+} from '../types';
 import { SaveQueue } from './save-queue';
 import { setImageDimensions } from './rich-nodes';
 
@@ -14,6 +24,7 @@ export function useLibrary(
   rowHeight: number,
   report: (s: string) => void
 ) {
+  const skipSelection = useRef(startup.has('blank') || detached);
   const [info, setInfo] = useState(empty);
   const [selected, setSelected] = useState<NoteDocument>();
   const [backlinks, setBacklinks] = useState<NoteSummary[]>([]);
@@ -32,7 +43,7 @@ export function useLibrary(
   const [group, setGroup] = useState(new Set<string>());
   const preserve = useRef(false);
   const anchor = useRef('');
-  const go = useRef<{ id?: string; index?: number; top?: number }>({});
+  const go = useRef<{ id?: string; index?: number; top?: number }>({ id: startup.get('note') ?? undefined });
   const selectedRef = useRef<NoteDocument | undefined>(undefined);
   const ticket = useRef(0),
     generation = useRef(0);
@@ -66,7 +77,9 @@ export function useLibrary(
           }
           // Refresh only the affected page. Keep the editor instance and scroll position.
           const g = generation.current;
-          const index = [...cache.current.values()].find((p) => p.items.some((n) => n.id === note.id))?.offset;
+          const index = [...cache.current.values()].find((p) =>
+            p.items.some((n) => n.id === note.id)
+          )?.offset;
           if (index != null)
             void queryPage(current.current, index)
               .then((p) => {
@@ -116,17 +129,20 @@ export function useLibrary(
     const note = { ...newNote(folderId), tagIds };
     await request({ op: 'create', note });
     // A second click can arrive before the refreshed list has loaded.
+    if (native) await task('claim', { id: note.id });
+    skipSelection.current = false;
     ticket.current++;
     activate({ note, dimensions: {} });
     return note.id;
   };
   const open = useCallback(
-    async (id: string) => {
+    async (id: string, explicit = true) => {
       const token = ++ticket.current;
       try {
         await queue.flush();
         if (token !== ticket.current) return;
         if (!id) {
+          if (native && selectedRef.current) await task('claim', { id: '' });
           selectedRef.current = undefined;
           setSelected(undefined);
           setBacklinks([]);
@@ -134,6 +150,12 @@ export function useLibrary(
         }
         const data = await getNote(id);
         if (token !== ticket.current || queue.pending) return;
+        if (native && (await task<boolean>('claim', { id, focus: explicit })) === false) return;
+        if (token !== ticket.current || queue.pending) {
+          if (native) await task('claim', { id: selectedRef.current?.id || '' });
+          return;
+        }
+        skipSelection.current = false;
         activate(data);
         const page = await queryPage({
           view: 'all',
@@ -159,12 +181,17 @@ export function useLibrary(
     return -1;
   };
   const reveal = useCallback((id?: string, index?: number, top?: number) => {
+    if (id) skipSelection.current = false;
     go.current = { id, index, top };
     refresh((x) => x + 1);
   }, []);
   const reload = (keep = false) => {
     preserve.current = keep;
-    reveal(selectedRef.current?.id, Math.max(0, position(selectedRef.current?.id || '')), scroller?.scrollTop);
+    reveal(
+      selectedRef.current?.id,
+      Math.max(0, position(selectedRef.current?.id || '')),
+      scroller?.scrollTop
+    );
   };
   const scroll = useRef({ scroller, rowHeight });
   scroll.current = { scroller, rowHeight };
@@ -193,6 +220,7 @@ export function useLibrary(
       store(first);
       setInfo(catalog);
       setLoaded(true);
+      if (skipSelection.current || detached) return;
       const note = first.items[i - first.offset];
       const top = dest.top ?? (i ? Math.max(0, (i - 1) * scroll.current.rowHeight) : 0);
       setWindowTop(top);
@@ -206,7 +234,7 @@ export function useLibrary(
         const updated = { ...active, ...note, title: active.title };
         selectedRef.current = updated;
         setSelected(updated);
-      } else await open(note?.id || '');
+      } else await open(note?.id || '', !!dest.id);
     })().catch((e) => fail.current(String(e)));
     return () => {
       generation.current++;

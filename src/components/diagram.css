@@ -1,0 +1,224 @@
+.diagram-block {
+  margin: 16px 0;
+  position: relative;
+  user-select: none;
+  color: var(--text);
+}
+.diagram-stage {
+  position: relative;
+  touch-action: pan-y;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.diagram-stage:focus {
+  outline: none;
+}
+.diagram-block.editing .diagram-stage {
+  touch-action: none;
+  cursor: default;
+  outline: 1px solid var(--border);
+  background: radial-gradient(var(--border) 0.9px, transparent 1px) 0 0/16px 16px;
+}
+.diagram-stage:not([data-tool='select']) {
+  cursor: crosshair !important;
+}
+.diagram-block.editing [data-index] {
+  cursor: move;
+}
+.diagram-svg svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.diagram-handles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke: var(--accent);
+  fill: var(--raised);
+  stroke-width: 1.8;
+}
+.diagram-handles circle[data-part] {
+  cursor: grab;
+}
+.diagram-block.editing.expanded {
+  position: fixed;
+  inset: calc(var(--chrome-height) + 56px) 12px 12px;
+  z-index: 52;
+  background: var(--raised);
+  padding: 18px;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.rich-editor:has(.diagram-block.expanded) .diagram-portal {
+  position: fixed;
+  top: var(--chrome-height);
+  left: 12px;
+  right: 12px;
+  z-index: 54;
+}
+.diagram-portal:empty,
+.rich-editor:has(.diagram-tools) > .editor-toolbar {
+  display: none;
+}
+.diagram-portal {
+  position: relative;
+  z-index: 19;
+  background: var(--raised);
+}
+.diagram-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  min-height: var(--p-panel-toolbar-height);
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--border);
+}
+.diagram-tools button,
+.diagram-label button {
+  min-height: 30px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 5px 7px;
+  gap: 4px;
+  font-size: var(--p-font-secondary);
+  border-radius: 6px;
+}
+.diagram-tools button:hover,
+.diagram-label button:hover {
+  background: var(--hover);
+}
+.diagram-tools button:disabled {
+  opacity: 0.4;
+}
+.diagram-tools button[aria-pressed='true'],
+.diagram-tools > button:last-of-type {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.diagram-tools > button:last-of-type {
+  margin-left: auto;
+}
+.diagram-tools svg,
+.diagram-tools i {
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+}
+.diagram-popup,
+.diagram-label {
+  background: var(--raised);
+  padding: 12px;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px #0002;
+  border: 1px solid var(--border);
+  z-index: 60;
+  overflow: auto;
+}
+.diagram-popup {
+  position: absolute;
+  top: 100%;
+  left: 5px;
+  width: min(370px, 96%);
+  max-height: min(55vh, 460px);
+}
+.diagram-popup strong {
+  display: block;
+  margin: 8px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+}
+.shape-grid button {
+  overflow-wrap: anywhere;
+  padding: 7px 4px;
+  min-height: 68px;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.shape-grid button svg {
+  width: 52px;
+  height: 30px;
+}
+.shape-tabs {
+  display: flex;
+  position: sticky;
+  top: -12px;
+  background: var(--raised);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+.shape-tabs button {
+  flex: 1;
+}
+.draw-hint {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  color: var(--muted);
+  padding: 5px 8px;
+  background: var(--raised);
+  border-radius: 6px;
+  z-index: 1;
+  pointer-events: none;
+  font-size: var(--p-font-secondary);
+}
+.diagram-popup label,
+.diagram-label div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 5px;
+}
+.diagram-label {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(440px, 85vw);
+  transform: translate(-50%, -50%);
+  max-height: 65vh;
+}
+.diagram-label textarea,
+.diagram-label input,
+.diagram-label select,
+.diagram-popup select {
+  min-width: 0;
+  flex: 1;
+  padding: 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.diagram-label textarea {
+  width: 100%;
+  min-height: 70px;
+}
+.diagram-label select {
+  flex: 0 0 55px;
+}
+.diagram-label button[type='submit'] {
+  background: var(--accent);
+  color: var(--p-on-accent);
+}
+.moc-document [data-file-id] {
+  display: inline;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.moc-document [data-file-id]::before {
+  content: '▤ ';
+}

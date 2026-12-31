@@ -1,0 +1,345 @@
+/* Keep window buttons at their native edge. The center track can shrink before controls do. */
+.app-shell .document-topbar {
+  padding-inline: 8px;
+  column-gap: 5px;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, clamp(110px, 31%, 480px)) minmax(max-content, 1fr);
+}
+.document-topbar .document-navigation,
+.document-topbar .document-actions {
+  height: 100%;
+  min-width: 0;
+}
+.app-shell .document-topbar:has([data-platform='windows']) {
+  padding-right: 0;
+}
+.app-shell .document-actions .p-window-controls[data-platform='windows'] {
+  padding: 0;
+  margin: 0;
+  gap: 0;
+  border: 0;
+}
+.app-menu,
+.new-split {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.app-menu button {
+  padding: 5px 7px;
+  border-radius: 5px;
+  font-size: var(--p-font-size);
+  white-space: nowrap;
+}
+.app-menu button:hover,
+.app-menu button:focus-visible,
+.preferences nav button:hover,
+.detach-settings:hover,
+.template-meta button:hover {
+  background: var(--hover);
+}
+.app-menu .compact-menu {
+  display: none;
+}
+.new-split {
+  border-radius: var(--panel-radius);
+  background: var(--p-accent-ui);
+  color: var(--p-on-accent);
+}
+.new-split > button + button {
+  display: grid;
+  place-items: center;
+  padding: 0 3px;
+  min-height: var(--control-height);
+  border-left: 1px solid #ffffff4d;
+}
+.new-split > button + button:hover {
+  background: #ffffff26;
+}
+@container (max-width: 930px) {
+  .app-menu [data-menu] {
+    display: none;
+  }
+  .app-menu .compact-menu {
+    display: grid;
+    place-items: center;
+  }
+}
+@container (max-width: 630px) {
+  .document-actions .app-brand {
+    display: none;
+  }
+  .document-navigation .new-split {
+    display: none;
+  }
+}
+@container (max-width: 400px) {
+  .document-topbar .document-navigation .p-window-controls {
+    gap: 3px;
+  }
+  .document-navigation > .p-icon-button,
+  .document-actions > .settings-button {
+    display: none;
+  }
+  .app-menu button {
+    padding: 4px;
+  }
+}
+@container (max-width: 268px) {
+  .list-body-heading .new-split .new-note-icon {
+    width: 26px;
+    min-width: 26px;
+  }
+  .list-body-heading:has(.new-split) {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+}
+.catalog-split {
+  min-height: 0;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+.catalog-split > .folder-items {
+  flex: 1 1 0;
+  overscroll-behavior: contain;
+}
+.catalog-split > .folder-items > * {
+  flex-shrink: 0;
+}
+.catalog-split > .folder-section-label {
+  margin-top: 3px;
+}
+.library-divider {
+  cursor: row-resize;
+  flex: 0 0 12px;
+  display: grid;
+  align-items: center;
+  touch-action: none;
+  margin: 0 14px;
+}
+.library-divider::before {
+  content: '';
+  display: block;
+  height: 1px;
+  background: var(--border);
+}
+.library-divider:is(:hover, :focus-visible)::before {
+  height: 2px;
+  background: var(--accent);
+}
+.folder-surface:has(.catalog-split) > .label-with-action {
+  margin-top: 8px;
+}
+.app-shell .dialog:has(.preferences) {
+  width: min(840px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  height: min(650px, 100%);
+  position: relative;
+}
+.dialog:has(.preferences) > h2 {
+  padding: 16px 22px;
+  margin: 0;
+  font-size: var(--p-font-heading);
+  border-bottom: 1px solid var(--border);
+}
+.dialog:has(.preferences) .dialog-close,
+.detach-settings {
+  position: absolute;
+  top: 11px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+.preferences .detach-settings {
+  right: 54px;
+}
+.preferences {
+  display: grid;
+  grid-template-columns: clamp(132px, 24%, 205px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.preferences nav,
+.settings-scroll {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.preferences nav {
+  padding: 14px 9px;
+  background: var(--sidebar-surface);
+  border-right: 1px solid var(--border);
+}
+.preferences nav button,
+.preferences nav input {
+  display: block;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  width: 100%;
+  margin-bottom: 2px;
+  font-size: var(--p-font-size);
+}
+.preferences nav input,
+.template-meta input,
+.fonts-settings select {
+  min-width: 0;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 9px;
+  border-radius: 6px;
+}
+.preferences nav input {
+  margin-bottom: 12px;
+}
+.preferences nav button[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.settings-scroll {
+  position: relative;
+  padding: 0 22px 30px;
+}
+.settings-scroll section {
+  border-bottom: 1px solid var(--border);
+  padding: 18px 0;
+}
+.settings-scroll section > h3 {
+  margin: 0 0 8px;
+  font-size: var(--p-font-section);
+  font-weight: 620;
+}
+.settings-scroll section .settings-section {
+  border: 0;
+  padding-top: 0;
+  margin-top: 12px;
+}
+.settings-scroll .setting-row,
+.settings-scroll .backup-actions {
+  flex-wrap: wrap;
+}
+.fonts-settings label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+.fonts-settings select {
+  max-width: 55%;
+}
+.fonts-settings p {
+  padding: 12px;
+  border-radius: 7px;
+  background: var(--hover);
+  overflow-wrap: anywhere;
+}
+.app-shell[data-detached='true'] > :is(.notes-panel, .folder-panel, .editor-panel, .settings-button) {
+  display: none;
+}
+.app-shell[data-detached='true']
+  .document-topbar
+  :is(.document-navigation > :not(.p-window-controls), .search-field, .settings-button) {
+  display: none;
+}
+.app-shell[data-detached='true'] .document-actions {
+  grid-column: 3;
+}
+.app-shell[data-detached='true'] .dialog-backdrop:has(.preferences) {
+  padding: 0;
+}
+.app-shell[data-detached='true'] .dialog:has(.preferences) {
+  height: 100%;
+  width: 100%;
+  max-height: 100%;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.app-shell[data-detached='true'] .dialog:has(.preferences) .dialog-close {
+  display: none;
+}
+.app-shell[data-detached='true'] .detach-settings {
+  right: 14px;
+}
+.app-shell[data-draft='true'] > :is(.notes-panel, .folder-panel, .settings-button),
+.app-shell[data-draft='true']
+  .document-topbar
+  :is(.document-navigation > :not(strong, .p-window-controls), .search-field, .settings-button) {
+  display: none;
+}
+.app-shell[data-draft='true'] .document-actions {
+  grid-column: 3;
+}
+.template-meta {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 8px;
+  background: var(--raised);
+}
+.template-meta > button {
+  padding: 6px;
+  border-radius: 5px;
+}
+.rich-editor .editor-title {
+  font-family: var(--p-editor-font-family);
+}
+.rich-editor .moc-document :is(h1, h2, h3) {
+  line-height: 1.35;
+}
+.rich-editor .moc-document h1 {
+  font-size: 1.5em;
+}
+.rich-editor .moc-document h2 {
+  font-size: 1.3em;
+}
+.rich-editor .moc-document h3 {
+  font-size: 1.15em;
+}
+@media (max-height: 450px) {
+  .folder-surface:has(.catalog-split) .label-with-action {
+    margin: 0;
+    height: 25px;
+  }
+  .folder-surface:has(.catalog-split) .trash-nav {
+    margin-top: 2px;
+  }
+  .library-divider {
+    flex-basis: 7px;
+  }
+}
+@media (max-width: 660px) {
+  .dialog-backdrop:has(.preferences) {
+    padding: 6px;
+  }
+  .dialog:has(.preferences) .settings-scroll {
+    padding-inline: 10px;
+  }
+  .fonts-settings label {
+    flex-wrap: wrap;
+  }
+  .preferences nav {
+    padding: 6px;
+  }
+}
+
+.diagram-command {
+  display: inline-flex;
+}
+@container (max-width: 755px) {
+  .editor-toolbar .diagram-command {
+    display: none;
+  }
+}

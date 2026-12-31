@@ -1,4 +1,5 @@
 // Isolated browser demo. Desktop always uses Rust and never reads browser notes.
+import type { Draft } from './workspace';
 import type { NoteDocument, Folder, Tag, Move } from '../types';
 import { normalizeSearch as fold } from './model';
 import { docToPlainText } from './export';
@@ -11,8 +12,9 @@ const decode = () =>
     tags: [],
     notes: [],
   };
-const db: { folders: Folder[]; tags: Tag[]; notes: Demo[]; prefs?: unknown } = decode();
+const db: { folders: Folder[]; tags: Tag[]; notes: Demo[]; templates: Draft[]; prefs?: unknown } = decode();
 db.tags ??= [];
+db.templates ??= [];
 for (const n of db.notes) {
   n.tagIds ??= [];
   n.revision ??= 1;
@@ -27,6 +29,24 @@ export function preview(r: Record<string, any>): unknown {
   const rows = db.notes.filter((n) => ids.has(n.id));
   let result: unknown = null;
   switch (r.op) {
+    case 'templates':
+      return db.templates.map(({ content, ...rest }) => rest);
+    case 'templateContent':
+      return structuredClone(db.templates.find((n) => n.id === id && n.revision === r.revision)!.content);
+    case 'saveTemplate': {
+      const old = db.templates.find((n) => n.id === r.item.id);
+      if ((old?.revision ?? 0) !== r.item.revision || (old && old.folderId !== r.item.folderId))
+        throw Error('Template conflict');
+      const item = { ...structuredClone(r.item), revision: r.item.revision + 1 };
+      if (old) Object.assign(old, item);
+      else db.templates.push(item);
+      break;
+    }
+    case 'deleteTemplate':
+      if (!db.templates.some((item) => item.id === id && item.revision === r.revision))
+        throw Error('Template conflict');
+      db.templates = db.templates.filter((item) => item.id !== id);
+      break;
     case 'prefs':
       return JSON.parse(localStorage.getItem('notes.preferences.v2') || 'null');
     case 'preferences':
@@ -113,6 +133,11 @@ export function preview(r: Record<string, any>): unknown {
     }
     case 'removeFolder':
       if (id === QUICK) throw Error(QUICK);
+      for (const item of db.templates)
+        if (item.folderId === id) {
+          item.folderId = r.target;
+          item.revision++;
+        }
       db.folders = db.folders.filter((f) => f.id !== id);
       db.notes.forEach((n) => {
         if (n.folderId === id) n.folderId = n.archivedAt ? QUICK : r.target;
@@ -138,7 +163,10 @@ export function preview(r: Record<string, any>): unknown {
       if (r.op === 'tag') {
         const prev = db.tags.find((t) => t.id === id);
         const tag = {
-          id, name: r.name, color: r.color, shade: r.shade,
+          id,
+          name: r.name,
+          color: r.color,
+          shade: r.shade,
           group: r.group === undefined ? prev?.group : r.group,
           description: r.description ?? prev?.description,
         };
@@ -184,7 +212,8 @@ export function preview(r: Record<string, any>): unknown {
       break;
     case 'affected':
       return db.notes.filter(
-        (n) => !ids.has(n.id) && [...ids].some((id) => JSON.stringify(n.content).includes('"id":"' + id + '"'))
+        (n) =>
+          !ids.has(n.id) && [...ids].some((id) => JSON.stringify(n.content).includes('"id":"' + id + '"'))
       ).length;
     case 'delete':
       db.notes = db.notes.filter((n) => !ids.has(n.id));

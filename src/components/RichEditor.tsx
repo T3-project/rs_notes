@@ -1,3 +1,5 @@
+import { Workflow } from 'lucide-react';
+import { insertDiagram } from '../lib/extra-nodes';
 import { useWritingTools, type WritingTools } from './WritingTools';
 import { TitleInput } from './TitleInput';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -291,6 +293,7 @@ export function RichEditor({
           <ToolButton label={t('Code block', 'Khối mã')} active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
           </span>
         </div>
+        <span className="diagram-command"><ToolButton label={t('Insert diagram','Chèn sơ đồ')} disabled={disabled} onClick={()=>run(insertDiagram)}><Workflow size={17}/></ToolButton></span>
         <div className="editor-tools-group editor-history-tools">
           <ToolButton label={t('Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)')} disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label={t('Redo (Ctrl+Shift+Z)', 'Làm lại (Ctrl+Shift+Z)')} disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
@@ -304,6 +307,7 @@ export function RichEditor({
 
   return (
     <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label={t('Note editor', 'Trình soạn thảo ghi chú')}>
+      <div className="diagram-portal"/>
       {toolbar}
       {writing.controls}
       <div className="editor-page-scroll" ref={pageScrollRef}>

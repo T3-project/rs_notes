@@ -25,22 +25,32 @@ import { normalizeSearch, creationTime } from '../lib/model';
 import { palette, tone, colorName } from '../lib/palette';
 import { saveImage, copyImage, exportImage, loadImage } from '../lib/images';
 import { editorActions } from './editor-actions';
+import { insertDiagram, pickFile } from '../lib/extra-nodes';
+import { exchange, native } from '../lib/storage';
 import { getNote, queryPage } from '../lib/storage';
 import type { NoteSummary as Note } from '../types';
 import type { Action } from './ActionMenu';
 
 export interface WritingTools {
   notes: Note[];
-  folders: Map<string,string>;
+  folders: Map<string, string>;
   backlinks: Note[];
   warn: (error: string) => void;
   open: (id: string) => void;
+  openWindow: (id: string) => void;
   create: (title: string) => Note | undefined;
   menu: (event: MouseEvent<HTMLElement>, title: string, items: Action[]) => void;
 }
 
 type Point = { left: number; top: number };
-type Suggestion = Point & { from: number; to: number; query: string; index: number; limit?: number; manual?: boolean };
+type Suggestion = Point & {
+  from: number;
+  to: number;
+  query: string;
+  index: number;
+  limit?: number;
+  manual?: boolean;
+};
 type Entry = { kind: 'caption' | 'url'; value: string };
 const titleOf = (n: Note) => n.title || t('New note', 'Ghi chú mới');
 
@@ -63,16 +73,20 @@ function anchor(editor: Editor, width: number, above = false): Point {
 }
 
 const locationOf = (tools: WritingTools, note: Note) =>
-  (tools.folders.get(note.folderId) || t('Root folder','Thư mục gốc')) + ' / ' + titleOf(note);
+  (tools.folders.get(note.folderId) || t('Root folder', 'Thư mục gốc')) + ' / ' + titleOf(note);
 
 function candidates(tools: WritingTools, id: string, s: Suggestion) {
-  const folder = tools.notes.find(n=>n.id===id)?.folderId;
-  const words = normalizeSearch(s.query).split(/[\s/]+/).filter(Boolean);
-  const matches = tools.notes.filter(n=>{
-    if (n.archivedAt || n.id === id) return false;
-    const path = normalizeSearch(locationOf(tools,n));
-    return words.every(word=>path.includes(word));
-  }).sort((a,b)=>Number(b.folderId===folder)-Number(a.folderId===folder));
+  const folder = tools.notes.find((n) => n.id === id)?.folderId;
+  const words = normalizeSearch(s.query)
+    .split(/[\s/]+/)
+    .filter(Boolean);
+  const matches = tools.notes
+    .filter((n) => {
+      if (n.archivedAt || n.id === id) return false;
+      const path = normalizeSearch(locationOf(tools, n));
+      return words.every((word) => path.includes(word));
+    })
+    .sort((a, b) => Number(b.folderId === folder) - Number(a.folderId === folder));
   const limit = s.limit ?? 20;
   return { options: matches.slice(0, limit), more: matches.length > limit };
 }
@@ -94,30 +108,42 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
         editor?.commands.focus();
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') e.preventDefault();
-      if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && ['s', 'e', 'n', 'p'].includes(e.key.toLowerCase())))
+      if (
+        e.key === 'Escape' ||
+        ((e.ctrlKey || e.metaKey) && ['s', 'e', 'n', 'p'].includes(e.key.toLowerCase()))
+      )
         e.stopPropagation();
     };
     document.addEventListener('keydown', guard, true);
     return () => document.removeEventListener('keydown', guard, true);
   }, [entry, preview, editor]);
-  const [extra,setExtra]=useState<Note[]>([]);
-  useEffect(()=>{
-    let active=true;
-    if(!suggest){setExtra([]);return}
-    const term=suggest.query.split('/').pop()!.trim();
-    const limit=suggest.limit??20;
-    void (async()=>{
-      const rows:Note[]=[];
-      do{
-        const page=await queryPage({view:'all',sort:'created',filters:{tags:[],field:'title'},query:term},rows.length);
+  const [extra, setExtra] = useState<Note[]>([]);
+  useEffect(() => {
+    let active = true;
+    if (!suggest) {
+      setExtra([]);
+      return;
+    }
+    const term = suggest.query.split('/').pop()!.trim();
+    const limit = suggest.limit ?? 20;
+    void (async () => {
+      const rows: Note[] = [];
+      do {
+        const page = await queryPage(
+          { view: 'all', sort: 'created', filters: { tags: [], field: 'title' }, query: term },
+          rows.length
+        );
         rows.push(...page.items);
-        if(!active||rows.length>=page.total||!page.items.length)break;
-      }while(rows.length<=limit+1);
-      if(active)setExtra(rows);
+        if (!active || rows.length >= page.total || !page.items.length) break;
+      } while (rows.length <= limit + 1);
+      if (active) setExtra(rows);
     })().catch(console.error);
-    return ()=>{active=false};
-  },[suggest?.query,suggest?.limit]);
-  if(suggest)tools={...tools,notes:[...new Map([...tools.notes,...extra].map(n=>[n.id,n])).values()]};
+    return () => {
+      active = false;
+    };
+  }, [suggest?.query, suggest?.limit]);
+  if (suggest)
+    tools = { ...tools, notes: [...new Map([...tools.notes, ...extra].map((n) => [n.id, n])).values()] };
   const latest = useRef({ tools, suggest });
   latest.current = { tools, suggest };
   const warn = (error: unknown) => latest.current.tools.warn(String(error));
@@ -156,9 +182,9 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
   const choose = (s: Suggestion, index: number) => {
     if (!editor?.isEditable || editor.isDestroyed) return;
     const api = latest.current.tools;
-    const {options,more} = candidates(api,id,s);
+    const { options, more } = candidates(api, id, s);
     if (more && index === options.length) {
-      setSuggest({...s,index,limit:options.length + 20});
+      setSuggest({ ...s, index, limit: options.length + 20 });
       return;
     }
     const create = index === options.length + Number(more) && s.query.trim();
@@ -184,7 +210,12 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       const match =
         selection.empty && !$from.parent.type.spec.code
           ? /\[\[([^\[\]\n]{0,120})$/.exec(
-              $from.parent.textBetween(Math.max(0, $from.parentOffset - 122), $from.parentOffset, '\n', '\ufffc')
+              $from.parent.textBetween(
+                Math.max(0, $from.parentOffset - 122),
+                $from.parentOffset,
+                '\n',
+                '\ufffc'
+              )
             )
           : null;
       setSuggest(
@@ -215,7 +246,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.key === 'Escape') return close();
-      const {options,more} = candidates(latest.current.tools,id,s);
+      const { options, more } = candidates(latest.current.tools, id, s);
       const count = options.length + Number(more) + Number(!!s.query.trim());
       if (!count) return;
       if (e.key === 'Enter') choose(s, Math.min(count - 1, s.index));
@@ -227,12 +258,20 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       const link = /^#note-([^\s]+)$/.exec(e.clipboardData?.getData('text/plain') ?? '');
       const note =
         link && latest.current.tools.notes.find((n) => !n.archivedAt && encodeURIComponent(n.id) === link[1]);
-      if(link&&!image&&!note){
-        e.preventDefault();e.stopImmediatePropagation();
-        const pos=editor.state.selection.from;
-        void getNote(decodeURIComponent(link[1])).then(({note})=>{
-          if(!editor.isDestroyed&&editor.isEditable)editor.commands.insertContentAt(pos,{type:'noteLink',attrs:{id:note.id,label:titleOf(note)}});
-        }).catch(warn);return
+      if (link && !image && !note) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const pos = editor.state.selection.from;
+        void getNote(decodeURIComponent(link[1]))
+          .then(({ note }) => {
+            if (!editor.isDestroyed && editor.isEditable)
+              editor.commands.insertContentAt(pos, {
+                type: 'noteLink',
+                attrs: { id: note.id, label: titleOf(note) },
+              });
+          })
+          .catch(warn);
+        return;
       }
       if (!image && !note) return;
       e.preventDefault();
@@ -259,6 +298,11 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       const target = e.target as HTMLElement;
       const note = target.closest<HTMLElement>('[data-note-id]');
       const image = target.closest<HTMLElement>('[data-asset]');
+      if (target.closest('[data-file-id],a[href^="http"]') && !note) {
+        e.preventDefault();
+        menu(e as unknown as MouseEvent<HTMLElement>);
+        return;
+      }
       if (note) {
         e.preventDefault();
         latest.current.tools.open(note.dataset.noteId!);
@@ -312,14 +356,18 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       checked: editor?.isActive(type, { color }),
       run: () => editor?.chain().focus().setMark(type, { color }).run(),
     })),
-    { label: t('Default', 'Mặc định'), group: true, run: () => editor?.chain().focus().unsetMark(type).run() },
+    {
+      label: t('Default', 'Mặc định'),
+      group: true,
+      run: () => editor?.chain().focus().unsetMark(type).run(),
+    },
   ];
   const menu = (event: MouseEvent<HTMLElement>) => {
     if (!editor) return;
     setBubble(null);
     setSuggest(null);
     const target = event.target as HTMLElement;
-    const atomic = target.closest<HTMLElement>('[data-asset],[data-note-id]');
+    const atomic = target.closest<HTMLElement>('[data-asset],[data-note-id],[data-file-id]');
     if (atomic) {
       const pos = editor.view.posAtDOM(
         atomic.parentNode!,
@@ -344,6 +392,39 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       label: t('Remove', 'Gỡ bỏ'),
       run: () => editor.chain().focus().deleteSelection().run(),
     };
+    if (node?.type.name === 'fileLink') {
+      const { id, label } = node.attrs;
+      const command = (action: string) => exchange<string>({ op: 'localFile', action, id, label });
+      const items: Action[] = [
+        { label: t('Open file', 'Mở tệp'), disabled: !id || !native, run: () => command('open').catch(warn) },
+        {
+          label: t('Show in folder', 'Mở thư mục chứa'),
+          disabled: !id || !native,
+          run: () => command('folder').catch(warn),
+        },
+        {
+          label: t('Copy path', 'Sao chép đường dẫn'),
+          disabled: !id || !native,
+          run: () =>
+            command('path')
+              .then((path) => navigator.clipboard.writeText(path))
+              .catch(warn),
+        },
+      ];
+      if (edit)
+        items.push(
+          {
+            label: t('Locate file…', 'Chọn lại tệp…'),
+            disabled: !native,
+            run: () => pickFile(editor).catch(warn),
+          },
+          {
+            label: t('Unlink', 'Gỡ liên kết'),
+            run: () => editor.chain().focus().insertContent({ type: 'text', text: label }).run(),
+          }
+        );
+      return tools.menu(event, label, items);
+    }
     if (node?.type.name === 'noteImage') {
       const { key, caption } = node.attrs;
       const items: Action[] = [
@@ -374,6 +455,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     if (node?.type.name === 'noteLink') {
       const items: Action[] = [
         { label: t('Open note', 'Mở ghi chú'), icon: FileText, run: () => tools.open(node.attrs.id) },
+        { label: t('Open in new window', 'Mở trong cửa sổ mới'), run: () => tools.openWindow(node.attrs.id) },
         {
           label: t('Copy note link', 'Sao chép liên kết'),
           icon: Copy,
@@ -388,8 +470,8 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
             run: () => editor.chain().focus().insertContent({ type: 'text', text: node.attrs.label }).run(),
           }
         );
-      const targetNote = tools.notes.find(n => n.id === node.attrs.id);
-      return tools.menu(event, targetNote ? locationOf(tools,targetNote) : node.attrs.label, items);
+      const targetNote = tools.notes.find((n) => n.id === node.attrs.id);
+      return tools.menu(event, targetNote ? locationOf(tools, targetNote) : node.attrs.label, items);
     }
     const actions = editorActions(editor, tools.warn);
     const url = target.closest('a')?.getAttribute('href') ?? editor.getAttributes('link').href;
@@ -467,6 +549,12 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
           icon: Plus,
           group: true,
           children: [
+            {
+              label: t('Local file…', 'Tệp trên máy…'),
+              disabled: !native,
+              run: () => pickFile(editor).catch(warn),
+            },
+            { label: t('Diagram', 'Sơ đồ'), run: () => insertDiagram(editor) },
             { label: t('Image…', 'Hình ảnh…'), icon: ImagePlus, run: () => file.current?.click() },
             { label: t('Note link', 'Liên kết ghi chú'), icon: FileText, shortcut: '[[', run: askLink },
             {
@@ -485,31 +573,36 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     }
     tools.menu(event, t('Edit', 'Chỉnh sửa'), actions);
   };
-  const {options,more} = suggest ? candidates(tools,id,suggest) : {options:[],more:false};
+  const { options, more } = suggest ? candidates(tools, id, suggest) : { options: [], more: false };
   const createIndex = options.length + Number(more);
   const duplicates = new Map<string, number>();
   for (const note of options) {
-    const path = locationOf(tools,note);
-    duplicates.set(path,(duplicates.get(path) ?? 0)+1);
+    const path = locationOf(tools, note);
+    duplicates.set(path, (duplicates.get(path) ?? 0) + 1);
   }
   const suggestions = useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    suggestions.current?.querySelector('.current')?.scrollIntoView({block:'nearest'});
-  },[suggest?.index,suggest?.limit]);
-  useEffect(()=>{
+  useEffect(() => {
+    suggestions.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' });
+  }, [suggest?.index, suggest?.limit]);
+  useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const dom = editor.view.dom;
     const reveal = (event: Event) => {
       const anchor = (event.target as HTMLElement).closest<HTMLElement>('[data-note-id]');
       if (!anchor) return;
       const api = latest.current.tools;
-      const note = api.notes.find(n=>n.id===anchor.dataset.noteId);
-      anchor.title = note ? locationOf(api,note) : t('Linked note is unavailable.','Ghi chú liên kết không còn khả dụng.');
+      const note = api.notes.find((n) => n.id === anchor.dataset.noteId);
+      anchor.title = note
+        ? locationOf(api, note)
+        : t('Linked note is unavailable.', 'Ghi chú liên kết không còn khả dụng.');
     };
-    dom.addEventListener('mouseover',reveal);
-    dom.addEventListener('focusin',reveal);
-    return () => {dom.removeEventListener('mouseover',reveal); dom.removeEventListener('focusin',reveal);};
-  },[editor]);
+    dom.addEventListener('mouseover', reveal);
+    dom.addEventListener('focusin', reveal);
+    return () => {
+      dom.removeEventListener('mouseover', reveal);
+      dom.removeEventListener('focusin', reveal);
+    };
+  }, [editor]);
   const controls = editor && (
     <>
       <input
@@ -561,7 +654,8 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       )}
       {suggest && editor.isEditable && (
         <div
-          ref={suggestions} className="writing-popover suggestions"
+          ref={suggestions}
+          className="writing-popover suggestions"
           style={{ left: suggest.left, top: suggest.top }}
           onMouseDown={(e) => {
             if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
@@ -572,7 +666,9 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
               autoFocus
               value={suggest.query}
               placeholder={t('Search notes', 'Tìm ghi chú')}
-              onChange={(e) => setSuggest({ ...suggest, query: e.target.value.slice(0, 120), index: 0, limit: 20 })}
+              onChange={(e) =>
+                setSuggest({ ...suggest, query: e.target.value.slice(0, 120), index: 0, limit: 20 })
+              }
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Escape') {
@@ -604,14 +700,24 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
               onClick={() => choose(suggest, i)}
             >
               <FileText size={15} />
-              <span title={locationOf(tools,note)}>{locationOf(tools,note)}
-                {(duplicates.get(locationOf(tools,note)) ?? 0) > 1 &&
-                  <small>{creationTime(note.createdAt)} · {note.id.slice(0,8)}</small>}
+              <span title={locationOf(tools, note)}>
+                {locationOf(tools, note)}
+                {(duplicates.get(locationOf(tools, note)) ?? 0) > 1 && (
+                  <small>
+                    {creationTime(note.createdAt)} · {note.id.slice(0, 8)}
+                  </small>
+                )}
               </span>
             </button>
           ))}
-          {more && <button className={suggest.index === options.length ? 'current':''}
-            onClick={()=>choose(suggest,options.length)}>{t('Show more','Xem thêm')}</button>}
+          {more && (
+            <button
+              className={suggest.index === options.length ? 'current' : ''}
+              onClick={() => choose(suggest, options.length)}
+            >
+              {t('Show more', 'Xem thêm')}
+            </button>
+          )}
           {!!suggest.query.trim() && (
             <button
               className={suggest.index === createIndex ? 'current' : ''}
@@ -619,7 +725,8 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
             >
               <Plus size={15} />
               <span>
-                {t('Create', 'Tạo')} “{suggest.query}” · {tools.folders.get(tools.notes.find(n=>n.id===id)?.folderId ?? '')}
+                {t('Create', 'Tạo')} “{suggest.query}” ·{' '}
+                {tools.folders.get(tools.notes.find((n) => n.id === id)?.folderId ?? '')}
               </span>
             </button>
           )}
@@ -694,8 +801,17 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
         {t('Linked from', 'Được liên kết từ')} ({tools.backlinks.length})
       </summary>
       {tools.backlinks.map((n) => (
-        <button key={n.id} onClick={() => tools.open(n.id)}>
-          {locationOf(tools,n)}
+        <button
+          key={n.id}
+          onClick={() => tools.open(n.id)}
+          onContextMenu={(e) =>
+            tools.menu(e, titleOf(n), [
+              { label: t('Open note', 'Mở ghi chú'), run: () => tools.open(n.id) },
+              { label: t('Open in new window', 'Mở trong cửa sổ mới'), run: () => tools.openWindow(n.id) },
+            ])
+          }
+        >
+          {locationOf(tools, n)}
         </button>
       ))}
     </details>

@@ -47,7 +47,7 @@ for (const [i,order] of orders.entries()) {
     expect(gear.x > 720).toBe(order.at(-1)==='folder');
     for (const key of ['folder','list'] as const) {
       const panel=page.locator(columns[key]);
-      const handle=panel.getByRole('separator');
+      const handle=panel.locator('[role=separator][aria-orientation=vertical]');
       const right=order.indexOf(key)>order.indexOf('editor');
       const before=(await panel.boundingBox())!;
       const grip=(await handle.boundingBox())!;

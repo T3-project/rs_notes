@@ -366,3 +366,113 @@ fn user_descriptions_round_trip_and_can_be_cleared_independently() -> Result<()>
     assert_eq!(info["tags"][0]["description"], tag_text);
     Ok(())
 }
+
+#[test]
+fn templates_files_diagrams_and_private_backups() -> Result<()> {
+    let mut c = db();
+    let mut n = note(&uuid());
+    let file = uuid();
+    let folder = uuid();
+    let template = uuid();
+    command(&mut c, json!({"op":"folder","id":folder,"name":"Plans"}))?;
+    c.execute(
+        "INSERT INTO local_files VALUES(?,?)",
+        params![file, "/private/directory/report.pdf"],
+    )?;
+    n["content"] = json!({"type":"doc","content":[
+        {"type":"paragraph","content":[{"type":"fileLink","attrs":{"label":"report.pdf","id":file}}]},
+        {"type":"diagram","attrs":{"scene":{"version":1,"items":[{"id":"box","kind":"Rectangle","x":1,"y":2,"w":80,"h":70,"line":1,"angle":0,"opacity":1,"fill":"#ffffff","color":"#000000","label":"Quy trình"}]}}}
+    ]});
+    command(&mut c, json!({"op":"create","note":n}))?;
+    let item = json!({"name":"Report","title":"Report {{date}}","id":template,"folderId":folder,"content":n["content"]});
+    command(&mut c, json!({"op":"saveTemplate","item":item}))?;
+    assert!(command(&mut c, json!({"op":"saveTemplate","item":item})).is_err());
+    command(
+        &mut c,
+        json!({"op":"removeFolder","id":folder,"target":QUICK}),
+    )?;
+    assert_eq!(
+        command(&mut c, json!({"op":"templates"}))?[0]["folderId"],
+        QUICK
+    );
+    for q in ["report.pdf", "quy trinh"] {
+        assert_eq!(command(&mut c, json!({"op":"page","query":q}))?["total"], 1);
+    }
+    let dir = tempfile::tempdir()?;
+    let p = dir.path().join("share.notes");
+    let backup = dir.path().join("private.notesbackup");
+    transfer::export(&c, &p, Some(&[string(&n["id"])?.to_owned()]))?;
+    transfer::export(&c, &backup, None)?;
+    let shared = open(&p, true)?;
+    assert!(!shared.prepare("SELECT 1 FROM local_files")?.exists([])?);
+    assert_eq!(
+        document(&shared, string(&n["id"])?)?["content"][0]["content"][0]["attrs"]["id"],
+        ""
+    );
+    let mut copy = db();
+    transfer::receive(
+        &mut copy,
+        &backup,
+        Some(&dir.path().join("before.notesbackup")),
+    )?;
+    assert_eq!(workspace::content(&copy, &template)?, n["content"]);
+    assert!(copy.prepare("SELECT 1 FROM local_files")?.exists([])?);
+    let mut draft = item;
+    draft["folderId"] = json!(QUICK);
+    draft["revision"] = json!(2);
+    command(&mut copy, json!({"op":"saveTemplate","item":draft}))?;
+    assert!(command(&mut copy, json!({"op":"saveTemplate","item":draft})).is_err());
+    command(
+        &mut copy,
+        json!({"op":"deleteTemplate","id":template,"revision":3}),
+    )?;
+    draft["revision"] = json!(3);
+    assert!(command(&mut copy, json!({"op":"saveTemplate","item":draft})).is_err());
+    assert_eq!(workspace::templates(&copy)?, json!([]));
+    Ok(())
+}
+
+#[test]
+fn workspace_upgrade_keeps_the_previous_library_and_only_backs_up_once() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("library.sqlite3");
+    let mut old = create(&path, "library")?;
+    let id = uuid();
+    let original = note(&id);
+    command(&mut old, json!({"op":"create","note":original}))?;
+    old.execute_batch(
+        "DROP TRIGGER remove_note_files;
+        DROP TABLE file_uses; DROP TABLE local_files;
+        DROP TABLE template_assets; DROP TABLE templates;",
+    )?;
+    drop(old);
+    for _ in 0..2 {
+        Library::new(path.clone()).with(|db| {
+            assert!(workspace::exists(db)?);
+            assert_eq!(query::get(db, &id)?.content, original["content"]);
+            Ok(())
+        })?;
+    }
+    let backups: Vec<_> = std::fs::read_dir(dir.path())?
+        .filter_map(|p| p.ok())
+        .filter(|p| {
+            p.file_name()
+                .to_string_lossy()
+                .starts_with("before-workspace-")
+        })
+        .collect();
+    assert_eq!(backups.len(), 1);
+    let previous = open(&backups[0].path(), true)?;
+    assert!(!workspace::exists(&previous)?);
+    assert_eq!(query::get(&previous, &id)?.content, original["content"]);
+    drop(previous);
+    let mut restored = db();
+    transfer::receive(
+        &mut restored,
+        &backups[0].path(),
+        Some(&dir.path().join("safety.notesbackup")),
+    )?;
+    assert!(workspace::exists(&restored)?);
+    assert_eq!(query::get(&restored, &id)?.content, original["content"]);
+    Ok(())
+}

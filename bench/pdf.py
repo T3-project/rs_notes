@@ -36,12 +36,17 @@ def fixture(home):
 
     rows = [node('tableRow', node('tableCell', para(str(j))), node('tableCell', para('Dòng %03d' % j)))
             for j in range(96)]
+    boxes = [dict(id=str(i), kind='Rectangle', x=24, y=y, w=260, h=64, angle=0, line=2,
+                  opacity=1, color='#55458c', fill='#f1eefe', dash='solid', label=label)
+             for i, (y, label) in enumerate([(20, 'Điểm đầu'), (540, 'Điểm cuối')])]
     first = [
         node('heading', text('Tiếng Việt có dấu'), attrs={'level': 2}),
         node('paragraph', text('Tài liệu ', dict(type='bold'), dict(type='highlight', attrs={'color': 2})),
              text('Website ', dict(type='link', attrs={'href': 'https://example.org/'})),
              dict(type='noteLink', attrs={'id': ids[1], 'label': 'đến trang sau'})),
         node('taskList', node('taskItem', para('Hoàn tất'), attrs={'checked': True})),
+        node('paragraph', dict(type='fileLink', attrs={'id': '', 'label': 'Tài liệu.pdf'})),
+        dict(type='diagram', attrs={'scene': {'version': 1, 'items': boxes}}),
         node('table', node('tableRow', node('tableHeader', para('Mục')),
                            node('tableHeader', para('Diễn giải'))), *rows),
         node('codeBlock', text('longCode_' * 85)),
@@ -71,6 +76,8 @@ def verify(path, merged=False):
     assert all(text.count('Dòng %03d' % i) == 1 for i in range(96))
     assert text.count('Diễn giải') > 1
     for label in ['Tiếng Việt có dấu', 'Hoàn tất', 'longCode_', 'Ảnh nguyên bản', 'Kết thúc phần một']:
+        assert label in text, label
+    for label in ['Tài liệu.pdf', 'Điểm đầu', 'Điểm cuối']:
         assert label in text, label
     assert 'example.org' in check_output(['pdfinfo', '-url', path]).decode()
     if merged:

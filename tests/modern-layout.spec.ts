@@ -301,7 +301,7 @@ test('Pleiades follows the window grid and keeps one editor at the compact thres
   await expect(page.getByLabel('Tìm ghi chú', { exact: true })).toBeFocused();
   await page.setViewportSize({ width: 1360, height: 820 });
   await expect.poll(columns).toEqual([200, 320, 838]);
-  const divider = page.locator('.folder-panel [role=separator]');
+  const divider = page.locator('.folder-panel [role=separator][aria-orientation=vertical]');
   await divider.press('Shift+ArrowRight');
   await expect.poll(columns).toEqual([216, 320, 822]);
   await divider.dblclick();

@@ -28,7 +28,7 @@ interface NativeWindowMock {
   activeZoom: number;
   maximumConcurrentZoom: number;
   releaseZoom: () => void;
-  setWindowState: (state: { maximized?: boolean; fullscreen?: boolean; tiled?: boolean }) => Promise<void>;
+  setWindowState: (state: { decorationLayout?:string; maximized?: boolean; fullscreen?: boolean; tiled?: boolean }) => Promise<void>;
 }
 
 declare global {
@@ -84,6 +84,10 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
         gates.forEach(resolve => resolve());
       },
       async setWindowState(state) {
+        if (state.decorationLayout !== undefined) {
+          decorationLayout=state.decorationLayout;
+          await emit('pleiades:window-state',{tiled:mock.tiled,decorationLayout});
+        }
         if (state.maximized !== undefined) mock.maximized = state.maximized;
         if (state.fullscreen !== undefined) mock.fullscreen = state.fullscreen;
         if (state.tiled !== undefined) {
@@ -153,8 +157,13 @@ async function installNativeWindowMock(page: Page, options: { decorationLayout?:
               mock.trace.push('destroy');
               mock.destroyed = true;
               return;
+            case 'window_task':return args.request.op==='claim';
+            case 'plugin:pleiades-desktop|system_fonts':return [];
             case 'set_language':return;
-            case 'exchange':return null;
+            case 'exchange':
+              if (args.request.op==='localFile'&&args.request.action==='pick')
+                return { id:'00100000-0000-4000-8000-000000000001',label:'Báo cáo.pdf' };
+              return null;
             case 'library':{
               const r=args.request;
               if(r.op==='prefs'){
@@ -538,4 +547,57 @@ test('a failed open blocks initial saves',async({page})=>{
  await installNativeWindowMock(page,{failBackup:true});
  await expect(page.getByText(/Invalid library/)).toBeVisible();
  expect(await page.evaluate(()=>window.__mocWindowMock.calls.some(c=>c.args?.request?.op==='save'))).toBe(false);
+});
+
+test('the live titlebar accepts empty, asymmetric and split system controls',async({page})=>{
+  await installNativeWindowMock(page);
+  const bar=page.locator('.document-topbar');
+  const read=(part:string)=>bar.locator('.document-'+part+' .p-window-icon').evaluateAll(icons=>icons.map(n=>n.getAttribute('data-icon')));
+  for(const pref of [':','close:',':minimize','maximize:close','close,minimize:','minimize:maximize,close',':close,maximize,minimize']){
+    await page.evaluate(layout=>window.__mocWindowMock.setWindowState({decorationLayout:layout}),pref);
+    const [left,right]=pref.split(':').map(side=>side.split(',').filter(Boolean));
+    await expect.poll(()=>read('navigation')).toEqual(left);
+    await expect.poll(()=>read('actions')).toEqual(right);
+    for(const width of [1260,720,480,320]){
+      await page.setViewportSize({width,height:480});
+      const search=(await bar.locator('.search-field').boundingBox())!;
+      for(const el of await bar.locator('.p-window-control,.app-menu button:visible').all()){
+        const box=(await el.boundingBox())!;
+        expect(box.x+box.width<=search.x||box.x>=search.x+search.width).toBe(true);
+      }
+    }
+  }
+});
+
+test('Ctrl+Shift+N opens a blank native window without creating a note', async ({page}) => {
+  await installNativeWindowMock(page);
+  const count=await page.locator('.note-card').count();
+  await page.keyboard.press('Control+Shift+n');
+  await expect.poll(() => page.evaluate(() => window.__mocWindowMock.calls.filter(c=>
+    c.command==='window_task' && (c.args.request as {op:string}).op==='new'
+  ).length)).toBe(1);
+  await expect(page.locator('.note-card')).toHaveCount(count);
+});
+
+test('local file actions need explicit selection and unlink preserves the name', async ({page}) => {
+  await installNativeWindowMock(page);
+  await page.keyboard.press('Control+n');
+  await documentInput(page).click();
+  const item=(name:string)=>page.getByRole('menuitem',{name,exact:true});
+  await item('Sửa').click();
+  await item('Chèn').click();
+  await item('Tệp trên máy…').click();
+  const file=page.locator('[data-file-id]');
+  await expect(file).toHaveText('Báo cáo.pdf');
+  await file.click();
+  await expect(item('Mở tệp')).toBeVisible();
+  const actions=()=>page.evaluate(()=>window.__mocWindowMock.calls.filter(c=>c.command==='exchange')
+    .map(c=>(c.args.request as {action:string}).action));
+  expect(await actions()).toEqual(['pick']);
+  await item('Mở tệp').click();
+  expect(await actions()).toEqual(['pick','open']);
+  await file.click({button:'right'});
+  await item('Gỡ liên kết').click();
+  await expect(file).toHaveCount(0);
+  await expect(documentInput(page)).toHaveText('Báo cáo.pdf');
 });

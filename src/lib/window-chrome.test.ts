@@ -17,9 +17,9 @@ test('Notes pins the matching native window frame and desktop frontend', () => {
   expect(read('src-tauri/src/lib.rs')).toContain('.plugin(pleiades_desktop::with_options(');
 });
 
-test('only main may answer close requests and cannot bypass the save guard', () => {
+test('only managed local windows may answer close requests and cannot bypass the save guard', () => {
   const capability = JSON.parse(read('src-tauri/capabilities/default.json'));
-  expect(capability.windows).toEqual(['main']);
+  expect(capability.windows).toEqual(['main', 'note-*', 'settings']);
   expect(capability.permissions).toEqual(expect.arrayContaining([
     'pleiades-desktop:allow-close-ready', 'pleiades-desktop:allow-close-response',
     'pleiades-desktop:allow-frame-state', 'core:window:allow-close',

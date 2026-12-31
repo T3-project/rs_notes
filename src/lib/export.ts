@@ -1,11 +1,13 @@
 import { palette } from './palette';
+import { diagramText } from './diagram';
 import { t } from './i18n';
 import type { JSONContent } from '@tiptap/core';
 
 /** Plain text is derived from the document, never from untrusted HTML. */
 export function docToPlainText(content: JSONContent): string {
   const walk = (node: JSONContent): string => {
-    if (node.type === 'noteLink') return node.attrs?.label ?? '';
+    if(node.type==='diagram')return diagramText(node.attrs?.scene);
+    if (node.type === 'noteLink'||node.type==='fileLink') return node.attrs?.label ?? '';
     if (node.type === 'noteImage') return node.attrs?.caption ?? '';
     if (node.type === 'text') return node.text ?? '';
     if (node.type === 'hardBreak') return '\n';
@@ -79,6 +81,7 @@ function escapeText(text: string): string {
 
 function inline(node: JSONContent): string {
   if (node.type === 'hardBreak') return '  \n';
+  if(node.type==='fileLink')return escapeText(node.attrs!.label);
   if (node.type === 'noteLink')
     return (
       '[' +
@@ -145,6 +148,7 @@ function wrapInline(text: string, mark: string): string {
 }
 
 function renderBlock(node: JSONContent): string {
+  if(node.type==='diagram')return escapeText(diagramText(node.attrs?.scene));
   const children = node.content ?? [];
   switch (node.type) {
     case 'doc':

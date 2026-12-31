@@ -97,6 +97,18 @@ fn copy_selection(
             })?;
         }
         n.id = map[id].clone();
+        fn hide_paths(doc: &mut Value) {
+            if doc["type"] == "fileLink" {
+                let label = doc["attrs"]["label"].clone();
+                doc["attrs"] = json!({"id":"","label":label});
+            }
+            if let Some(children) = doc.get_mut("content").and_then(Value::as_array_mut) {
+                for child in children {
+                    hide_paths(child);
+                }
+            }
+        }
+        hide_paths(&mut n.content);
         relink(&mut n.content, &mut map, fresh);
         let mut d = Derived::default();
         derive(&n.content, &mut d, 0)?;
@@ -127,6 +139,10 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     if details {
         expected.execute_batch(DETAILS)?;
     }
+    let upgraded = workspace::exists(c)?;
+    if upgraded {
+        expected.execute_batch(workspace::SCHEMA)?;
+    }
     let schema = |db: &Connection| -> Result<Vec<String>> {
         let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let rows = stmt.query_map([], |r| r.get(0))?;
@@ -134,6 +150,9 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     };
     if schema(c)? != schema(&expected)? {
         return Err("Unexpected schema".into());
+    }
+    if upgraded {
+        workspace::verify(c, kind)?;
     }
     if details {
         let mut groups =
@@ -180,9 +199,10 @@ pub fn export(c: &Connection, path: &Path, selected: Option<&[String]>) -> Resul
     } else {
         c.backup("main", temp.path(), None)?;
         let dest = open(temp.path(), false)?;
-        dest.execute_batch(
-            "DELETE FROM assets WHERE key NOT IN(SELECT asset FROM note_assets); VACUUM;",
-        )?;
+        if workspace::exists(&dest)? {
+            dest.execute_batch("DELETE FROM local_files WHERE id NOT IN(SELECT file FROM file_uses);
+                DELETE FROM assets WHERE key NOT IN(SELECT asset FROM note_assets UNION SELECT asset FROM template_assets); VACUUM;")?;
+        }
         "library"
     };
     verify(&open(temp.path(), true)?, kind)?;
@@ -204,7 +224,7 @@ pub fn receive(c: &mut Connection, path: &Path, backup: Option<&Path>) -> Result
     if let Some(previous) = backup {
         export(c, previous, None)?;
         Backup::new(&source, c)?.run_to_completion(128, Duration::from_millis(1), None)?;
-        c.execute_batch(DETAILS)?;
+        workspace::upgrade(c)?;
         return Ok(json!(previous));
     }
     let mut stmt = source.prepare("SELECT id FROM notes ORDER BY seq")?;
