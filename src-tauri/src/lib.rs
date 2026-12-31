@@ -50,6 +50,8 @@ async fn library(
                 | "selection"
                 | "titles"
                 | "page"
+                | "quick"
+                | "excerpt"
                 | "get"
                 | "prefs"
                 | "stats"

@@ -51,17 +51,17 @@ async function expectCaretAligned(page: Page) {
   })).toBeLessThan(2.5);
 }
 
-test('three aligned panels, 90px list rows and a compact mode without folder or tags', async ({ page }) => {
+test('joined folder and list surfaces align with editor and tags, compact mode hides icons', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('.workspace-label, .folder-bottom, .list-footer, .editor-footer')).toHaveCount(0);
-  const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .editor-panel > .rich-editor');
-  await expect(surfaces).toHaveCount(3);
+  const surfaces = page.locator('.panel-surface.folder-surface, .panel-surface.notes-surface, .tags-surface, .editor-panel > .rich-editor');
+  await expect(surfaces).toHaveCount(4);
   const bounds = await surfaces.evaluateAll(elements => elements.map(element => ({
     top: element.getBoundingClientRect().top,
     radius: parseFloat(getComputedStyle(element).borderTopLeftRadius),
   })));
   expect(Math.max(...bounds.map(value => value.top)) - Math.min(...bounds.map(value => value.top))).toBeLessThan(2);
-  expect(bounds.every(value => value.radius === 8)).toBe(true);
+  expect(bounds.map(value => value.radius)).toEqual([8, 0, 8, 8]);
 
   const cards = page.locator('.note-card');
   await expect(cards).toHaveCount(4);
@@ -72,13 +72,14 @@ test('three aligned panels, 90px list rows and a compact mode without folder or 
   expect(firstGap).toBe(10);
   await expect(rows.locator('.card-preview')).toHaveCount(0);
   await expect(rows.locator('.card-folder svg')).toHaveCount(4);
-  await expect(rows.first().locator('.card-folder')).toHaveText('Ghi chú');
-  expect(await rows.evaluateAll(items => items.map(el => el.getBoundingClientRect().height))).toEqual([90, 90, 90, 90]);
+  await expect(rows.first().locator('.card-folder')).toHaveText('');
+  await expect(cards.first()).toHaveAccessibleDescription('Ghi chú');
+  expect(await rows.evaluateAll(items => items.map(el => el.getBoundingClientRect().height))).toEqual([52, 52, 52, 52]);
   await page.getByLabel('Sắp xếp và chọn danh sách').click();
   await page.getByText('Danh sách gọn').click();
   await expect(cards.locator('.card-preview')).toHaveCount(0);
   const allHeight = (await cards.first().boundingBox())!.height;
-  await expect(rows.first()).toHaveCSS('height', '66px');
+  await expect(rows.first()).toHaveCSS('height', '52px');
 
   const folders = page.getByRole('complementary', { name: 'Thư mục' });
   await folders.getByRole('button', { name: /^Cá nhân/ }).click();
@@ -194,7 +195,8 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
   await expectFits(page, folders);
   await folders.getByRole('menuitem', { name: 'Cá nhân', exact: true }).click();
   await expect(page.locator('.note-card')).toHaveCount(2);
-  await expect(page.locator('.card-folder')).toHaveText(['Cá nhân', 'Cá nhân']);
+  await expect(page.locator('.card-folder')).toHaveText(['', '']);
+  await expect(page.locator('.note-card').first()).toHaveAccessibleDescription('Cá nhân');
   await page.locator('.note-card').first().click();
   for (const [button, label] of [['Kiểu văn bản', 'Kiểu văn bản'], ['Bảng', 'Thao tác bảng']]) {
     await page.getByRole('button', { name: button, exact: true }).click();
@@ -236,31 +238,31 @@ test('theme selection is accessible and persists after reload', async ({ page })
   await expect(appShell).toHaveCSS('background-color', 'rgb(27, 28, 36)');
 });
 
-test('Pleiades keeps floating panels, editor type and control geometry at 100%', async ({ page }) => {
+test('Pleiades keeps narrow gaps, status space and editor control geometry at 100%', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openApp(page);
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-pleiades-palette', 'pleiades');
   await expect(root).toHaveAttribute('data-pleiades-density', 'comfortable');
   await expect(root).toHaveAttribute('data-pleiades-motion', 'off');
-  await expect(page.locator('.document-topbar')).toHaveCSS('height', '48px');
+  await expect(page.locator('.document-topbar')).toHaveCSS('height', '36px');
   await expect(documentInput(page)).toHaveCSS('font-size', '16px');
   await expect(page.locator('.app-shell > .settings-button')).toHaveCount(0);
   const pin = page.locator('.note-actions .p-icon-button').first();
   await expect(pin).toHaveCSS('height', '32px');
   await expect(pin).toHaveCSS('border-radius', '6px');
-  const panels = page.locator('.folder-surface, .notes-surface, .editor-panel > .rich-editor');
-  await expect(panels).toHaveCount(3);
+  const panels = page.locator('.folder-surface, .notes-surface, .editor-panel > .rich-editor, .tags-surface');
+  await expect(panels).toHaveCount(4);
   const geometry = await panels.evaluateAll(elements => {
     const shell = elements[0].closest('.app-shell')!.getBoundingClientRect();
-    const [folders, notes, editor] = elements.map(element => element.getBoundingClientRect());
+    const [folders, notes, editor, tags] = elements.map(element => element.getBoundingClientRect());
     return {
-      gaps: [notes.left - folders.right, editor.left - notes.right],
-      insets: [folders.left - shell.left, shell.right - editor.right, shell.bottom - editor.bottom],
+      gaps: [notes.left - folders.right, editor.left - notes.right, tags.left - editor.right],
+      insets: [folders.left - shell.left, shell.right - tags.right, shell.bottom - editor.bottom],
       radii: elements.map(element => getComputedStyle(element).borderTopLeftRadius),
     };
   });
-  expect(geometry).toEqual({ gaps: [8, 8], insets: [8, 8, 8], radii: ['8px', '8px', '8px'] });
+  expect(geometry).toEqual({ gaps: [0, 4, 4], insets: [8, 8, 32], radii: ['8px', '0px', '8px', '8px'] });
 });
 
 test('compact list heading and keyboard folder creation remain usable at minimum window size', async ({ page }) => {
@@ -286,8 +288,8 @@ test('Pleiades follows the window grid and keeps one editor at the compact thres
   const editor = await documentInput(page).elementHandle();
   const columns = () => page.locator('.app-shell > [data-side]:not([inert])').evaluateAll(panes =>
     panes.map(pane => (pane as HTMLElement).offsetWidth));
-  for (const [width, expected] of [[1360, [200, 320, 838]], [1260, [184, 296, 778]],
-    [960, [184, 252, 522]], [959, [252, 705]], [720, [252, 466]], [719, [717]]] as const) {
+  for (const [width, expected] of [[1360, [200, 320, 642, 196]], [1260, [184, 296, 594, 184]],
+    [960, [184, 252, 346, 176]], [959, [60, 252, 645]], [720, [60, 252, 406]], [719, [717]]] as const) {
     await page.setViewportSize({ width, height: 680 });
     await expect.poll(columns).toEqual(expected);
     expect(await page.locator('.editor-toolbar').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -299,14 +301,15 @@ test('Pleiades follows the window grid and keeps one editor at the compact thres
   await expect(documentInput(page)).toBeVisible();
   expect(await editor!.evaluate(el => el.isConnected)).toBe(true);
   await page.keyboard.press('Control+p');
-  await expect(page.getByLabel('Tìm ghi chú', { exact: true })).toBeFocused();
+  await expect(page.getByRole('combobox',{name:'Tìm theo tiêu đề'})).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1360, height: 820 });
-  await expect.poll(columns).toEqual([200, 320, 838]);
+  await expect.poll(columns).toEqual([200, 320, 642, 196]);
   const divider = page.locator('.folder-panel [role=separator][aria-orientation=vertical]');
   await divider.press('Shift+ArrowRight');
-  await expect.poll(columns).toEqual([216, 320, 822]);
+  await expect.poll(columns).toEqual([216, 320, 626, 196]);
   await divider.dblclick();
-  await expect.poll(columns).toEqual([200, 320, 838]);
+  await expect.poll(columns).toEqual([200, 320, 642, 196]);
   await expect.poll(async () => (await preferences(page)).columnWidths).toEqual({});
 });
 

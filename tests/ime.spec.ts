@@ -6,7 +6,7 @@ test('folder dialog leaves IME cancellation keys alone but closes on ordinary Es
   await page.goto('/');
   await expect(page.locator('.folder-panel')).toBeVisible();
   await page.getByRole('button', { name: 'Thêm thư mục', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Một thư mục mới', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Thư mục mới', exact: true });
   const input = page.getByRole('textbox', { name: 'Tên thư mục', exact: true });
   await input.fill('Ý tưởng riêng');
 

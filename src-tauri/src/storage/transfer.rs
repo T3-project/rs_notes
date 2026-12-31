@@ -229,6 +229,9 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     let upgraded = workspace::exists(c)?;
     if upgraded {
         expected.execute_batch(workspace::SCHEMA)?;
+        if workspace::has_meta(c)? {
+            expected.execute_batch(workspace::TEMPLATE_META)?;
+        }
     }
     let schema = |db: &Connection| -> Result<Vec<String>> {
         let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;

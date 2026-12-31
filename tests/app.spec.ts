@@ -167,7 +167,8 @@ test('titlebar search and in-panel toolbar work with the persisted accent', asyn
   expect((await search.boundingBox())!.width).toBeGreaterThan(400);
   await expect(page.locator('.rich-editor > .editor-toolbar')).toBeVisible();
   await page.keyboard.press('Control+p');
-  await expect(search.locator('input')).toBeFocused();
+  await expect(page.getByRole('combobox',{name:'Tìm theo tiêu đề'})).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'Tệp', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Cài đặt', exact: true }).click();
   await expect(page.getByRole('radio')).toHaveCount(9);

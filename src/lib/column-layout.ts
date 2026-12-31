@@ -2,11 +2,13 @@
 export interface ColumnWidths {
   folderWidth?: number;
   notesWidth?: number;
+  tagsWidth?: number;
 }
 
 export const DEFAULT_COLUMN_WIDTHS: Readonly<ColumnWidths> = {};
 export const FOLDERS_BREAKPOINT = 960;
 export const LIST_BREAKPOINT = 720;
+export const RAIL_WIDTH = 60;
 const FOLDER_MIN = 160;
 const FOLDER_MAX = 360;
 const NOTES_MIN = 200;
@@ -18,6 +20,7 @@ export function automaticWidths(width: number): Required<ColumnWidths> {
   const grid = (value: number) => 4 * Math.round(value / 4);
   return {
     folderWidth: Math.max(184, Math.min(244, grid(width * navigation * navigation))),
+    tagsWidth: Math.max(176, Math.min(240, grid(width * .145))),
     notesWidth: Math.max(252, Math.min(360, grid(width * navigation * (1 - navigation)))),
   };
 }
@@ -30,15 +33,19 @@ function boundedWidth(value: unknown, min: number, max: number) {
 export function normalizeColumnWidths(value: unknown): ColumnWidths {
   const widths = value && typeof value === 'object' ? value as ColumnWidths : {};
   const folderWidth = boundedWidth(widths.folderWidth, FOLDER_MIN, FOLDER_MAX);
+  const tagsWidth = boundedWidth(widths.tagsWidth, FOLDER_MIN, FOLDER_MAX);
   const notesWidth = boundedWidth(widths.notesWidth, NOTES_MIN, NOTES_MAX);
   return {
     ...(folderWidth !== undefined && { folderWidth }),
+    ...(tagsWidth !== undefined && { tagsWidth }),
     ...(notesWidth !== undefined && { notesWidth }),
   };
 }
 
 export interface ColumnLayout extends Required<ColumnWidths> {
-  foldersVisible: boolean;
+  foldersFull: boolean;
+  tagsVisible: boolean;
+  tagsMax: number;
   notesVisible: boolean;
   folderMin: number;
   folderMax: number;
@@ -59,50 +66,48 @@ export function fitColumnWidths(
   const availableWidth = Number.isFinite(containerWidth) ? Math.max(0, Math.floor(containerWidth)) : 0;
   const desired = { ...automaticWidths(availableWidth), ...normalizeColumnWidths(preferred) };
   const notesVisible = !focus && availableWidth >= LIST_BREAKPOINT;
-  const foldersVisible = notesVisible && foldersOpen && availableWidth >= FOLDERS_BREAKPOINT;
-  const editorMin = EDITOR_MIN;
-  let folderWidth = foldersVisible ? desired.folderWidth : 0;
+  const tagsVisible = notesVisible && availableWidth >= FOLDERS_BREAKPOINT;
+  const foldersFull = tagsVisible && foldersOpen;
+  let folderWidth = !notesVisible ? 0 : foldersFull ? desired.folderWidth : RAIL_WIDTH;
+  let tagsWidth = tagsVisible ? desired.tagsWidth : 0;
   let notesWidth = notesVisible ? desired.notesWidth : 0;
 
-  let overflow = folderWidth + notesWidth + editorMin - availableWidth;
-  if (notesVisible && overflow > 0) {
-    const reduction = Math.min(overflow, notesWidth - NOTES_MIN);
-    notesWidth -= reduction;
-    overflow -= reduction;
-  }
-  if (foldersVisible && overflow > 0) folderWidth -= Math.min(overflow, folderWidth - FOLDER_MIN);
+  // Shrink overflow temporarily. A resize on one divider never moves another one.
+  const room = availableWidth - EDITOR_MIN;
+  const excess = () => Math.max(0, folderWidth + notesWidth + tagsWidth - room);
+  if (tagsVisible) tagsWidth -= Math.min(excess(), tagsWidth - FOLDER_MIN);
+  if (foldersFull) folderWidth -= Math.min(excess(), folderWidth - FOLDER_MIN);
+  if (notesVisible) notesWidth -= Math.min(excess(), notesWidth - NOTES_MIN);
+  const cap = (value: number, min: number, max: number) =>
+    Math.max(min, Math.min(max, room - folderWidth - notesWidth - tagsWidth + value));
 
   return {
-    foldersVisible,
-    notesVisible,
-    folderWidth,
-    notesWidth,
+    foldersFull, tagsVisible, notesVisible, folderWidth, notesWidth, tagsWidth,
     folderMin: FOLDER_MIN,
-    folderMax: Math.max(FOLDER_MIN, Math.min(FOLDER_MAX, availableWidth - notesWidth - editorMin)),
+    folderMax: cap(folderWidth, FOLDER_MIN, FOLDER_MAX),
+    tagsMax: cap(tagsWidth, FOLDER_MIN, FOLDER_MAX),
     notesMin: NOTES_MIN,
-    notesMax: Math.max(NOTES_MIN, Math.min(NOTES_MAX, availableWidth - folderWidth - editorMin)),
+    notesMax: cap(notesWidth, NOTES_MIN, NOTES_MAX),
   };
 }
 
 export const panelOrders = {
-  'folder-list-editor': ['folder', 'list', 'editor'],
-  'folder-editor-list': ['folder', 'editor', 'list'],
-  'list-editor-folder': ['list', 'editor', 'folder'],
-  'editor-list-folder': ['editor', 'list', 'folder'],
+  'folder-list-editor-tags': ['folder', 'list', 'editor', 'tags'],
+  'tags-editor-list-folder': ['tags', 'editor', 'list', 'folder'],
 } as const;
 
 export type PanelOrder = keyof typeof panelOrders;
 export type Panel = (typeof panelOrders)[PanelOrder][number];
 
+// Preserve the list side when migrating the four previous arrangements.
 export function readPanelOrder(value: unknown): PanelOrder {
-  return typeof value === 'string' && Object.hasOwn(panelOrders, value)
-    ? value as PanelOrder : 'folder-list-editor';
+  return value === 'tags-editor-list-folder' || value === 'editor-list-folder' || value === 'folder-editor-list'
+    ? 'tags-editor-list-folder' : 'folder-list-editor-tags';
 }
 
-/** Keep the editor mounted while changing the visual order or collapsing navigation. */
-export function panelPositions(order: PanelOrder, withFolders: boolean, withList: boolean) {
+export function panelPositions(order: PanelOrder, withTags: boolean, withList: boolean) {
   const panels = panelOrders[order];
-  const visible = panels.filter(panel => panel === 'editor' || (panel === 'folder' ? withFolders : withList));
+  const visible = panels.filter(panel => panel === 'editor' || (panel === 'tags' ? withTags : withList));
   const right = (panel: Panel) => panels.indexOf(panel) > panels.indexOf('editor');
   const attributes = (panel: Panel) => ({
     'data-side': right(panel) ? 'right' : 'left',
@@ -113,6 +118,7 @@ export function panelPositions(order: PanelOrder, withFolders: boolean, withList
     attributes,
     folderRight: right('folder'),
     listRight: right('list'),
+    tagsRight: right('tags'),
     order: (panel: Panel) => panels.indexOf(panel),
   };
 }

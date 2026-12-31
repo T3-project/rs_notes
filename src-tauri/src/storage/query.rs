@@ -113,23 +113,70 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
             args.push(string(t)?.into())
         }
     }
-    if let Some(filter) = f["deadline"].as_str() {
-        let now = Utc::now().timestamp_millis();
-        let condition = match filter {
-            "completed" => "completed_at IS NOT NULL",
-            "open" => "completed_at IS NULL",
-            "overdue" => {
-                args.push(now.to_string());
-                "completed_at IS NULL AND due_at<=?"
+    for (key, predicate) in [
+        ("folders", "folder IN (SELECT value FROM json_each(?))"),
+        ("tagSets", "EXISTS(SELECT 1 FROM note_tags WHERE note=n.id AND tag IN(SELECT value FROM json_each(?)))"),
+    ] {
+        for set in f[key].as_array().into_iter().flatten() {
+            cond.push_str(&format!(" AND {predicate}"));
+            args.push(serde_json::to_string(set)?);
+        }
+    }
+    for key in ["titles", "texts"] {
+        for set in f[key].as_array().into_iter().flatten() {
+            let mut parts = Vec::new();
+            for value in set.as_array().ok_or("Invalid search terms")? {
+                let word = folded(string(value)?);
+                if key == "titles" {
+                    parts.push("instr(folded,?)>0");
+                    args.push(word);
+                } else if !archive && word.chars().count() >= 3 {
+                    parts.push("seq IN(SELECT rowid FROM note_search WHERE body GLOB ?)");
+                    args.push(pattern(&word));
+                } else if !archive {
+                    parts.push("seq IN(SELECT rowid FROM note_search WHERE instr(body,?)>0)");
+                    args.push(word);
+                }
             }
-            "soon" => {
-                args.extend([now.to_string(), (now + 86_400_000).to_string()]);
-                "completed_at IS NULL AND due_at>? AND due_at<=?"
+            if parts.is_empty() {
+                cond.push_str(" AND 0");
+            } else {
+                cond.push_str(&format!(" AND ({})", parts.join(" OR ")));
             }
-            _ => return Err("Unknown deadline filter".into()),
-        };
+        }
+    }
+    let now = Utc::now().timestamp_millis();
+    let mut deadline_sets = serde_json::from_value::<Vec<Vec<String>>>(
+        f.get("deadlineSets").cloned().unwrap_or_else(|| json!([])),
+    )?;
+    if let Some(single) = f["deadline"].as_str() {
+        deadline_sets.push(vec![single.to_owned()]);
+    }
+    for set in deadline_sets {
+        let mut choices = Vec::new();
+        for choice in &set {
+            let filter = choice.as_str();
+            let condition = match filter {
+                "completed" => "completed_at IS NOT NULL",
+                "open" => "completed_at IS NULL",
+                "overdue" => {
+                    args.push(now.to_string());
+                    "completed_at IS NULL AND due_at<=?"
+                }
+                "soon" => {
+                    args.extend([now.to_string(), (now + 86_400_000).to_string()]);
+                    "completed_at IS NULL AND due_at>? AND due_at<=?"
+                }
+                _ => return Err("Unknown deadline filter".into()),
+            };
+            choices.push(format!("({condition})"));
+        }
+        if choices.is_empty() {
+            return Err("Empty deadline filter".into());
+        }
         cond.push_str(&format!(
-            " AND EXISTS(SELECT 1 FROM note_deadlines WHERE note=n.id AND {condition})"
+            " AND EXISTS(SELECT 1 FROM note_deadlines WHERE note=n.id AND ({}))",
+            choices.join(" OR ")
         ));
     }
     for (col, field, op) in [
@@ -239,4 +286,71 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     groups::load(c, &mut items)?;
     Ok(json!({"items":items,"offset":offset,"total":total,"index":index}))
+}
+
+pub(super) fn quick(c: &Connection, r: &Value) -> Result<Value> {
+    let term = folded(string(&r["term"])?.trim());
+    let recent = ids(r)?;
+    let mut stmt = c.prepare(
+        "SELECT id,folder,title,folded FROM notes WHERE archived IS NULL ORDER BY updated DESC,id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut best = Vec::new();
+    while let Some(row) = rows.next()? {
+        let title = row.get_ref(3)?.as_str()?;
+        let rank = if term.is_empty() || title == term {
+            0
+        } else if title.starts_with(&term) {
+            1
+        } else if title.contains(&term) {
+            2
+        } else {
+            let mut chars = title.chars();
+            if !term
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .all(|c| chars.any(|x| x == c))
+            {
+                continue;
+            }
+            3
+        };
+        let id = row.get_ref(0)?.as_str()?;
+        let score = (
+            rank,
+            recent.iter().position(|k| k == id).unwrap_or(usize::MAX),
+        );
+        let i = best.partition_point(|(s, _)| *s <= score);
+        if i < 40 {
+            best.insert(i,(score,json!({"id":id,"folderId":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?})));
+            best.truncate(40);
+        }
+    }
+    Ok(Value::Array(best.into_iter().map(|(_, n)| n).collect()))
+}
+
+pub(super) fn excerpt(c: &Connection, r: &Value) -> Result<Value> {
+    let mut d = Derived::default();
+    derive(&document(c, string(&r["id"])?)?, &mut d, 0)?;
+    let text = folded(&d.text);
+    let needle = folded(string(&r["term"])?);
+    let start = text
+        .find(&needle)
+        .map_or(0, |i| text[..i].chars().count().saturating_sub(35));
+    let mut pos = 0;
+    let excerpt: String = d
+        .text
+        .chars()
+        .skip_while(|ch| {
+            if pos >= start {
+                return false;
+            }
+            if !matches!(ch, '\u{300}'..='\u{36f}') {
+                pos += 1;
+            }
+            true
+        })
+        .take(160)
+        .collect();
+    Ok(json!(excerpt))
 }

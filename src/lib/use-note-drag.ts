@@ -6,9 +6,8 @@ import { t } from './i18n';
 export function useNoteDrag(
   queue: SaveQueue,
   ids: Set<string>,
-  visible: boolean,
-  browse: (on: boolean) => void,
   move: (ids: Set<string>, folder: string) => void,
+  template: (ids: Set<string>) => void,
   archive: (ids: Set<string>) => void
 ) {
   const cancel = useRef<() => void>(() => {});
@@ -21,23 +20,18 @@ export function useNoteDrag(
     const keys = ids.has(note.id) ? ids : new Set([note.id]);
     let x = e.clientX,
       y = e.clientY,
-      frame = 0,
-      opened = false;
+      frame = 0;
     let ghost: HTMLElement | undefined,
       over: HTMLElement | null = null;
     const paint = () => {
       const el = document.elementFromPoint(x, y);
-      if (!visible && !opened && el?.closest('[data-browse]')) {
-        opened = true;
-        browse(true);
-      }
       const box = el?.closest<HTMLElement>('.folder-items,.browse-dropdown');
       if (box) {
         const rect = box.getBoundingClientRect();
         box.scrollTop += y < rect.top + 30 ? -8 : y > rect.bottom - 30 ? 8 : 0;
       }
       over?.classList.remove('drop-active');
-      over = el?.closest<HTMLElement>('[data-folder-target], [data-archive-target]') ?? null;
+      over = el?.closest<HTMLElement>('[data-folder-target], [data-archive-target], [data-template-target]') ?? null;
       if (keys.size === 1 && over?.dataset.folderTarget === note.folderId) over = null;
       over?.classList.add('drop-active');
       ghost!.classList.toggle('invalid', !over);
@@ -82,7 +76,6 @@ export function useNoteDrag(
         queue.dragging = false;
         queue.schedule();
       }
-      if (opened) browse(false);
     };
     function key(ev: KeyboardEvent) {
       if (ev.key === 'Escape') {
@@ -99,7 +92,8 @@ export function useNoteDrag(
       }
       const target = over?.dataset;
       stop();
-      if (target?.archiveTarget !== undefined) archive(keys);
+      if (target?.templateTarget !== undefined) template(keys);
+      else if (target?.archiveTarget !== undefined) archive(keys);
       else if (target?.folderTarget) move(keys, target.folderTarget);
     }
     cancel.current = stop;

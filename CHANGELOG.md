@@ -1,5 +1,14 @@
 # Thay đổi
 
+## 0.4.0
+
+- Giữ bốn cột ở cửa sổ rộng. Thu gọn cột thư mục theo chiều ngang hoặc đóng mở danh sách theo chiều dọc. Cả hai hiệu ứng đều tôn trọng tùy chọn giảm chuyển động.
+- Xem kết quả tìm kiếm và chỉnh bộ lọc trong cột danh sách. Dùng Ctrl+F để tìm trong bài, Ctrl+Shift+F để tìm nội dung toàn thư viện, Ctrl+P để mở nhanh và Ctrl+Shift+P để mở bảng lệnh.
+- Định dạng văn bản từ thanh công cụ. Gõ `/` ở đầu đoạn hoặc `[[` để xem gợi ý tại con trỏ. Thanh trạng thái hiển thị tình trạng lưu, số từ và số ký tự.
+- Tìm thẻ theo tên hoặc nhóm, đặt hạn và chuyển trạng thái ngay trong bộ chọn. Thẻ trong danh sách ghi chú mặc định nằm trên một dòng và có thể tách dòng theo loại.
+- Tạo thư mục tại chỗ, chuyển nhiều ghi chú và hoàn tác lưu trữ trong 8 giây. Thư viện mới có sẵn hướng dẫn, thư mục và thẻ mẫu. Thư viện hiện có chỉ thêm mẫu khi người dùng chọn.
+- Mở ghi chú ở nhiều cửa sổ, dùng mẫu theo thư mục, liên kết tệp trên máy, chèn công thức và vẽ sơ đồ ngay trong bài.
+
 ## Rolling sau 0.3.0+17
 
 - Hợp nhất giao diện Pleiades, thay biểu tượng bằng chữ N gấp giấy, rút gọn thanh tiêu đề và ô ghi chú.

@@ -341,11 +341,11 @@ test('three left-side desktop controls leave room for navigation, search and sug
     expect(search.x + search.width).toBeLessThan(actions.x);
     expect(actions.x + actions.width).toBeLessThanOrEqual(width);
     await bar.locator('input').fill('yen');
-    const results = bar.locator('.matches');
+    const results = page.locator('.notes-surface .matches');
+    await expect(bar.locator('.matches')).toHaveCount(0);
     await expect(results).toBeVisible();
-    const box = (await results.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    // The list slides back into the workspace when the editor was full width.
+    await expect(results).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
   }
 });
@@ -361,7 +361,7 @@ test('one fixed controls group remains available across folder and focus modes',
   };
 
   await expectControls();
-  await page.getByRole('button', { name: 'Ẩn thư mục', exact: true }).click();
+  await page.getByRole('button', { name: 'Thu gọn thư mục', exact: true }).click();
   await expectControls();
   await controls.getByRole('button', { name: 'Thu nhỏ cửa sổ', exact: true }).click();
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
@@ -373,7 +373,7 @@ test('one fixed controls group remains available across folder and focus modes',
   expect(await page.evaluate(() => window.__mocWindowMock.minimized)).toBe(true);
   await page.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).click();
   await expectControls();
-  await page.getByRole('button', { name: 'Hiện thư mục', exact: true }).click();
+  await page.getByRole('button', { name: 'Mở rộng thư mục', exact: true }).click();
   await expectControls();
 
   // Every interaction above was a button; moving/recreating controls must not

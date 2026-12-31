@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type MouseEventHandler } from 'react';
-import { CalendarClock, Check, ChevronRight, CircleDot, Tag as TagIcon, Timer } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, CircleDot, Timer } from 'lucide-react';
+import { tagIcons } from './TagGroups';
 import { Button, Input } from '@pleiades/ui';
 import type { Deadline, Tag, TagGroup, TagKind } from '../types';
 import { t } from '../lib/i18n';
@@ -73,7 +74,8 @@ export function readPolicy(form: HTMLFormElement, key: string, members: Tag[], i
   return { key, kind, order, cycle: kind === 'dynamic' && data.has('cycle') };
 }
 
-export function DeadlineForm({ value, states, save, count }: {
+export function DeadlineForm({ value, states, save, count, cancel }: {
+  cancel: () => void;
   value?: Deadline;
   states: Tag[];
   count: number;
@@ -87,7 +89,7 @@ export function DeadlineForm({ value, states, save, count }: {
   const [done, setDone] = useState(value?.completedAt != null);
   const [error, setError] = useState(false);
   return (
-    <form className="deadline-form" onSubmit={(e) => {
+    <form className="deadline-form" onChange={() => setError(false)} onSubmit={(e) => {
       e.preventDefault();
       const interval = durationMs(duration);
       const now = Date.now();
@@ -119,17 +121,27 @@ export function DeadlineForm({ value, states, save, count }: {
       {relative ? (
         <label>
           {t('Duration from now', 'Thời lượng tính từ bây giờ')}
-          <Input className="dialog-input" required placeholder="30m, 2h, 3d, 1w"
+          <Input className="dialog-input" aria-invalid={error} aria-describedby={error ? "deadline-error" : undefined} required placeholder="30m, 2h, 3d, 1w"
             value={duration} onChange={(e) => setDuration(e.target.value)} />
         </label>
       ) : (
-        <label>
-          {t('Due date and time', 'Ngày giờ đến hạn')}
+        <><div className="deadline-choice">
+            {[t('Today', 'Hôm nay'), t('Tomorrow', 'Ngày mai'), t('In 7 days','Sau 7 ngày')].map((label, i) =>
+              <button key={label} type="button" onClick={() => {
+                const end = new Date();
+                end.setDate(end.getDate() + (i === 2 ? 7 : i));
+                end.setHours(23, 59, 0, 0);
+                setDate(localDateTime(end.getTime()));
+                setError(false);
+              }}>{label}</button>)}
+          </div>
+          <label>
+            {t('Due date and time', 'Ngày giờ đến hạn')}
           <input type="datetime-local" min="0001-01-01T00:00" max="9999-12-31T23:59"
-            required value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+            aria-invalid={error} aria-describedby={error ? "deadline-error" : undefined} required value={date} onChange={(e) => setDate(e.target.value)} />
+        </label></>
       )}
-      {error && <small role="alert">{relative
+      {error && <small id="deadline-error" role="alert">{relative
         ? t('Enter a positive duration such as 30m, 2h, 3d or 1w.', 'Nhập thời lượng dương như 30m, 2h, 3d hoặc 1w.')
         : t('Choose a valid local date and time.', 'Chọn ngày giờ địa phương hợp lệ.')}</small>}
       <label>
@@ -155,6 +167,7 @@ export function DeadlineForm({ value, states, save, count }: {
         </label>
       )}
       <div className="dialog-actions">
+        <Button type="button" onClick={cancel}>{t('Cancel', 'Hủy')}</Button>
         <Button variant="primary" type="submit">{t('Save', 'Lưu')}</Button>
       </div>
     </form>
@@ -187,8 +200,7 @@ export function TagChip({ tag, kind, deadline, onCard, archived, next, advance, 
     tick();
     return () => window.clearTimeout(timer);
   }, [due, completed]);
-  const Icon = completed ? Check : kind === 'dynamic' ? CircleDot
-    : kind !== 'temporal' ? TagIcon : deadline?.mode === 'countdown' ? Timer : CalendarClock;
+  const Icon = completed ? Check : deadline?.mode === 'countdown' ? Timer : tagIcons[kind ?? 'static'];
   const color = completed ? tone(3) : due != null && due <= now ? tone(0)
     : due != null && due <= now + 86_400_000 ? tone(1) : tagSwatch(tag).tone;
   const style = { '--tag-color': color } as CSSProperties;

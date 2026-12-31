@@ -1,6 +1,4 @@
-import { openMath } from '../lib/math-nodes';
-import { Sigma, Workflow } from 'lucide-react';
-import { insertDiagram } from '../lib/extra-nodes';
+import { FindBar, FindMarks, type FindRequest } from './FindBar';
 import { useWritingTools, type WritingTools } from './WritingTools';
 import { TitleInput } from './TitleInput';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -12,7 +10,7 @@ import { richContentExtensions } from '../lib/schema';
 import { installSmoothScroll } from '../lib/smooth-scroll';
 import { SmoothCaret } from './SmoothCaret';
 import {
-  Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
+  Baseline, Highlighter, Strikethrough, Eraser, Plus, Heading3, Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
   List, ListOrdered, ListTodo, Minus, MoreHorizontal, Quote, Redo2, Table2, Type, Underline, Undo2,
 } from 'lucide-react';
 import './editor.css';
@@ -20,6 +18,8 @@ import './editor.css';
 const MathDialog = lazy(() => import('./MathDialog'));
 
 export interface RichEditorProps {
+  find?: FindRequest;
+  closeFind: () => void;
   noteId: string;
   content: JSONContent;
   title?: string;
@@ -63,7 +63,7 @@ function ToolButton({ label, children, active = false, disabled, onClick }: Tool
  * history; normal content updates never call setContent or disturb an IME session.
  */
 export function RichEditor({
-  noteId, content, title, onTitleChange, meta, tags, toolbarEnd, editable = true, onChange, onReady, tools,
+  find, closeFind, noteId, content, title, onTitleChange, meta, tags, toolbarEnd, editable = true, onChange, onReady, tools,
 }: RichEditorProps) {
   const changeRef = useRef(onChange);
   const readyRef = useRef(onReady);
@@ -78,7 +78,7 @@ export function RichEditor({
   const pageScrollRef = useRef<HTMLDivElement>(null);
 
   const [extensions] = useState(() => [
-    ...richContentExtensions(),
+    ...richContentExtensions(), FindMarks,
     Placeholder.configure({ placeholder: () => t('A new idea starts here…', 'Một ý tưởng mới bắt đầu từ đây…') }),
   ]);
   const editor = useEditor({
@@ -112,6 +112,7 @@ export function RichEditor({
   const selection = useEditorState({
     editor,
     selector: ({ editor: instance }) => ({
+      strike: instance?.isActive('strike') ?? false,
       bold: instance?.isActive('bold') ?? false,
       italic: instance?.isActive('italic') ?? false,
       underline: instance?.isActive('underline') ?? false,
@@ -166,17 +167,21 @@ export function RichEditor({
     const fitMenu = () => {
       if (frame === null) frame = requestAnimationFrame(fitMenuNow);
     };
-    const dismiss = (event: PointerEvent) => {
-      if (!toolbarRef.current?.contains(event.target as Node)) setMenu(null);
+    const dismiss = (event: Event) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !formatTrigger.current?.contains(target) &&
+          !tableTrigger.current?.contains(target)) setMenu(null);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key !== 'Escape') return;
       event.preventDefault();
+      event.stopPropagation();
       setMenu(null);
       (menu === 'format' ? formatTrigger : tableTrigger).current?.focus();
     };
     document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
     document.addEventListener('keydown', escape);
     window.addEventListener('resize', fitMenu);
     window.addEventListener('pleiades:app-zoom', fitMenu);
@@ -187,6 +192,7 @@ export function RichEditor({
     menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     return () => {
       document.removeEventListener('pointerdown', dismiss);
+    document.removeEventListener('focusin', dismiss);
       document.removeEventListener('keydown', escape);
       window.removeEventListener('resize', fitMenu);
       window.removeEventListener('pleiades:app-zoom', fitMenu);
@@ -216,11 +222,19 @@ export function RichEditor({
     { label: t('Text', 'Văn bản'), icon: <Type size={17} />, active: !selection?.heading && !selection?.code, command: (instance: Editor) => instance.chain().focus().setParagraph().run(), shortcut: 'Ctrl Alt 0' },
     { label: t('Heading 1', 'Tiêu đề lớn'), icon: <Heading1 size={17} />, active: selection?.heading === 1, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 1 }).run(), shortcut: 'Ctrl Alt 1' },
     { label: t('Heading 2', 'Tiêu đề nhỏ'), icon: <Heading2 size={17} />, active: selection?.heading === 2, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 2 }).run(), shortcut: 'Ctrl Alt 2' },
+    { label: t('Heading 3', 'Tiêu đề 3'), icon: <Heading3 size={17} />, active: selection?.heading === 3, command: (instance: Editor) => instance.chain().focus().toggleHeading({ level: 3 }).run(), shortcut: 'Ctrl Alt 3' },
     { label: t('Horizontal divider', 'Đường phân cách'), icon: <Minus size={17} />, active: false, command: (instance: Editor) => instance.chain().focus().setHorizontalRule().run(), shortcut: '' },
   ];
 
   const toolbar = (
-      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" aria-label={t('Note formatting', 'Định dạng ghi chú')}>
+      <div className="editor-toolbar" ref={toolbarRef} role="toolbar" onKeyDown={e=>{
+        if (e.nativeEvent.isComposing || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key) ||
+          (e.target as Element).closest('[role=menu]')) return;
+        e.preventDefault();
+        const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')).filter(b=>b.offsetWidth);
+        const i=buttons.indexOf(e.target as HTMLButtonElement);
+        buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowLeft'?-1:1)+buttons.length)%buttons.length]?.focus();
+      }} aria-label={t('Note formatting', 'Định dạng ghi chú')}>
         <div className="editor-tools-group editor-typography-tools">
           <div className="editor-menu-anchor">
             <button
@@ -231,7 +245,7 @@ export function RichEditor({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setMenu(menu === 'format' ? null : 'format')}
             >
-              <span>Aa</span><ChevronDown size={12} />
+              <span>{selection?.heading ? 'H'+selection.heading : 'Aa'}</span><ChevronDown size={12} />
             </button>
             {menu === 'format' && (
               <div className="editor-popover" ref={menuRef} role="menu" aria-label={t('Text style', 'Kiểu văn bản')} onKeyDown={navigateMenu}>
@@ -243,6 +257,20 @@ export function RichEditor({
                     {option.active ? <Check size={14} className="menu-check" /> : option.shortcut && <kbd>{option.shortcut}</kbd>}
                   </button>
                 ))}
+                <div className="editor-popover-divider" />
+                <button role="menuitemcheckbox" aria-checked={!!selection?.strike} onClick={() => run(e => e.chain().focus().toggleStrike().run())}>
+                  <Strikethrough size={16}/><span>{t('Strikethrough','Gạch ngang')}</span>{selection?.strike && <Check size={14}/>}
+                </button>
+                {(['ink','highlight'] as const).map((type,i)=>{
+                  const label=i?t('Highlight','Màu nền'):t('Text color','Màu chữ');
+                  return <button key={type} role="menuitem" aria-haspopup="menu" onClick={e=>{
+                    setMenu(null);
+                    tools.menu(e,label,writing.colors(type));
+                  }}>{i?<Highlighter size={16}/>:<Baseline size={16}/>}<span>{label}</span><ChevronDown size={14}/></button>;
+                })}
+                <button role="menuitem" onClick={()=>run(e=>e.chain().focus().unsetAllMarks().clearNodes().run())}>
+                  <Eraser size={16}/><span>{t('Clear formatting','Xóa định dạng')}</span>
+                </button>
                 <div className="editor-compact-options">
                   <div className="editor-popover-divider" />
                   <div className="editor-popover-heading">{t('FORMATTING', 'ĐỊNH DẠNG')}</div>
@@ -287,9 +315,10 @@ export function RichEditor({
               <div className="editor-popover editor-table-popover" ref={menuRef} role="menu" aria-label={t('Table actions', 'Thao tác bảng')} onKeyDown={navigateMenu}>
                 <div className="editor-popover-heading">{t('TABLE', 'BẢNG')}</div>
                 {!selection?.table ? (
+                  <><TableGrid insert={(rows,cols)=>run(e=>e.chain().focus().insertTable({rows,cols,withHeaderRow:true}).run())}/>
                   <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}>
                   <Table2 size={16} /><span>{t('Insert 3 × 3 table', 'Chèn bảng 3 × 3')}</span>
-                  </button>
+                  </button></>
                 ) : (
                   <>
                     <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().addRowAfter().run())}>{t('Add row below', 'Thêm hàng bên dưới')}</button>
@@ -298,6 +327,8 @@ export function RichEditor({
                     <div className="editor-popover-divider" />
                     <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteRow().run())}>{t('Delete row', 'Xóa hàng')}</button>
                     <button type="button" role="menuitem" onClick={() => run((e) => e.chain().focus().deleteColumn().run())}>{t('Delete column', 'Xóa cột')}</button>
+                    <button role="menuitem" disabled={!editor?.can().mergeCells()} onClick={()=>run(e=>e.chain().focus().mergeCells().run())}>{t('Merge cells','Gộp ô')}</button>
+                    <button role="menuitem" disabled={!editor?.can().splitCell()} onClick={()=>run(e=>e.chain().focus().splitCell().run())}>{t('Split cell','Tách ô')}</button>
                     <button type="button" role="menuitem" className="editor-danger-action" onClick={() => run((e) => e.chain().focus().deleteTable().run())}>{t('Delete table', 'Xóa bảng')}</button>
                   </>
                 )}
@@ -308,8 +339,9 @@ export function RichEditor({
           <ToolButton label={t('Code block', 'Khối mã')} active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
           </span>
         </div>
-        <span className="math-command"><ToolButton label={t('Math', 'Toán học')} disabled={disabled} onClick={() => run(openMath)}><Sigma size={17} /></ToolButton></span>
-        <span className="diagram-command"><ToolButton label={t('Insert diagram','Chèn sơ đồ')} disabled={disabled} onClick={()=>run(insertDiagram)}><Workflow size={17}/></ToolButton></span>
+        <button className="editor-tool quick-insert" aria-label={t('Quick insert','Chèn nhanh')} title={t('Quick insert (/)','Chèn nhanh (/)')} disabled={disabled}
+          onMouseDown={e=>e.preventDefault()} aria-haspopup="menu" onClick={e=>{setMenu(null);tools.menu(e,t('Insert','Chèn'),writing.insertions);}}>
+          <Plus size={16}/><span>{t('Insert','Chèn')}</span></button>
         <div className="editor-tools-group editor-history-tools">
           <ToolButton label={t('Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)')} disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label={t('Redo (Ctrl+Shift+Z)', 'Làm lại (Ctrl+Shift+Z)')} disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
@@ -324,6 +356,7 @@ export function RichEditor({
   return (
     <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label={t('Note editor', 'Trình soạn thảo ghi chú')}>
       {toolbar}
+      {editor && find?.id===noteId && <FindBar editor={editor} initial={find} close={closeFind}/>}
       {writing.controls}
       {editor && math && <Suspense fallback={null}>
         <MathDialog editor={editor} onClose={() => setMath(false)} />
@@ -365,4 +398,23 @@ function navigateMenu(event: React.KeyboardEvent<HTMLDivElement>) {
   if (event.key === 'Home') next = 0;
   if (event.key === 'End') next = items.length - 1;
   items[next]?.focus();
+}
+
+function TableGrid({insert}:{insert:(rows:number,cols:number)=>void}) {
+  const [[rows,cols],size]=useState([3,3]);
+  return <div className="table-grid" onKeyDown={e=>{
+    const delta=({ArrowUp:-8,ArrowDown:8,ArrowLeft:-1,ArrowRight:1} as Record<string,number>)[e.key];
+    if (!delta) return;
+    const buttons=Array.from(e.currentTarget.querySelectorAll('button'));
+    const next=buttons[buttons.indexOf(e.target as HTMLButtonElement)+delta];
+    if (next) { e.preventDefault(); e.stopPropagation(); next.focus(); }
+  }}>
+    {Array.from({length:48},(_,i)=>{
+      const r=Math.floor(i/8)+1,c=i%8+1;
+      return <button key={i} type="button" role="menuitem" aria-label={r+' × '+c}
+        data-fill={r<=rows && c<=cols} onMouseEnter={()=>size([r,c])} onFocus={()=>size([r,c])}
+        onClick={()=>insert(r,c)}/>;
+    })}
+    <small>{rows} × {cols}</small>
+  </div>;
 }

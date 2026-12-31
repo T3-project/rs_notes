@@ -1,11 +1,9 @@
+import { createPortal } from 'react-dom';
 import { queryPage } from '../lib/storage';
 import { useState, useRef, useEffect, type RefObject } from 'react';
-import { Search, X, FileText, Tag } from 'lucide-react';
-import { groupTags, TagSections } from './TagGroups';
-import { tagSwatch } from '../lib/palette';
+import { Search, X, FileText } from 'lucide-react';
 import type { NoteSummary as Note, View, LibraryInfo, NotePage } from '../types';
 import { t } from '../lib/i18n';
-import { toggleFilter } from '../lib/tag-groups';
 import { type Filters, type SortOrder, normalizeSearch } from '../lib/model';
 
 function excerpt(text: string, words: string[], crop = false) {
@@ -28,6 +26,8 @@ function excerpt(text: string, words: string[], crop = false) {
 }
 
 export function NoteSearch({
+  container,
+  preview,
   flush,
   workspace,
   view,
@@ -37,6 +37,8 @@ export function NoteSearch({
   filters,
   sort,
 }: {
+  container: HTMLElement | null;
+  preview: (active: boolean) => void;
   filters: Filters;
   sort: SortOrder;
   flush: () => Promise<void>;
@@ -53,11 +55,17 @@ export function NoteSearch({
   const pendingEnter = useRef(false);
   const words = normalizeSearch(draft).split(/\s+/).filter(Boolean);
   const show = open && words.length > 0;
+  const [error, setError] = useState('');
+  useEffect(() => {
+    preview(show);
+    return () => preview(false);
+  }, [show, preview]);
   const score = (note: Note) => words.filter((word) => normalizeSearch(note.title).includes(word)).length;
   const [page, setPage] = useState<NotePage>();
   useEffect(() => {
     let live = true;
     setPage(undefined);
+    setError("");
     if (!show) return;
     const timer = setTimeout(
       () =>
@@ -66,7 +74,7 @@ export function NoteSearch({
           .then((data) => {
             if (live) setPage(data);
           })
-          .catch(console.error),
+          .catch(err => { if (live) { pendingEnter.current = false; setError(String(err)); } }),
       22
     );
     return () => {
@@ -124,6 +132,7 @@ export function NoteSearch({
           composing.current = false;
         }}
         onChange={(e) => {
+          pendingEnter.current = false;
           setDraft(e.target.value);
           setOpen(true);
           setIndex(0);
@@ -162,17 +171,18 @@ export function NoteSearch({
           <X size={14} />
         </button>
       ) : (
-        <kbd>Ctrl P</kbd>
+        <span aria-hidden="true" />
       )}
-      {show && (
+      {show && container && createPortal(
         <div
-          className="dropdown matches"
+          className="matches"
           role="listbox"
           id="matches"
           data-ready={!!page}
           data-count={page?.total ?? 0}
           onMouseDown={(e) => e.preventDefault()}
         >
+          {error && <p role="alert">{error}</p>}
           {items.map((note, i) => (
             <button
               key={note.id}
@@ -204,173 +214,11 @@ export function NoteSearch({
               <Search size={16} />
               {t('Show all results', 'Xem tất cả kết quả')} ({page?.total ?? 0})
             </button>
-          ) : (
+          ) : !page ? (!error && <div role="status">{t('Searching…','Đang tìm…')}</div>) : (
             <div className="menu-heading">{t('No notes found', 'Chưa tìm thấy ghi chú')}</div>
           )}
-        </div>
+        </div>, container
       )}
     </div>
-  );
-}
-
-export function AdvancedSearch({
-  workspace,
-  view,
-  filters,
-  query,
-  apply,
-}: {
-  workspace: LibraryInfo;
-  view: View;
-  filters: Filters;
-  query: string;
-  apply: (scope: View, filters: Filters, query: string) => void;
-}) {
-  const [text, setText] = useState(query);
-  const [scope, setScope] = useState(view);
-  const [draft, setDraft] = useState(filters);
-  const dates = [
-    ['created', t('Created', 'Ngày tạo')],
-    ['updated', t('Modified', 'Ngày chỉnh sửa')],
-  ] as const;
-  const invalid = dates.some(([field]) => (draft[`${field}From`] || '') > (draft[`${field}To`] || '9999-12-31'));
-  return (
-    <form
-      className="advanced"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!invalid) apply(scope, scope === 'untagged' ? { ...draft, deadline: undefined, tags: [] } : draft, text.trim());
-      }}
-    >
-      <input
-        type="search"
-        className="dialog-input"
-        aria-label={t('Keywords', 'Từ khoá')}
-        placeholder={t('Keywords', 'Từ khoá')}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <label>
-        {t('Search in', 'Tìm trong')}
-        <select
-          value={scope}
-          onChange={(e) => {
-            setScope(e.target.value as View);
-            setDraft({ ...draft, folder: undefined });
-          }}
-        >
-          <option value="all">{t('All notes', 'Tất cả ghi chú')}</option>
-          <option value="pinned">{t('Pinned', 'Đã ghim')}</option>
-          <option value="untagged">{t('Uncategorized', 'Chưa phân loại')}</option>
-          <option value="archive">{t('Archive', 'Kho lưu trữ')}</option>
-          {workspace.folders.map((f) => (
-            <option key={f.id} value={'folder:' + f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t('Match', 'Nội dung')}
-        <select
-          disabled={scope === 'archive'}
-          value={scope === 'archive' ? 'title' : draft.field || 'both'}
-          onChange={(e) => setDraft({ ...draft, field: e.target.value as Filters['field'] })}
-        >
-          <option value="both">{t('Title and body', 'Tiêu đề và nội dung')}</option>
-          <option value="title">{t('Title only', 'Chỉ tiêu đề')}</option>
-          <option value="body">{t('Body only', 'Chỉ nội dung')}</option>
-        </select>
-      </label>
-      {!!workspace.tags?.length && scope !== 'untagged' && (
-        <div role="group" aria-label={t('Match all tags', 'Có đủ các thẻ')}>
-          <TagSections sections={groupTags(workspace.tags, workspace.tagGroups)}>
-            {(tag) => (
-              <button
-                key={tag.id}
-                data-hint-tag={tag.id}
-                type="button"
-                aria-pressed={draft.tags.includes(tag.id)}
-                onClick={() => setDraft({ ...draft, tags: toggleFilter(draft.tags, workspace.tagGroups, tag.id) })}
-              >
-                <Tag size={14} aria-hidden="true" style={{ color: tagSwatch(tag).tone }} />
-                {tag.name}
-              </button>
-            )}
-          </TagSections>
-        </div>
-      )}
-      {scope !== 'untagged' && (draft.deadline || workspace.tagGroups?.some((g) => g.kind === 'temporal')) && (
-        <label>
-          {t('Deadline', 'Hạn')}
-          <select value={draft.deadline ?? ''}
-            onChange={(e) => setDraft({ ...draft, deadline: (e.target.value || undefined) as Filters['deadline'] })}>
-            <option value="">{t('Any', 'Tất cả')}</option>
-            <option value="open">{t('Incomplete', 'Chưa hoàn thành')}</option>
-            <option value="soon">{t('Due in 24 hours', 'Đến hạn trong 24 giờ')}</option>
-            <option value="overdue">{t('Overdue', 'Quá hạn')}</option>
-            <option value="completed">{t('Completed', 'Đã hoàn thành')}</option>
-          </select>
-        </label>
-      )}
-      {dates.map(([field, label]) => (
-        <fieldset key={field}>
-          <legend>{label}</legend>
-          {(['From', 'To'] as const).map((edge, i) => (
-            <label key={edge}>
-              {i ? t('To', 'Đến') : t('From', 'Từ')}
-              <input
-                type="date"
-                aria-label={label + ' ' + (i ? t('to', 'đến') : t('from', 'từ'))}
-                value={draft[`${field}${edge}`] || ''}
-                onChange={(e) => setDraft({ ...draft, [field + edge]: e.target.value })}
-              />
-            </label>
-          ))}
-        </fieldset>
-      ))}
-      {invalid && (
-        <small role="alert">{t('End date precedes start date.', 'Ngày kết thúc trước ngày bắt đầu.')}</small>
-      )}
-      {scope !== 'pinned' && (
-        <label>
-          <input
-            type="checkbox"
-            checked={!!draft.pinned}
-            onChange={(e) => setDraft({ ...draft, pinned: e.target.checked })}
-          />
-          {t('Pinned only', 'Chỉ ghi chú đã ghim')}
-        </label>
-      )}
-      {scope === 'archive' && (
-        <select
-          aria-label={t('Folder', 'Thư mục')}
-          value={draft.folder ?? ''}
-          onChange={(e) => setDraft({ ...draft, folder: e.target.value })}
-        >
-          <option value="">{t('All folders', 'Tất cả thư mục')}</option>
-          {workspace.folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <div className="dialog-actions">
-        <button
-          type="button"
-          onClick={() => {
-            setScope('all');
-            setDraft({ tags: [] });
-            setText('');
-          }}
-        >
-          {t('Reset', 'Đặt lại')}
-        </button>
-        <button type="submit" disabled={invalid}>
-          {t('Search', 'Tìm kiếm')}
-        </button>
-      </div>
-    </form>
   );
 }

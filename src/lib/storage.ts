@@ -1,5 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { NotePage, NoteQuery, NoteSummary, OpenNote } from '../types';
+import type { LibraryInfo, NotePage, NoteQuery, NoteSummary, OpenNote } from '../types';
 import { validateRichDocument } from './schema';
 export const native = isTauri();
 export const QUICK = 'quicknotes';
@@ -20,8 +20,20 @@ export const getNote = async (id: string) => {
   validateRichDocument(data.note.content);
   return data;
 };
+export async function addStarter() {
+  const { starterPack } = await import('./starter');
+  const { icons, items, note } = starterPack(await request<LibraryInfo>({ op: 'info' }));
+  validateRichDocument(note.content);
+  await request({ op: 'starter', items, note });
+  return { icons, note };
+}
+
 export let initial: Record<string, any> | null = null;
 export async function preferences() {
   initial = await request({ op: 'prefs' });
+  if (!native && localStorage.getItem('notes.demo.v3') === null) {
+    const { icons } = await addStarter();
+    initial = { ...initial, starterAdded: true, folderIcons: { ...icons, ...initial?.folderIcons } };
+  }
   return initial;
 }

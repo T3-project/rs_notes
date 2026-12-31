@@ -55,6 +55,7 @@ export interface EditorDocument extends NoteDocument {
   template?: { customName?: string };
 }
 export interface NoteEdit {
+  tagIds?: string[];
   title?: string;
   content?: () => JSONContent;
 }
@@ -62,7 +63,7 @@ export interface OpenNote {
   note: NoteDocument;
   dimensions: Record<string, [number, number]>;
 }
-export type View = 'all' | 'pinned' | 'archive' | 'untagged' | `folder:${string}`;
+export type View = 'templates' | 'all' | 'pinned' | 'archive' | 'untagged' | `folder:${string}`;
 export type SaveStatus = 'saved' | 'saving' | 'error';
 export interface NoteQuery {
   view: View;

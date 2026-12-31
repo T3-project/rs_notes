@@ -29,16 +29,22 @@ export function isBlankNote({ title, content }: NoteDocument) {
   );
 }
 
-export const normalizeSearch = (value: string) =>
+export const foldText = (value: string) =>
   value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
-    .toLocaleLowerCase('vi')
-    .trim();
+    .toLocaleLowerCase('vi');
+export const normalizeSearch = (value: string) => foldText(value).trim();
 export type SortOrder = 'created' | 'updated' | 'title';
 export interface Filters {
+  folders?: string[][];
+  tagSets?: string[][];
+  titles?: string[][];
+  texts?: string[][];
+  deadlineSets?: NonNullable<Filters['deadline']>[][];
+  expression?: string;
   tags: string[];
   deadline?: 'open' | 'soon' | 'overdue' | 'completed';
   field?: 'both' | 'title' | 'body';

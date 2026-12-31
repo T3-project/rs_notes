@@ -1,6 +1,24 @@
 use super::*;
 pub(super) const SCHEMA: &str = include_str!("../workspace.sql");
 
+pub(super) const TEMPLATE_META: &str = "
+CREATE TABLE IF NOT EXISTS template_tags(
+ template TEXT REFERENCES templates(id) ON DELETE CASCADE,
+ tag TEXT REFERENCES tags(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL, PRIMARY KEY(template,tag)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS template_sources(
+ template TEXT PRIMARY KEY REFERENCES templates(id) ON DELETE CASCADE,
+ metadata TEXT NOT NULL CHECK(json_valid(metadata))
+) WITHOUT ROWID;";
+pub(super) fn has_meta(c: &Connection) -> Result<bool> {
+    Ok(
+        c.prepare_cached(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='template_tags'",
+        )?
+        .exists([])?,
+    )
+}
 pub(super) fn exists(c: &Connection) -> Result<bool> {
     Ok(
         c.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='templates'")?
@@ -12,6 +30,7 @@ pub(super) fn upgrade(c: &Connection) -> Result<()> {
     tx.execute_batch(DETAILS)?;
     tx.execute_batch(groups::SCHEMA)?;
     tx.execute_batch(SCHEMA)?;
+    tx.execute_batch(TEMPLATE_META)?;
     tx.commit()?;
     Ok(())
 }
@@ -30,7 +49,13 @@ pub(super) fn templates(c: &Connection) -> Result<Value> {
         "SELECT id,folder,name,title,revision FROM templates ORDER BY name COLLATE NOCASE,id",
     )?;
     let rows=stmt.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"folderId":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"title":r.get::<_,String>(3)?,"revision":r.get::<_,i64>(4)?})))?;
-    Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?))
+    let mut items = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    if has_meta(c)? {
+        for item in &mut items {
+            item["tagIds"] = json!(template_tags(c, string(&item["id"])?)?);
+        }
+    }
+    Ok(Value::Array(items))
 }
 pub(super) fn content(c: &Connection, id: &str) -> Result<Value> {
     let body: String = c.query_row("SELECT body FROM templates WHERE id=?", [id], |row| {
@@ -79,6 +104,16 @@ pub(super) fn save_template(c: &Connection, item: &Value) -> Result<Value> {
     if changed == 0 {
         return Err("Template has changed".into());
     }
+    if let Some(tags) = item["tagIds"].as_array() {
+        c.execute("DELETE FROM template_tags WHERE template=?", [id])?;
+        for (pos, tag) in tags.iter().enumerate() {
+            c.execute(
+                "INSERT INTO template_tags VALUES(?,?,?)",
+                params![id, string(tag)?, pos],
+            )?;
+        }
+        validate_tags(c)?;
+    }
     files(c, id, &d)?;
     c.execute("DELETE FROM template_assets WHERE template=?", [id])?;
     for asset in d.assets {
@@ -89,12 +124,139 @@ pub(super) fn save_template(c: &Connection, item: &Value) -> Result<Value> {
     }
     Ok(Value::Null)
 }
+fn template_tags(c: &Connection, id: &str) -> Result<Vec<String>> {
+    let mut stmt =
+        c.prepare_cached("SELECT tag FROM template_tags WHERE template=? ORDER BY position")?;
+    let tags = stmt
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(tags)
+}
+
+pub(super) fn validate_tags(c: &Connection) -> Result<()> {
+    if has_meta(c)?
+        && groups::exists(c)?
+        && c.prepare_cached(
+            "SELECT 1 FROM template_tags tt JOIN group_members m USING(tag)
+      JOIN tag_groups USING(group_key) WHERE kind='dynamic'
+      GROUP BY tt.template,group_key HAVING count(*)>1 LIMIT 1",
+        )?
+        .exists([])?
+    {
+        return Err("Multiple states in one group".into());
+    }
+    Ok(())
+}
+
+// The outer command transaction also covers triggers, image ownership and FTS.
+// Delete the previous owner first so its file cleanup can't erase the new uses.
+pub(super) fn convert(c: &Connection, r: &Value, to_template: bool) -> Result<Value> {
+    let mut versions = serde_json::Map::new();
+    for id in ids(r)? {
+        if to_template {
+            let n = query::get(c, &id)?;
+            if n.archived_at.is_some() {
+                return Err("Note unavailable".into());
+            }
+            let name = n.title.split_whitespace().collect::<Vec<_>>().join(" ");
+            let label = name
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(64)
+                .collect::<String>();
+            let name = if label.trim().is_empty() {
+                string(&r["untitled"])?
+            } else {
+                label.trim()
+            };
+            let moves: i64 =
+                c.query_row("SELECT moves FROM notes WHERE id=?", [&id], |r| r.get(0))?;
+            let meta = json!({"created":n.created_at,"updated":n.updated_at,"pinned":n.pinned,"deadlines":n.deadlines,"moves":moves});
+            c.execute("DELETE FROM notes WHERE id=?", [&id])?;
+            save_template(
+                c,
+                &json!({"id":id,"title":n.title,"name":name,"folderId":n.folder_id,"content":n.content,"tagIds":n.tag_ids}),
+            )?;
+            c.execute(
+                "UPDATE templates SET revision=? WHERE id=?",
+                params![n.revision + 1, id],
+            )?;
+            c.execute(
+                "INSERT INTO template_sources VALUES(?,?)",
+                params![id, meta.to_string()],
+            )?;
+            versions.insert(id, json!(n.revision + 1));
+        } else {
+            let (folder,title,revision,source):(String,String,i64,Option<String>)=c.query_row(
+                "SELECT folder,title,revision,metadata FROM templates LEFT JOIN template_sources ON template=id WHERE id=?",
+                [&id],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)))?;
+            if r["versions"][&id].as_i64() != Some(revision) {
+                return Err("Template changed".into());
+            }
+            let meta: Value = serde_json::from_str(source.as_deref().unwrap_or("{}"))?;
+            let tags = template_tags(c, &id)?;
+            let mut deadlines: HashMap<String, groups::Deadline> = serde_json::from_value(
+                meta["deadlines"]
+                    .as_object()
+                    .cloned()
+                    .map(Value::Object)
+                    .unwrap_or(json!({})),
+            )?;
+            let policies = groups::policies(c)?;
+            let member = |id: &String, kind: &str| {
+                policies
+                    .iter()
+                    .any(|p| p.kind == kind && p.order.contains(id))
+            };
+            deadlines.retain(|tag, d| {
+                if d.finish_tag.as_ref().is_some_and(|v| !member(v, "dynamic")) {
+                    d.finish_tag = None;
+                }
+                tags.contains(tag) && member(tag, "temporal")
+            });
+            let note = Note {
+                id: id.clone(),
+                folder_id: folder,
+                title,
+                tag_ids: tags,
+                deadlines,
+                created_at: meta["created"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or_else(now),
+                updated_at: if r["undo"] == true {
+                    string(&meta["updated"])?.to_owned()
+                } else {
+                    now()
+                },
+                pinned: meta["pinned"] == true,
+                archived_at: None,
+                preview: String::new(),
+                revision,
+                content: content(c, &id)?,
+            };
+            c.execute("DELETE FROM templates WHERE id=?", [&id])?;
+            save(c, &note, true)?;
+            c.execute(
+                "UPDATE notes SET revision=?,moves=? WHERE id=?",
+                params![revision + 1, meta["moves"].as_i64().unwrap_or(0) + 1, id],
+            )?;
+        }
+    }
+    Ok(Value::Object(versions))
+}
 pub(super) fn verify(c: &Connection, kind: &str) -> Result<()> {
     if kind == "transfer"
         && c.prepare("SELECT 1 FROM local_files UNION ALL SELECT 1 FROM templates")?
             .exists([])?
     {
         return Err("Private data in transfer".into());
+    }
+    validate_tags(c)?;
+    if c.prepare("SELECT 1 FROM templates JOIN notes USING(id)")?
+        .exists([])?
+    {
+        return Err("Duplicate document id".into());
     }
     for item in templates(c)?.as_array().ok_or("Invalid templates")? {
         let id = string(&item["id"])?;

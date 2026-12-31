@@ -44,7 +44,13 @@ impl Windows {
             Some("save") if owned_elsewhere(r["note"]["id"].as_str().unwrap_or("")) => {
                 return Err("Note open in another window".into())
             }
-            Some("archive" | "delete" | "unarchive")
+            Some("saveTemplate") if owned_elsewhere(r["item"]["id"].as_str().unwrap_or("")) => {
+                return Err("Template open in another window".into())
+            }
+            Some("deleteTemplate") if owned_elsewhere(r["id"].as_str().unwrap_or("")) => {
+                return Err("Template open in another window".into())
+            }
+            Some("archive" | "delete" | "unarchive" | "toTemplate" | "toNote")
                 if r["ids"].as_array().is_some_and(|ids| {
                     ids.iter()
                         .any(|v| owned_elsewhere(v.as_str().unwrap_or("")))
@@ -210,17 +216,15 @@ fn handle(w: WebviewWindow, r: Value) -> Result<Value> {
                 url.query_pairs_mut()
                     .append_pair("settings", r["section"].as_str().unwrap_or("general"));
             } else if !id.is_empty() {
-                let archived = app.state::<Library>().with(|db| {
+                let view = app.state::<Library>().with(|db| {
                     db.query_row(
-                        "SELECT archived IS NOT NULL FROM notes WHERE id=?",
-                        [id],
-                        |row| row.get::<_, bool>(0),
-                    )
-                    .map_err(Into::into)
+                        "SELECT CASE WHEN archived IS NULL THEN 'all' ELSE 'archive' END FROM notes WHERE id=?1 UNION ALL SELECT 'templates' FROM templates WHERE id=?1",
+                        [id],|row|row.get::<_,String>(0)
+                    ).map_err(Into::into)
                 })?;
                 url.query_pairs_mut()
                     .append_pair("note", id)
-                    .append_pair("view", if archived { "archive" } else { "all" });
+                    .append_pair("view", &view);
             } else {
                 url.query_pairs_mut().append_pair("blank", "1");
                 if let Some(folder) = r["folder"].as_str() {

@@ -1,14 +1,17 @@
-import { Columns3, FileText, Folder, List, Check } from 'lucide-react';
+import { Columns3, FileText, Folder, List, Check, Tags } from 'lucide-react';
 import { panelOrders, type PanelOrder } from '../lib/column-layout';
 import { t } from '../lib/i18n';
 
-const icons = { folder: Folder, list: List, editor: FileText };
+const icons = { tags: Tags, folder: Folder, list: List, editor: FileText };
 
 export const layoutOptions = Object.keys(panelOrders) as PanelOrder[];
 
 export function describeLayout(order: PanelOrder) {
-  const names = { folder: t('Folders', 'Thư mục'), list: t('List', 'Danh sách'), editor: t('Editor', 'Nội dung') };
-  return panelOrders[order].map(panel => names[panel]).join(' · ');
+  const names = { tags: t('Tags', 'Thẻ'), folder: t('Folders', 'Thư mục'), list: t('List', 'Danh sách'), editor: t('Editor', 'Nội dung') };
+  const sequence = panelOrders[order].map(panel => names[panel]);
+  const joined = order === 'folder-list-editor-tags' ? 0 : 2;
+  sequence.splice(joined, 2, sequence.slice(joined, joined + 2).join(' & '));
+  return sequence.join(' · ');
 }
 
 export function PanelPicker({ value, onChange }: { value: PanelOrder; onChange: (order: PanelOrder) => void }) {

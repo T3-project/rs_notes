@@ -589,6 +589,7 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
                     .unwrap_or(&previous_text);
                 set_tag_details(c, id, group, text.trim())?;
                 groups::configure(c, id, group, r.get("policy"))?;
+                workspace::validate_tags(c)?;
             }
         }
         "removeTag" => {
@@ -709,6 +710,8 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
             }
             return Ok(Value::Object(values));
         }
+        "quick" => return query::quick(c, &r),
+        "excerpt" => return query::excerpt(c, &r),
         "page" => return query::page(c, &r),
         "get" => {
             let n = query::get(c, string(&r["id"])?)?;
@@ -779,6 +782,42 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
     }
     let tx = c.transaction()?;
     let result = match op {
+        // Install the catalog and guide together. A stale window or a name
+        // collision must never overwrite an existing folder, tag or note.
+        "starter" => {
+            let items = r["items"].as_array().ok_or("Missing starter catalog")?;
+            let existing = groups::members(&tx)?;
+            for item in items {
+                let id = string(&item["id"])?;
+                let lookup = match string(&item["op"])? {
+                    "folder" if id == QUICK => {
+                        if !tx
+                            .prepare_cached("SELECT 1 FROM folder_descriptions WHERE folder=?")?
+                            .exists([id])?
+                        {
+                            catalog(&tx, item)?;
+                        }
+                        continue;
+                    }
+                    "folder" => "SELECT 1 FROM folders WHERE id=?",
+                    "tag" => {
+                        if existing.contains_key(&key(string(&item["group"])?)) {
+                            return Err("Starter group already exists".into());
+                        }
+                        "SELECT 1 FROM tags WHERE id=?"
+                    }
+                    _ => return Err("Invalid starter item".into()),
+                };
+                if tx.prepare_cached(lookup)?.exists([id])? {
+                    return Err("Starter item already exists".into());
+                }
+                catalog(&tx, item)?;
+            }
+            let guide: Note = serde_json::from_value(r["note"].clone())?;
+            save(&tx, &guide, true)?;
+            Value::Null
+        }
+        "toTemplate" | "toNote" => workspace::convert(&tx, &r, op == "toTemplate")?,
         "saveTemplate" => workspace::save_template(&tx, &r["item"])?,
         "deleteTemplate" => {
             if tx.execute(

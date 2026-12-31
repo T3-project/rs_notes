@@ -55,7 +55,7 @@ export class SaveQueue {
       for (const [id, snapshot] of this.dirty) {
         if (this.composing || this.dragging) break;
         const { note, edit } = snapshot;
-        const data = { ...note, title: edit.title ?? note.title, content: edit.content?.() ?? note.content };
+        const data = { ...note, tagIds: edit.tagIds ?? note.tagIds, title: edit.title ?? note.title, content: edit.content?.() ?? note.content };
         data.revision = await this.write({ ...data });
         const latest = this.dirty.get(id);
         if (latest === snapshot) this.dirty.delete(id);

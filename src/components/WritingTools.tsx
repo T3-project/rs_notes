@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Editor } from '@tiptap/core';
 import { isMath, openMath } from '../lib/math-nodes';
-import { NodeSelection, AllSelection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection } from '@tiptap/pm/state';
 import {
-  Bold,
-  Italic,
-  Underline,
-  Strikethrough,
   Highlighter,
   Baseline,
   ImagePlus,
@@ -34,6 +30,7 @@ import type { Action } from './ActionMenu';
 
 export interface WritingTools {
   notes: Note[];
+  templates: {id:string; name:string}[];
   folders: Map<string, string>;
   backlinks: Note[];
   warn: (error: string) => void;
@@ -55,7 +52,7 @@ type Suggestion = Point & {
 type Entry = { kind: 'caption' | 'url'; value: string };
 const titleOf = (n: Note) => n.title || t('New note', 'Ghi chú mới');
 
-function anchor(editor: Editor, width: number, above = false): Point {
+function anchor(editor: Editor, width: number): Point {
   const root = editor.view.dom.closest('.rich-editor') as HTMLElement;
   const bounds = root.getBoundingClientRect();
   const scale = bounds.width / root.offsetWidth || 1;
@@ -63,14 +60,8 @@ function anchor(editor: Editor, width: number, above = false): Point {
   const x = (rect.left - bounds.left) / scale;
   const y = (rect.top - bounds.top) / scale;
   const bottom = (rect.bottom - bounds.top) / scale;
-  const top = above
-    ? y > 90
-      ? y - 44
-      : bottom + 6
-    : bottom + 270 < root.clientHeight
-      ? bottom + 6
-      : Math.max(42, y - 268);
-  return { left: Math.max(6, Math.min(root.clientWidth - width - 6, x - (above ? width / 2 : 0))), top };
+  const top = bottom + 270 < root.clientHeight ? bottom + 6 : Math.max(42, y - 268);
+  return { left: Math.max(6, Math.min(root.clientWidth - width - 6, x)), top };
 }
 
 const locationOf = (tools: WritingTools, note: Note) =>
@@ -94,7 +85,7 @@ function candidates(tools: WritingTools, id: string, s: Suggestion) {
 
 export function useWritingTools(editor: Editor | null, tools: WritingTools, id: string) {
   const file = useRef<HTMLInputElement>(null);
-  const [bubble, setBubble] = useState<Point | null>(null);
+  const [entryError, setEntryError] = useState(false);
   const [suggest, setSuggest] = useState<Suggestion | null>(null);
   const [entry, setEntry] = useState<Entry | null>(null);
   const [preview, setPreview] = useState('');
@@ -104,6 +95,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        setEntryError(false);
         setEntry(null);
         setPreview('');
         editor?.commands.focus();
@@ -118,6 +110,22 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     document.addEventListener('keydown', guard, true);
     return () => document.removeEventListener('keydown', guard, true);
   }, [entry, preview, editor]);
+  // The row edits the current selection. Dismiss it before a pointer action can change that selection.
+  useEffect(() => {
+    if (!entry) return;
+    const dismiss = (event: Event) => {
+      if (!(event.target as Element).closest('.entry-row')) {
+        setEntry(null);
+        setEntryError(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [!!entry]);
   const [extra, setExtra] = useState<Note[]>([]);
   useEffect(() => {
     let active = true;
@@ -222,26 +230,16 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       setSuggest(
         match ? { ...anchor(editor, 320), query: match[1], from: from - match[0].length, to, index: 0 } : null
       );
-      setBubble(
-        !selection.empty &&
-          (selection instanceof TextSelection || selection instanceof AllSelection) &&
-          !$from.parent.type.spec.code
-          ? anchor(editor, 272, true)
-          : null
-      );
     };
     const close = () => {
-      setBubble(null);
       setSuggest(null);
     };
     const reposition = () => {
       if (editor.isDestroyed) return;
-      setBubble((current) => (current ? anchor(editor, 272, true) : null));
       setSuggest((current) => (current ? { ...current, ...anchor(editor, 320) } : null));
     };
     const key = (e: KeyboardEvent) => {
       const s = latest.current.suggest;
-      if (!s && e.key === 'Escape' && !e.isComposing) setBubble(null);
       if (e.isComposing || e.keyCode === 229 || editor.view.composing || !s) return;
       if (!['Escape', 'ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
       e.preventDefault();
@@ -347,7 +345,6 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
   const askLink = () => {
     if (!editor) return;
     const { from, to } = editor.state.selection;
-    setBubble(null);
     setSuggest({ ...anchor(editor, 320), manual: true, from, to, query: '', index: 0 });
   };
   const colors = (type: 'ink' | 'highlight'): Action[] => [
@@ -363,9 +360,30 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       run: () => editor?.chain().focus().unsetMark(type).run(),
     },
   ];
+  const insertions = editor ? [
+    { label: t('Local file…','Tệp trên máy…'), keys:'file tep', disabled: !native, run: () => pickFile(editor).catch(warn) },
+    { label: t('Math','Toán học'), keys:'math toan', run: () => openMath(editor) },
+    { label: t('Diagram','Sơ đồ'), keys:'diagram so do', run: () => insertDiagram(editor) },
+    { label: t('Image…','Hình ảnh…'), keys:'image anh', icon: ImagePlus, run: () => file.current?.click() },
+    { label: t('Note link','Liên kết ghi chú'), keys:'note link ghi chu', icon: FileText, shortcut:'[[', run: askLink },
+    { label: t('Web link…','Liên kết web…'), keys:'url web link', icon: Link, run: () => setEntry({kind:'url',value:''}) },
+    { label: t('Table','Bảng'), keys:'table bang', icon: Table, run: () => editor.chain().focus().insertTable({rows:3,cols:3,withHeaderRow:true}).run() },
+    { label: t('Horizontal divider','Đường phân cách'), keys:'divider ke ngang', run: () => editor.chain().focus().setHorizontalRule().run() },
+  ] : [];
+  const blocks = editor ? [
+    ...([1,2,3] as const).map(level=>({ label:t('Heading ','Tiêu đề ')+level, keys:'h'+level+' heading tieu de',
+      run:()=>editor.chain().focus().setHeading({level}).run() })),
+    {label:t('Task list','Danh sách đánh dấu'), keys:'check task viec', run:()=>editor.chain().focus().toggleTaskList().run()},
+    {label:t('Bulleted list','Danh sách gạch đầu dòng'),keys:'bullet list gach',run:()=>editor.chain().focus().toggleBulletList().run()},
+    {label:t('Numbered list','Danh sách đánh số'),keys:'number list so',run:()=>editor.chain().focus().toggleOrderedList().run()},
+    {label:t('Quote','Trích dẫn'), keys:'quote trich',run:()=>editor.chain().focus().toggleBlockquote().run()},
+    {label:t('Code block','Khối mã'), keys:'code ma',run:()=>editor.chain().focus().toggleCodeBlock().run()},
+  ] : [];
+  const listType = editor?.isActive('taskItem') ? 'taskItem' : 'listItem';
+  const indent = (out: boolean) => out ? editor?.chain().focus().liftListItem(listType).run()
+    : editor?.chain().focus().sinkListItem(listType).run();
   const menu = (event: MouseEvent<HTMLElement>) => {
     if (!editor) return;
-    setBubble(null);
     setSuggest(null);
     const target = event.target as HTMLElement;
     const atomic = target.closest<HTMLElement>('[data-asset],[data-note-id],[data-file-id],[data-formula]');
@@ -560,27 +578,12 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
           label: t('Insert', 'Chèn'),
           icon: Plus,
           group: true,
-          children: [
-            {
-              label: t('Local file…', 'Tệp trên máy…'),
-              disabled: !native,
-              run: () => pickFile(editor).catch(warn),
-            },
-            { label: t('Math', 'Toán học'), run: () => openMath(editor) },
-            { label: t('Diagram', 'Sơ đồ'), run: () => insertDiagram(editor) },
-            { label: t('Image…', 'Hình ảnh…'), icon: ImagePlus, run: () => file.current?.click() },
-            { label: t('Note link', 'Liên kết ghi chú'), icon: FileText, shortcut: '[[', run: askLink },
-            {
-              label: t('Web link…', 'Liên kết web…'),
-              icon: Link,
-              run: () => setEntry({ kind: 'url', value: '' }),
-            },
-            {
-              label: t('Table', 'Bảng'),
-              icon: Table,
-              run: () => editor.chain().focus().insertTable({ rows: 3, cols: 3 }).run(),
-            },
-          ],
+          children: insertions,
+        },
+        {label:t('Blocks','Kiểu đoạn'), children: blocks},
+        {label:t('Indent list','Tăng thụt lề'),run:()=>indent(false), disabled:!editor.can().sinkListItem(listType)},
+        {label:t('Outdent list','Giảm thụt lề'),run:()=>indent(true), disabled:!editor.can().liftListItem(listType)},
+        {label:t('Checklist','Danh sách việc'),run:()=>editor.chain().focus().toggleTaskList().run()
         }
       );
     }
@@ -605,7 +608,8 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       if (!anchor) return;
       const api = latest.current.tools;
       const note = api.notes.find((n) => n.id === anchor.dataset.noteId);
-      anchor.title = note
+      const template=api.templates.find(t=>t.id===anchor.dataset.noteId);
+      anchor.title = template ? t('Template note / ', 'Mẫu ghi chú / ')+template.name : note
         ? locationOf(api, note)
         : t('Linked note is unavailable.', 'Ghi chú liên kết không còn khả dụng.');
     };
@@ -629,42 +633,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
           e.target.value = '';
         }}
       />
-      {bubble && editor.isEditable && (
-        <div className="writing-popover formatting" style={bubble} onMouseDown={(e) => e.preventDefault()}>
-          {(
-            [
-              ['bold', Bold, t('Bold', 'In đậm')],
-              ['italic', Italic, t('Italic', 'In nghiêng')],
-              ['underline', Underline, t('Underline', 'Gạch chân')],
-              ['strike', Strikethrough, t('Strikethrough', 'Gạch ngang')],
-            ] as const
-          ).map(([mark, Icon, label]) => (
-            <button
-              key={mark}
-              aria-label={label}
-              aria-pressed={editor.isActive(mark)}
-              onClick={() => editor.chain().focus().toggleMark(mark).run()}
-            >
-              <Icon size={16} />
-            </button>
-          ))}
-          <button
-            aria-label={t('Text color', 'Màu chữ')}
-            onClick={(e) => tools.menu(e, t('Text color', 'Màu chữ'), colors('ink'))}
-          >
-            <Baseline size={16} />
-          </button>
-          <button
-            aria-label={t('Highlight', 'Màu nền')}
-            onClick={(e) => tools.menu(e, t('Highlight', 'Màu nền'), colors('highlight'))}
-          >
-            <Highlighter size={16} />
-          </button>
-          <button aria-label={t('Note link', 'Liên kết ghi chú')} onClick={askLink}>
-            <Link size={16} />
-          </button>
-        </div>
-      )}
+      {editor.isEditable && <SlashMenu editor={editor} commands={[...blocks,...insertions]} />}
       {suggest && editor.isEditable && (
         <div
           ref={suggestions}
@@ -745,7 +714,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
           )}
         </div>
       )}
-      {(entry || preview) && (
+      {preview && (
         <div
           className="media-overlay"
           onMouseDown={(e) => {
@@ -762,21 +731,20 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
             }
           }}
         >
-          {preview && (
-            <button autoFocus aria-label={t('Close preview', 'Đóng ảnh')} onClick={() => setPreview('')}>
-              <img alt="" src={preview} />
-            </button>
-          )}
-          {entry && (
-            <form
-              className="dialog"
+          <button autoFocus aria-label={t('Close preview', 'Đóng ảnh')} onClick={() => setPreview('')}>
+            <img alt="" src={preview} />
+          </button>
+        </div>
+      )}
+      {entry && (
+            <form className="entry-row"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (entry.kind === 'caption')
                   editor.chain().focus().updateAttributes('noteImage', { caption: entry.value }).run();
                 else {
                   if (!/^https?:\/\/[^\s]+$/i.test(entry.value))
-                    return tools.warn(t('Use http or https.', 'Dùng http hoặc https.'));
+                    return setEntryError(true);
                   const chain = editor.chain().focus().extendMarkRange('link');
                   if (editor.state.selection.empty && !editor.isActive('link'))
                     chain
@@ -798,13 +766,20 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
                   className="dialog-input"
                   value={entry.value}
                   maxLength={1000}
-                  onChange={(e) => setEntry({ ...entry, value: e.target.value })}
+                  aria-invalid={entryError}
+                  aria-describedby={entryError ? 'url-error' : undefined}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
+                  }}
+                  onChange={(e) => { setEntryError(false); setEntry({ ...entry, value: e.target.value }); }}
                 />
               </label>
               <button type="submit">{t('Save', 'Lưu')}</button>
+              <button type="button" onClick={() => { setEntry(null); setEntryError(false); editor.commands.focus(); }}>
+                {t('Cancel', 'Hủy')}
+              </button>
+              {entryError && <small id="url-error" role="alert">{t('Use http or https.', 'Dùng http hoặc https.')}</small>}
             </form>
-          )}
-        </div>
       )}
     </>
   );
@@ -829,5 +804,63 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       ))}
     </details>
   );
-  return { controls, backlinks, menu };
+  return { controls, backlinks, menu, colors, insertions, indent, listType };
+
+}
+
+type SlashAction = { label: string; keys: string; disabled?: boolean; run: () => unknown };
+function SlashMenu({ editor, commands }: { editor: Editor; commands: SlashAction[] }) {
+  const [query, setQuery] = useState<(Point & { from: number; to: number; term: string })>();
+  const [index, setIndex] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const matches = query ? commands.filter(c=>!c.disabled && normalizeSearch(c.label+' '+c.keys).includes(query.term)) : [];
+  const select = (item: SlashAction) => {
+    if (!query || editor.view.composing) return;
+    setQuery(undefined);
+    editor.chain().focus().deleteRange({from:query.from,to:query.to}).run();
+    item.run();
+  };
+  const live = useRef({matches,index,select});
+  live.current={matches,index,select};
+  useEffect(()=>list.current?.querySelector('.current')?.scrollIntoView({block:'nearest'}),[index]);
+  useEffect(()=>{
+    const dom=editor.view.dom;
+    const close=()=>setQuery(undefined);
+    const update=()=>{
+      if (editor.isDestroyed || editor.view.composing) return;
+      const {empty,$from,from}=editor.state.selection;
+      if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code || $from.parentOffset>40) return close();
+      const prefix=$from.parent.textBetween(0,$from.parentOffset,'','\ufffc');
+      if (!/^\/[\p{L}\p{M}\d -]*$/u.test(prefix)) return close();
+      setQuery({...anchor(editor,320),from:from-prefix.length,to:from,term:normalizeSearch(prefix.slice(1))});
+      setIndex(0);
+    };
+    const key=(e:KeyboardEvent)=>{
+      const {matches,index,select}=live.current;
+      if (!matches.length || e.isComposing || e.keyCode===229 || editor.view.composing) return;
+      if (!['Escape','Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      if (e.key==='Escape') close();
+      else if (e.key==='Enter') select(matches[index] ?? matches[0]);
+      else setIndex((index+(e.key==='ArrowDown'?1:-1)+matches.length)%matches.length);
+    };
+    const parent=dom.closest('.editor-page-scroll');
+    editor.on('update',update).on('selectionUpdate',update).on('blur',close);
+    const composed=()=>requestAnimationFrame(update);
+    dom.addEventListener('compositionend',composed);
+    dom.addEventListener('keydown',key,true);
+    parent?.addEventListener('scroll',close);
+    return ()=>{
+      editor.off('update',update).off('selectionUpdate',update).off('blur',close);
+      dom.removeEventListener('compositionend',composed);
+      dom.removeEventListener('keydown',key,true);
+      parent?.removeEventListener('scroll',close);
+    };
+  },[editor]);
+  if (!query || !matches.length) return null;
+  return <div className="writing-popover suggestions slash" role="listbox" aria-label={t('Insert','Chèn')}
+    ref={list} style={{left:query.left,top:query.top}} onMouseDown={e=>e.preventDefault()}>
+    {matches.map((c,i)=><button role="option" aria-selected={i===index} className={i===index?'current':''}
+      key={c.keys} onClick={()=>select(c)}><span>{c.label}</span><kbd>/{c.keys.split(' ')[0]}</kbd></button>)}
+  </div>;
 }

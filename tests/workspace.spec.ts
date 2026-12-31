@@ -48,9 +48,13 @@ test('an existing Amber preference remains selected', async ({ page }) => {
 test('search stays centered and controls stay in their corners across layout and zoom changes', async ({ page }) => {
   await page.goto('/');
   const check = async () => {
-    const frame = (await page.locator('.window-frame').boundingBox())!;
+    // ResizeObserver and page zoom can commit between two separate measurements.
+    await expect.poll(() => page.locator('.search-field').evaluate(field => {
+      const frame = field.closest('.window-frame')!.getBoundingClientRect();
+      const search = field.getBoundingClientRect();
+      return Math.abs(search.x + search.width / 2 - frame.x - frame.width / 2);
+    })).toBeLessThan(1);
     const search = (await page.locator('.search-field').boundingBox())!;
-    expect(Math.abs(search.x + search.width / 2 - frame.width / 2)).toBeLessThan(1);
     if (await page.locator('#notes-panel').evaluate(el => el.inert)) {
       const gear = (await settings(page).boundingBox())!;
       expect(gear.y + gear.height).toBeLessThanOrEqual((await page.locator('.editor-toolbar').boundingBox())!.y);
@@ -63,9 +67,9 @@ test('search stays centered and controls stay in their corners across layout and
   await expect(page.locator('.editor-title')).toBeVisible();
   await check();
   const controls = (await page.getByRole('group', { name: 'Window controls' }).boundingBox())!;
-  const toggle = (await button(page, 'Hide folders').boundingBox())!;
+  const toggle = (await button(page, 'Collapse folders').boundingBox())!;
   expect(controls.x).toBeGreaterThan(toggle.x + toggle.width);
-  await button(page, 'Hide folders').click();
+  await button(page, 'Collapse folders').click();
   await check();
   const toolbar = page.locator('.rich-editor .editor-toolbar');
   await toolbar.getByRole('button', { name: 'Focus mode', exact: true }).click();
@@ -78,25 +82,20 @@ test('search stays centered and controls stay in their corners across layout and
   await check();
 });
 
-test('both columns slide, become inert when closed, and honor reduced motion', async ({ page }) => {
+test('the icon rail expands and all panels hide in focus mode with reduced motion support', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => localStorage.setItem('notes.preferences.v2', JSON.stringify({ folders: false })));
   await page.goto('/');
   const folder = page.locator('#folder-panel');
   const list = page.locator('#notes-panel');
-  await expect(folder).toBeHidden();
-  await page.evaluate(() => {
-    document.addEventListener('transitionrun', event => {
-      const target = event.target as HTMLElement;
-      if (event.propertyName === 'margin-left') target.dataset.slides = String(Number(target.dataset.slides ?? 0) + 1);
-    });
-  });
-  await button(page, 'Show folders').click();
-  await expect(folder).toHaveAttribute('data-slides', '1');
+  await expect(folder).toHaveCSS('width', '60px');
+  await expect(folder.locator('[data-folder-target=quicknotes]')).toBeVisible();
+  await button(page, 'Expand folders').click();
+  await expect(folder).toHaveAttribute('data-rail', 'false');
   await expect(folder).toHaveCSS('margin-left', '0px');
   await button(page, 'Focus mode').click();
-  await expect(folder).toHaveAttribute('data-slides', '2');
-  await expect(list).toHaveAttribute('data-slides', '1');
+  await expect(folder).toHaveAttribute('inert', '');
+  await expect(page.locator('#tags-panel')).toHaveAttribute('inert', '');
   await expect(list).toBeHidden();
   await expect(list).toHaveAttribute('inert', '');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -107,7 +106,7 @@ test('both columns slide, become inert when closed, and honor reduced motion', a
   await expect(list).toHaveCSS('margin-left', '0px');
 });
 
-test('large libraries keep 90px rows and selection across unmounted rows', async ({ page }) => {
+test('large libraries keep compact untagged rows and selection across unmounted rows', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('Note title')).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('notes.demo.v3'))).toBeTruthy();
@@ -123,7 +122,7 @@ test('large libraries keep 90px rows and selection across unmounted rows', async
   const list = page.locator('.notes-scroll');
   await expect(list).toHaveAttribute('data-count', '500');
   await expect(list.locator('.card-folder svg').first()).toBeVisible();
-  await expect(list.locator('.note-group').first()).toHaveCSS('height', '90px');
+  await expect(list.locator('.note-group').first()).toHaveCSS('height', '52px');
   expect(await list.locator('.note-row').count()).toBeLessThan(100);
   await list.locator('.note-card').first().click();
   await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
@@ -131,4 +130,58 @@ test('large libraries keep 90px rows and selection across unmounted rows', async
   await expect(last).toBeInViewport();
   await last.click({ modifiers: ['Shift'] });
   await expect(list.locator('.note-card:not(.selected)')).toHaveCount(0);
+});
+
+test('folder rail and catalog slide, reverse in place and respect reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const folder = page.locator('#folder-panel');
+  const catalog = page.locator('.folder-catalog');
+  const editor = await page.locator('.moc-document').elementHandle();
+  const toggle = page.locator('.folder-heading [data-browse] button').first();
+  const group = page.locator('.folder-section-label button');
+  await expect(group).toBeVisible();
+  const width = (await folder.boundingBox())!.width;
+  // Seek the real CSS transition instead of relying on timing on a busy CI runner.
+  const midpoint = await toggle.evaluate(button => {
+    const el = button.closest('#folder-panel')!;
+    el.getBoundingClientRect();
+    (button as HTMLElement).click();
+    return new Promise<number>(resolve => requestAnimationFrame(() => {
+      const slide = el.getAnimations().find(a => (a as CSSTransition).transitionProperty === 'flex-basis');
+      if (!slide) return resolve(-1);
+      slide.pause();
+      slide.currentTime = Number(slide.effect!.getTiming().duration) / 2;
+      resolve(el.getBoundingClientRect().width);
+      slide.play();
+      (button as HTMLElement).click();
+    }));
+  });
+  expect(midpoint).toBeGreaterThan(60);
+  expect(midpoint).toBeLessThan(width);
+  await expect(folder).toHaveCSS('width', width + 'px');
+  const offset = await group.evaluate(button => {
+    const list = document.querySelector<HTMLElement>('.folder-items')!;
+    list.getBoundingClientRect();
+    button.click();
+    return new Promise<number>(resolve => requestAnimationFrame(() => {
+      const slide = list.getAnimations().find(a => (a as CSSTransition).transitionProperty === 'transform');
+      if (!slide) return resolve(0);
+      slide.pause();
+      slide.currentTime = Number(slide.effect!.getTiming().duration) / 2;
+      resolve(new DOMMatrix(getComputedStyle(list).transform).m42 / list.offsetHeight);
+      slide.play();
+    }));
+  });
+  expect(offset).toBeGreaterThan(-1);
+  expect(offset).toBeLessThan(0);
+  await expect(catalog).toHaveAttribute('inert', '');
+  await expect(catalog.locator('.folder-items')).toBeHidden();
+  await group.click();
+  await expect(catalog.locator('.folder-items')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle.click();
+  await expect(folder).toHaveCSS('width','60px');
+  expect(await folder.evaluate(el => el.getAnimations().length)).toBe(0);
+  expect(await editor!.evaluate(el => el.isConnected)).toBe(true);
 });
