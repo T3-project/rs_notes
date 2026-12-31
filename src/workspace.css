@@ -83,6 +83,8 @@
     padding: 4px;
   }
 }
+/* Size the compact toolbar against the list column, even on a wide desktop. */
+.notes-surface { container-type: inline-size; }
 @container (max-width: 268px) {
   .list-body-heading .new-split .new-note-icon {
     width: 26px;
