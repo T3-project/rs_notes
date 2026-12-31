@@ -3225,8 +3225,8 @@ function NotesWorkspace({
                   t('Quick guide', 'Hướng dẫn sử dụng'),
                   <p>
                     {t(
-                      'Type [[ to link a note. Right-click a folder to create a template. Insert a diagram, select a shape and drag on the page. Double-click to edit labels.',
-                      'Gõ [[ để liên kết ghi chú. Bấm phải vào thư mục để tạo mẫu. Chèn sơ đồ, chọn hình và kéo trên trang. Nhấp đúp để sửa nhãn.'
+                      'Type [[ to link a note. Right-click a folder to create a template. Insert a diagram, select a shape and drag on the page. Double-click to edit labels. Right-click a shape, a connector or the canvas for more actions.',
+                      'Gõ [[ để liên kết ghi chú. Bấm phải vào thư mục để tạo mẫu. Chèn sơ đồ, chọn hình và kéo trên trang. Nhấp đúp để sửa nhãn. Bấm phải vào hình, đường nối hoặc vùng trống để xem thêm thao tác.'
                     )}
                   </p>,
                 ],

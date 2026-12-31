@@ -321,19 +321,28 @@ export function route(s: Shape, items: Shape[]): Point[] {
     }
     return cost;
   };
+  // Prefer an approach along the main axis. A tiny last leg would turn
+  // an otherwise vertical arrow sideways and bury its head in the shaft.
+  const horizontal = [...new Set(xs)].map((x) => [a, { x, y: a.y }, { x, y: b.y }, b]);
+  const vertical = [...new Set(ys)].map((y) => [a, { x: a.x, y }, { x: b.x, y }, b]);
+  const candidates =
+    Math.abs(a.y - b.y) > Math.abs(a.x - b.x) ? vertical.concat(horizontal) : horizontal.concat(vertical);
   let best: Point[] = [a, b],
     min = Infinity;
-  for (const path of [...new Set(xs)]
-    .map((x) => [a, { x, y: a.y }, { x, y: b.y }, b])
-    .concat([...new Set(ys)].map((y) => [a, { x: a.x, y }, { x: b.x, y }, b]))) {
-    const n = score(path);
+  for (const candidate of candidates) {
+    const path = candidate.filter((p, i) => !i || distance(p, candidate[i - 1]) > 0.01);
+    let n = score(path);
+    if (path.length > 2) {
+      if (s.start !== 'none' && distance(path[0], path[1]) < 15) n += 30;
+      if (s.end !== 'none' && distance(path.at(-1)!, path.at(-2)!) < 15) n += 30;
+    }
     if (n < min) {
       min = n;
       best = path;
     }
     if (n <= Math.abs(a.x - b.x) + Math.abs(a.y - b.y)) break;
   }
-  return best.filter((p, i) => !i || distance(p, best[i - 1]) > 0.01);
+  return best;
 }
 export function pathPoints(s: Shape, items: Shape[]) {
   const list = route(s, items);

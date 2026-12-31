@@ -34,6 +34,8 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 - Bấm phải vào thư mục, chọn **Mẫu → Thêm mẫu…** rồi soạn như một ghi chú. Có thể lấy bài hiện tại làm mẫu. Khi tạo bài, `{{date}}` và `{{time}}` được thay bằng ngày, giờ địa phương. `{{cursor}}` đầu tiên trong nội dung đặt vị trí gõ. Chọn mẫu bằng mũi tên cạnh **Ghi chú mới** hoặc menu thư mục.
 - Chọn **Sửa → Chèn → Tệp trên máy…**. Nhấp vào tên để mở tệp, mở thư mục chứa, sao chép đường dẫn, chọn lại tệp hoặc gỡ liên kết. Gỡ liên kết giữ tên trong ghi chú và giữ nguyên tệp trên ổ đĩa.
 - Chọn **Sửa → Chèn → Sơ đồ**. Chọn hình rồi bấm hoặc kéo để đặt. Dùng **Đường nối** để kéo giữa các điểm trên hình. Nhấp đúp để sửa chữ. Dùng **Shift** để chọn thêm hình rồi **Sắp xếp** để gom nhóm hoặc căn đều. Bấm **Xong** để tiếp tục viết.
+- Bấm phải vào vùng trống để chèn hình, chữ hoặc dán tại con trỏ. Trên một hình, chọn **Nối đến…** rồi bấm vào đích, hoặc **Thêm hình nối tiếp** để tự tạo cả đường nối và hình mới. Bấm phải vào đường nối để đổi hướng mũi tên, chỉnh điểm uốn hoặc **Gắn hình vào cuối** nếu đầu cuối còn tự do.
+- Dùng **Shift+F10** để mở menu của vùng chọn, **Ctrl+G** để gom nhóm, **Ctrl+Shift+G** để tách nhóm. Dùng phím mũi tên để dịch chuyển, giữ **Shift** để đi mỗi lần 10 đơn vị. Giữ **Alt** khi kéo đầu nối để bỏ căn tự động.
 - Trong **Cài đặt → Phông chữ**, chọn riêng phông và cỡ cho giao diện và ghi chú. Nút tách ở góc trên mở Cài đặt thành cửa sổ riêng. Gắn lại để trở về cùng mục. Kéo đường giữa thư mục và thẻ để chia chiều cao, nhấp đúp để đặt lại.
 - Menu **Tệp**, **Sửa**, **Xem**, **Trợ giúp** thu gọn khi thiếu chỗ. Trên GNOME, Notes theo số lượng, vị trí và thứ tự nút cửa sổ do hệ thống đặt.
 

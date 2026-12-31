@@ -38,44 +38,21 @@ import {
   type Shape,
 } from '../lib/diagram';
 import { diagramSVG } from '../lib/diagram-svg';
+import { ActionMenu } from './ActionMenu';
+import { alignmentLabels, diagramActions, layerLabels, shapeName } from './diagram-actions';
+import {
+  bendAt,
+  cloneSelection,
+  followWith,
+  linkTo,
+  snapEnd,
+  toward,
+  translate,
+} from '../lib/diagram-layout';
 import './diagram.css';
 
-const names: Record<string, string> = {
-  Rectangle: 'Chữ nhật',
-  Rounded: 'Bo góc',
-  Ellipse: 'Elip',
-  Triangle: 'Tam giác',
-  Diamond: 'Hình thoi',
-  Hexagon: 'Lục giác',
-  Pentagon: 'Ngũ giác',
-  Star: 'Ngôi sao',
-  Cloud: 'Đám mây',
-  Cylinder: 'Hình trụ',
-  Text: 'Nhãn chữ',
-  Terminator: 'Bắt đầu / Kết thúc',
-  Process: 'Xử lý',
-  Decision: 'Quyết định',
-  InputOutput: 'Nhập / Xuất',
-  Document: 'Tài liệu',
-  MultipleDocuments: 'Nhiều tài liệu',
-  Database: 'Cơ sở dữ liệu',
-  Subprocess: 'Quy trình con',
-  ManualInput: 'Nhập tay',
-  Preparation: 'Chuẩn bị',
-  Delay: 'Chờ',
-  Connector: 'Điểm nối',
-  OffPage: 'Sang trang',
-  Annotation: 'Chú thích',
-  none: 'Không',
-  open: 'Mũi tên mở',
-  arrow: 'Mũi tên đặc',
-  triangle: 'Tam giác rỗng',
-  circle: 'Tròn rỗng',
-  dot: 'Tròn đặc',
-  diamond: 'Thoi rỗng',
-  filledDiamond: 'Thoi đặc',
-};
-const shapeName = (kind: string) => t(kind.replace(/([a-z])([A-Z])/g, '$1 $2'), names[kind] || kind);
+type Context = { x: number; y: number; point: Point; bend?: number };
+type LinkStart = { point: Point; source?: Shape };
 const thumbnails = new Map<string, string>();
 function previewIcon(kind: string) {
   if (!thumbnails.has(kind)) {
@@ -136,6 +113,9 @@ export default function Diagram({
   const [category, setCategory] = useState('General');
   const [panel, setPanel] = useState('');
   const [edit, setEdit] = useState<Shape | null>(null);
+  const [context, setContext] = useState<Context | null>(null);
+  const [ghost, setGhost] = useState<Shape | null>(null);
+  const linkStart = useRef<LinkStart | null>(null);
   const [box, setBox] = useState<number[]>([]);
   const [guides, setGuides] = useState<number[]>([]);
   const stage = useRef<HTMLDivElement>(null),
@@ -170,6 +150,8 @@ export default function Diagram({
     }
   };
   const exit = (focus = false) => {
+    setContext(null);
+    setGhost(null);
     setLarge(false);
     setActive(false);
     setPanel('');
@@ -193,6 +175,11 @@ export default function Diagram({
         .run();
     }
   };
+  const moveSelected = (base: Shape[], selection: Set<string>, dx: number, dy: number) => {
+    const parts = base.filter((o) => selection.has(o.id));
+    const moved = new Map(translate(parts, dx, dy).map((o) => [o.id, o]));
+    return base.map((o) => moved.get(o.id) ?? o);
+  };
   const remove = () => {
     if (ids.size) {
       commit(removeShapes(items, ids));
@@ -200,39 +187,68 @@ export default function Diagram({
       setPanel('');
     }
   };
-  function copy() {
-    clipboard = items
-      .filter((o) => ids.has(o.id))
-      .map((o) =>
-        o.a ? { ...o, a: { ...o.a, ...resolve(o.a, items) }, b: { ...o.b!, ...resolve(o.b!, items) } } : o
-      );
+  function snapshotSelection() {
+    return chosen.map((o) =>
+      o.a ? { ...o, a: { ...o.a, ...resolve(o.a, items) }, b: { ...o.b!, ...resolve(o.b!, items) } } : o
+    );
   }
-  function paste() {
-    const map = new Map(clipboard.map((o) => [o.id, crypto.randomUUID()]));
-    const groups = new Map<string, string>();
-    const copies = clipboard.map((o) => {
-      if (o.group && !groups.has(o.group)) groups.set(o.group, crypto.randomUUID());
-      const moved = {
-        ...o,
-        id: map.get(o.id)!,
-        group: o.group ? groups.get(o.group) : undefined,
-        x: clamp(o.x + 16, 0, WIDTH - o.w),
-        y: o.y + 16,
-      };
-      if (o.a && o.b) {
-        for (const key of ['a', 'b'] as const) {
-          const v = o[key]!;
-          moved[key] = { ...v, x: v.x + 16, y: v.y + 16, target: map.get(v.target ?? '') };
-        }
-        moved.via = o.via?.map((p) => ({ x: p.x + 16, y: p.y + 16 }));
-      }
-      return moved;
-    });
+  function copy() {
+    if (chosen.length) clipboard = snapshotSelection();
+  }
+  function paste(at?: Point, parts = clipboard) {
+    const copies = cloneSelection(parts, at);
     if (copies.length) {
       commit([...items, ...copies]);
       select(new Set(copies.map((o) => o.id)));
     }
   }
+  const duplicate = () => paste(undefined, snapshotSelection());
+  const selectAll = () => select(new Set(items.map((o) => o.id)));
+  const groupFor = (s: Shape) => items.filter((o) => o.id === s.id || (!!s.group && s.group === o.group));
+  const hitShape = (e: { target: EventTarget }) => {
+    const hit = (e.target as Element).closest<SVGElement>('[data-index]');
+    return hit ? items[Number(hit.dataset.index)] : undefined;
+  };
+  const position = (e: { clientX: number; clientY: number }): Point => {
+    const r = stage.current!.getBoundingClientRect(),
+      factor = WIDTH / r.width;
+    return {
+      x: clamp((e.clientX - r.left) * factor, 0, WIDTH),
+      y: Math.max(0, (e.clientY - r.top) * factor),
+    };
+  };
+  const showMenu = (x: number, y: number, hit?: Shape, part?: string) => {
+    if (!editor.isEditable || edit || drag.current) return;
+    setActive(true);
+    setPanel('');
+    setTool('select');
+    setGhost(null);
+    if (!hit) select(new Set());
+    else if (!ids.has(hit.id)) select(new Set(groupFor(hit).map((o) => o.id)));
+    setContext({
+      x,
+      y,
+      point: position({ clientX: x, clientY: y }),
+      bend: part?.startsWith('bend') ? Number(part.slice(4)) : undefined,
+    });
+  };
+  const menuAtSelection = () => {
+    const bounds = stage.current!.getBoundingClientRect(),
+      scale = bounds.width / WIDTH;
+    const p = first
+      ? first.a
+        ? labelPoint(pathPoints(first, items), 0.5)
+        : { x: first.x + first.w / 2, y: first.y + first.h / 2 }
+      : { x: WIDTH / 2, y: height / 2 };
+    showMenu(bounds.left + p.x * scale, bounds.top + p.y * scale, first);
+  };
+  const linkAt = (e: PointerEvent) => {
+    const { source, point } = linkStart.current!;
+    const hit = hitShape(e),
+      target = hit && !hit.a && hit !== source ? hit : undefined;
+    if (source) return linkTo(source, position(e), items, target);
+    return connector(point, target ? toward(target, point) : snapEnd(position(e), point, items));
+  };
   useEffect(() => {
     if (selected && !scene.items.length && editor.isEditable) setActive(true);
   }, [selected, editor, scene.items.length]);
@@ -240,6 +256,7 @@ export default function Diagram({
     if (!active) return;
     const outside = (e: Event) => {
       const target = e.target as HTMLElement;
+      if (target.closest('.diagram-context')) return;
       if (
         !target.closest('.diagram-stage, .diagram-portal, .diagram-label, .diagram-popup') ||
         (target.closest('.diagram-stage') && !stage.current?.contains(target))
@@ -247,20 +264,39 @@ export default function Diagram({
         exit();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || context) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (edit) setEdit(null);
         else if (panel) setPanel('');
-        else exit(true);
+        else if (tool !== 'select') {
+          setTool('select');
+          setGhost(null);
+        } else exit(true);
         return;
       }
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return;
       const k = e.key.toLowerCase(),
         mod = e.metaKey || e.ctrlKey;
-      if (k === 'delete' || k === 'backspace') remove();
-      else if (mod && k === 'a') select(new Set(items.map((o) => o.id)));
+      if (tool === 'link' && (mod || k === 'delete' || k === 'backspace')) {
+        setTool('select');
+        setGhost(null);
+      }
+      if (!mod && !e.altKey && ids.size && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        const step = e.shiftKey ? 10 : 1;
+        commit(
+          moveSelected(
+            items,
+            ids,
+            k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0,
+            k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0
+          )
+        );
+      } else if (mod && k === 'g' && ids.size > 1)
+        patch({ group: e.shiftKey ? undefined : crypto.randomUUID() });
+      else if (k === 'delete' || k === 'backspace') remove();
+      else if (mod && k === 'a') selectAll();
       else if (mod && k === 'z') undo(!e.shiftKey);
       else if (mod && k === 'y') undo(false);
       else if (mod && k === 'c') copy();
@@ -268,10 +304,8 @@ export default function Diagram({
         copy();
         remove();
       } else if (mod && k === 'v') paste();
-      else if (mod && k === 'd') {
-        copy();
-        paste();
-      } else if (k === 'enter' && first) setEdit(first);
+      else if (mod && k === 'd') duplicate();
+      else if (k === 'enter' && first) setEdit(first);
       else return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -283,14 +317,6 @@ export default function Diagram({
       document.removeEventListener('keydown', key, true);
     };
   });
-  const position = (e: PointerEvent): Point => {
-    const r = stage.current!.getBoundingClientRect(),
-      factor = WIDTH / r.width;
-    return {
-      x: clamp((e.clientX - r.left) * factor, 0, WIDTH),
-      y: Math.max(0, (e.clientY - r.top) * factor),
-    };
-  };
   const begin = (e: PointerEvent<HTMLDivElement>) => {
     if (!editor.isEditable || e.button !== 0 || edit) return;
     e.preventDefault();
@@ -298,10 +324,18 @@ export default function Diagram({
     setActive(true);
     setPanel('');
     stage.current!.focus({ preventScroll: true });
+    if (tool === 'link') {
+      const edge = linkAt(e);
+      if ((edge.a!.target && edge.a!.target === edge.b!.target) || distance(edge.a!, edge.b!) < 3) return;
+      commit([...items, edge]);
+      select(new Set([edge.id]));
+      setGhost(null);
+      setTool('select');
+      return;
+    }
     const origin = position(e);
-    const target = e.target as Element,
-      hit = target.closest<SVGElement>('[data-index]');
-    let s = hit ? items[Number(hit.dataset.index)] : undefined;
+    const target = e.target as Element;
+    let s = hitShape(e);
     lastHit.current = s?.id;
     let part = target.closest<SVGElement>('[data-part]')?.dataset.part || (s ? 'move' : 'select');
     let base = items,
@@ -324,7 +358,7 @@ export default function Diagram({
         return;
       }
       if (target.closest('[data-label]')) part = 'label';
-      const group = items.filter((o) => o.id === s!.id || (!!o.group && o.group === s!.group));
+      const group = groupFor(s);
       if (e.shiftKey) group.forEach((o) => (ids.has(s!.id) ? next.delete(o.id) : next.add(o.id)));
       else if (!ids.has(s.id)) next = new Set(group.map((o) => o.id));
     } else if (!e.shiftKey) next.clear();
@@ -333,6 +367,10 @@ export default function Diagram({
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
+    if (tool === 'link') {
+      setGhost(linkAt(e));
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const p = position(e),
@@ -386,56 +424,58 @@ export default function Diagram({
         }
       setGuides(guides);
     }
-    const update = d.base.map((o) => {
-      if (!d.ids.has(o.id)) return o;
-      if (d.part === 'move') {
-        const shift = (v: Point) => ({ x: clamp(v.x + dx, 0, WIDTH), y: Math.max(0, v.y + dy) });
-        if (o.a)
-          return {
-            ...o,
-            a: o.a.target ? o.a : shift(o.a),
-            b: o.b!.target ? o.b : shift(o.b!),
-            via: o.via?.map(shift),
-          };
-        return { ...o, x: clamp(o.x + dx, 0, WIDTH - o.w), y: Math.max(0, o.y + dy) };
-      }
-      if (d.id !== o.id) return o;
-      if (d.part === 'create')
-        return { ...o, x: Math.min(left, WIDTH - 24), y: top, w: Math.max(24, w), h: Math.max(24, h) };
-      if (d.part === 'size') return { ...o, w: clamp(o.w + dx, 16, WIDTH - o.x), h: Math.max(16, o.h + dy) };
-      if (d.part === 'turn')
-        return {
-          ...o,
-          angle: Math.round((Math.atan2(p.y - o.y - o.h / 2, p.x - o.x - o.w / 2) * 180) / Math.PI + 90),
-        };
-      if (d.part === 'a' || d.part === 'b') return { ...o, [d.part]: snap(p, d.base) };
-      if (d.part === 'label') {
-        const ps = pathPoints(o, d.base);
-        let at = 0,
-          best = Infinity;
-        for (let j = 0; j <= 100; j++) {
-          const diff = distance(p, labelPoint(ps, j / 100));
-          if (diff < best) {
-            best = diff;
-            at = j / 100;
-          }
-        }
-        return { ...o, labelAt: at };
-      }
-      if (d.part.startsWith('bend')) {
-        const via = [...(o.via?.length ? o.via : [])];
-        via[Number(d.part.slice(4))] = p;
-        return { ...o, via };
-      }
-      return o;
-    });
+    const update =
+      d.part === 'move'
+        ? moveSelected(d.base, d.ids, dx, dy)
+        : d.base.map((o) => {
+            if (d.id !== o.id) return o;
+            if (d.part === 'create')
+              return { ...o, x: Math.min(left, WIDTH - 24), y: top, w: Math.max(24, w), h: Math.max(24, h) };
+            if (d.part === 'size')
+              return { ...o, w: clamp(o.w + dx, 16, WIDTH - o.x), h: Math.max(16, o.h + dy) };
+            if (d.part === 'turn')
+              return {
+                ...o,
+                angle: Math.round(
+                  (Math.atan2(p.y - o.y - o.h / 2, p.x - o.x - o.w / 2) * 180) / Math.PI + 90
+                ),
+              };
+            if (d.part === 'a' || d.part === 'b') {
+              const fixed = resolve(d.part === 'a' ? o.b! : o.a!, d.base);
+              return { ...o, [d.part]: e.altKey ? p : snapEnd(p, fixed, d.base) };
+            }
+            if (d.part === 'label') {
+              const ps = pathPoints(o, d.base);
+              let at = 0,
+                best = Infinity;
+              for (let j = 0; j <= 100; j++) {
+                const diff = distance(p, labelPoint(ps, j / 100));
+                if (diff < best) {
+                  best = diff;
+                  at = j / 100;
+                }
+              }
+              return { ...o, labelAt: at };
+            }
+            if (d.part.startsWith('bend')) {
+              const via = [...(o.via?.length ? o.via : [])];
+              via[Number(d.part.slice(4))] = p;
+              return { ...o, via };
+            }
+            return o;
+          });
     setPreview(update);
     const scroller = stage.current!.closest('.diagram-block.expanded,.editor-page-scroll')!;
     if (e.clientY > scroller.getBoundingClientRect().bottom - 36) scroller.scrollTop += 16;
   };
-  const finish = () => {
+  const finish = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
+    // Keep the selection on drag. A plain click picks just the hit shape or its group.
+    if (!d.moved && !e.shiftKey && d.part === 'move') {
+      const hit = d.base.find((s) => s.id === d.id);
+      if (hit) select(new Set(groupFor(hit).map((o) => o.id)));
+    }
     if (preview && d.part !== 'select') {
       const last = preview.at(-1);
       if (tool !== 'select' && last?.a && !d.moved) {
@@ -494,6 +534,75 @@ export default function Diagram({
     );
     commit(items.map((o) => (mapped.has(o.id) ? { ...o, [axis]: mapped.get(o.id)! } : o)));
   };
+  const shell = context && stage.current?.closest('.app-shell');
+  const contextMenu =
+    context &&
+    shell &&
+    stage.current &&
+    createPortal(
+      <div
+        className="diagram-context"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <ActionMenu
+          close={() => setContext(null)}
+          popup={{
+            x: context.x,
+            y: context.y,
+            trigger: stage.current,
+            label: !first
+              ? t('Diagram', 'Sơ đồ')
+              : chosen.length > 1
+                ? chosen.length + t(' selected', ' đối tượng')
+                : first.a
+                  ? t('Connector', 'Đường nối')
+                  : shapeName(first.kind),
+            items: diagramActions(
+              chosen,
+              {
+                insert: (kind) => {
+                  const item = shape(kind, context.point.x, context.point.y);
+                  commit([...items, item]);
+                  select(new Set([item.id]));
+                  if (kind === 'Text') setEdit(item);
+                },
+                follow: (kind) => {
+                  const next = followWith(first, kind, items);
+                  commit(next);
+                  select(new Set([next.at(-1)!.id]));
+                },
+                connect: () => {
+                  linkStart.current = { source: first, point: context.point };
+                  setTool('link');
+                },
+                edit: () => setEdit(first),
+                style: () => setPanel('style'),
+                patch,
+                bend: () => patch({ via: bendAt(first, context.point, items) }),
+                layer: (k) => commit(order(items, ids, k)),
+                align,
+                copy,
+                duplicate,
+                remove,
+                paste: clipboard.length ? () => paste(context.point) : undefined,
+                selectAll: items.length ? selectAll : undefined,
+                undo: past.current.length ? () => undo(true) : undefined,
+                redo: future.current.length ? () => undo(false) : undefined,
+                expand: () => setLarge(!large),
+                done: () => exit(true),
+              },
+              large,
+              context.bend
+            ),
+          }}
+        />
+      </div>,
+      shell
+    );
   const controls = (
     <div
       ref={tools}
@@ -582,12 +691,7 @@ export default function Diagram({
           )}
           {panel === 'order' && (
             <>
-              {Object.entries({
-                top: t('Bring to front', 'Lên trên cùng'),
-                up: t('Bring forward', 'Lên một lớp'),
-                down: t('Send backward', 'Xuống một lớp'),
-                bottom: t('Send to back', 'Xuống dưới cùng'),
-              }).map(([k, v]) => (
+              {Object.entries(layerLabels()).map(([k, v]) => (
                 <button key={k} onClick={() => commit(order(items, ids, k))}>
                   {v}
                 </button>
@@ -596,28 +700,12 @@ export default function Diagram({
                 {t('Group', 'Gom nhóm')}
               </button>
               <button onClick={() => patch({ group: undefined })}>{t('Ungroup', 'Tách nhóm')}</button>
-              {Object.entries({
-                xmin: t('Left', 'Trái'),
-                xmid: t('Center', 'Căn giữa'),
-                xmax: t('Right', 'Phải'),
-                ymin: t('Top', 'Trên'),
-                ymid: t('Middle', 'Giữa dọc'),
-                ymax: t('Bottom', 'Dưới'),
-                xspace: t('Distribute horizontally', 'Dàn đều ngang'),
-                yspace: t('Distribute vertically', 'Dàn đều dọc'),
-              }).map(([k, v]) => (
+              {Object.entries(alignmentLabels()).map(([k, v]) => (
                 <button disabled={ids.size < 2} key={k} onClick={() => align(k)}>
                   {v}
                 </button>
               ))}
-              <button
-                onClick={() => {
-                  copy();
-                  paste();
-                }}
-              >
-                {t('Duplicate', 'Nhân bản')}
-              </button>
+              <button onClick={duplicate}>{t('Duplicate', 'Nhân bản')}</button>
               <button onClick={deleteNode}>{t('Delete diagram', 'Xóa sơ đồ')}</button>
             </>
           )}
@@ -670,7 +758,7 @@ export default function Diagram({
                   <option value="dot">······</option>
                 </select>
               </label>
-              {first.a && (
+              {first.a && chosen.length === 1 && (
                 <>
                   <label>
                     {t('Routing', 'Kiểu nối')}
@@ -696,6 +784,7 @@ export default function Diagram({
                     </label>
                   ))}
                   <button
+                    disabled={(first.via?.length ?? 0) >= 500}
                     onClick={() =>
                       patch({ via: [...(first.via ?? []), labelPoint(pathPoints(first, items), 0.65)] })
                     }
@@ -716,12 +805,15 @@ export default function Diagram({
       className={'diagram-block' + (active ? ' editing' : '') + (large ? ' expanded' : '')}
       contentEditable={false}
     >
+      {contextMenu}
       {active && portal && createPortal(controls, portal)}
       {active && tool !== 'select' && (
         <div className="draw-hint">
-          {tool === 'Arrow'
-            ? t('Drag between two ports', 'Kéo giữa hai điểm nối')
-            : shapeName(tool) + ' · ' + t('Click or drag to place', 'Bấm hoặc kéo để đặt hình')}
+          {tool === 'link'
+            ? t('Click a destination · Esc to cancel', 'Bấm vào đích · Esc để hủy')
+            : tool === 'Arrow'
+              ? t('Drag between two ports', 'Kéo giữa hai điểm nối')
+              : shapeName(tool) + ' · ' + t('Click or drag to place', 'Bấm hoặc kéo để đặt hình')}
         </div>
       )}
       <div
@@ -731,11 +823,33 @@ export default function Diagram({
         role="group"
         aria-label={t('Diagram', 'Sơ đồ')}
         data-tool={tool}
+        onContextMenu={(e) => {
+          if (!editor.isEditable) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.clientX && !e.clientY) menuAtSelection();
+          else
+            showMenu(
+              e.clientX,
+              e.clientY,
+              hitShape(e),
+              (e.target as Element).closest<SVGElement>('[data-part]')?.dataset.part
+            );
+        }}
         onKeyDown={(e) => {
+          if (editor.isEditable && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+            e.preventDefault();
+            e.stopPropagation();
+            menuAtSelection();
+            return;
+          }
           if (e.key === 'Enter' && editor.isEditable) setActive(true);
         }}
         onPointerDown={begin}
         onPointerMove={move}
+        onPointerLeave={() => {
+          if (tool === 'link') setGhost(null);
+        }}
         onPointerUp={finish}
         onPointerCancel={() => {
           drag.current = null;
@@ -755,7 +869,17 @@ export default function Diagram({
         />
         {active && (
           <svg className="diagram-handles" viewBox={'0 0 720 ' + height}>
-            {(tool === 'Arrow' ||
+            {tool === 'link' && ghost && (
+              <polyline
+                points={pathPoints(ghost, items)
+                  .map((p) => [p.x, p.y].join(','))
+                  .join(' ')}
+                fill="none"
+                strokeDasharray="6 4"
+              />
+            )}
+            {(tool === 'link' ||
+              tool === 'Arrow' ||
               Object.hasOwn(relations, tool) ||
               drag.current?.part === 'a' ||
               drag.current?.part === 'b') &&

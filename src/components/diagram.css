@@ -222,3 +222,29 @@
 .moc-document [data-file-id]::before {
   content: '▤ ';
 }
+
+/* Keep unfilled shapes easy to grab without turning connector paths into large hit areas. */
+.diagram-svg [data-index] > g[transform^='translate'] > :is(rect, ellipse, polygon, path) {
+  pointer-events: all;
+}
+.diagram-context {
+  display: contents;
+}
+.diagram-context .action-menu {
+  width: 268px;
+  max-height: min(100% - 12px, 520px);
+}
+.diagram-stage[data-tool='link'] [data-index] {
+  cursor: crosshair;
+}
+
+.diagram-context .color-sample {
+  width: 15px;
+  height: 15px;
+  margin-inline: 0;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.diagram-context .action-menu [aria-current='true']::after {
+  content: '✓';
+  font-weight: 600;
+}
