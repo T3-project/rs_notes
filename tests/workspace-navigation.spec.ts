@@ -49,7 +49,6 @@ test('library tooltip follows sidebar icons and keyboard focus, then dismisses w
   await folder.click();
   await heading(page).hover();
   await expect(tip).toHaveText('Other projects');
-  await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
   await page.locator('.matches small bdi').first().hover();
   await expect(tip).toHaveText('Other projects');
@@ -111,11 +110,12 @@ test('library tooltip wraps a Vietnamese description at zoom and clears on scrol
 test('tag and folder tooltips work in assignment, search and compact browse menus', async ({ page }) => {
   await seed(page);
   const tip = page.getByRole('tooltip');
-  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await page.locator('.editor-meta').getByLabel('Assign tags').click();
   await page.getByRole('menuitem', {name: 'Bravo'}).hover();
   await expect(tip).toHaveText('Second round');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('option',{name:'Advanced search'}).click();
   await page.getByRole('dialog').getByRole('button', {name: 'Alpha'}).hover();
   await expect(tip).toHaveText('First round');
   await page.keyboard.press('Escape');
@@ -140,6 +140,7 @@ test('folder descriptions are editable, optional and separate from the folder na
   await dialog.getByLabel('Folder name').fill('Planning');
   const description = 'Ghi lại ý tưởng\nTrước buổi họp <tháng 3>';
   await dialog.getByLabel('Description').fill(description);
+  await dialog.locator('summary').click();
   await dialog.getByRole('radio', {name:'Travel'}).check();
   await dialog.getByRole('button', {name:'Create folder'}).click();
   const folder = page.locator('.folder-row .nav-item').filter({hasText:'Planning'});
@@ -173,7 +174,7 @@ test('custom tag descriptions can be edited and removed without changing the gro
   await seed(page);
   const dialog = page.getByRole('dialog');
   const editor = page.locator('.note-tags');
-  await editor.getByLabel('Assign tags').click();
+  await page.locator('.editor-meta').getByLabel('Assign tags').click();
   await page.getByRole('menuitem', {name:'New tag…'}).click();
   await dialog.getByLabel('Tag name').fill('Draft');
   await dialog.getByLabel('Tag group').selectOption({label:'+ New group…'});
@@ -251,12 +252,13 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await expect(blue).toHaveAttribute('aria-pressed','true');
   await expect(blue.locator('.lucide-tag')).toBeVisible();
   await expect(blue.locator('.lucide-check')).toHaveCount(0);
-  await expect(page.locator('.filter-strip')).toHaveCount(0);
+  await expect(heading(page)).toHaveText('All notes');
+  await expect(page.locator('.filter-strip button')).toHaveText(['Alpha', 'Bravo', 'Clear filters']);
   const color = await blue.locator('svg').evaluate((el) => getComputedStyle(el).color);
   for (const selector of ['.note-tags button', '.card-tag']) {
     await expect(page.locator(selector).filter({hasText:'Bravo'}).locator('.lucide-tag')).toHaveCSS('color', color);
   }
-  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await page.locator('.editor-meta').getByLabel('Assign tags').click();
   await expect(page.getByRole('menuitem',{name:'Bravo'}).locator('.lucide-tag')).toHaveCSS('color', color);
   await page.keyboard.press('Escape');
   await expect(cards(page)).toHaveCount(1);
@@ -266,7 +268,8 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await expect(cards(page)).toHaveCount(4);
   await expect(cards(page).first().locator('time')).toHaveText('00:05 03/01/26');
   await expect(page.locator('.card-preview')).toHaveCount(0);
-  await expect(page.locator('.card-folder').first()).toHaveText('Test');
+  await expect(page.locator('.card-folder').first()).toHaveText('');
+  await expect(cards(page).first()).toHaveAccessibleDescription('Test');
   await red.click();
   await blue.click();
   await page.keyboard.press('Control+n');
@@ -278,11 +281,11 @@ test('tag intersection highlights without checkmarks, creation and both search m
   await expect(page.getByLabel('Note title')).toBeFocused();
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByLabel('Note title')).toHaveText('');
-  await page.keyboard.press('Control+p');
   await page.locator('.search-field input').fill('Target');
   await expect(page.locator('.matches')).toContainText('No notes found');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('option',{name:'Advanced search'}).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByText('Reset').click();
   await dialog.getByLabel('Keywords').fill('Secret');
@@ -330,7 +333,7 @@ test('failed drop shows no success or undo action',async({page})=>{
  await expect(page.locator('.toast-action')).toHaveCount(0);
  await expect(page.locator('.editor-location')).toContainText('Test');
 });
-test('folder and tags share one line on a narrow card even with old preview preferences', async ({page}) => {
+test('folder icon precedes title and tags follow time on a narrow card even with old preview preferences', async ({page}) => {
   await seed(page);
   await page.evaluate(() => {
     const db = JSON.parse(localStorage.getItem('notes.demo.v3')!);
@@ -354,20 +357,20 @@ test('folder and tags share one line on a narrow card even with old preview pref
   await expect(row).not.toContainText('Hidden note excerpt');
   const bounds = await row.evaluate(el => {
     const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
-    const card = rect('.note-card'), folder = rect('.card-folder'), tag = rect('.card-tag');
+    const card = rect('.note-card'), folder = rect('.card-folder'), tag = rect('.card-tag'), title = rect('.note-card-title span');
     return {
       height: el.getBoundingClientRect().height,
-      aligned: Math.abs(folder.y + folder.height / 2 - tag.y - tag.height / 2) <= 1,
-      separate: folder.right < tag.left && folder.top >= rect('time').bottom,
+      aligned: Math.abs(folder.y + folder.height / 2 - title.y - title.height / 2) <= 1,
+      separate: folder.right < title.left && tag.top >= rect('time').bottom,
       fits: folder.left >= card.left && rect('.tag-overflow').right <= card.right && tag.bottom <= card.bottom,
     };
   });
-  expect(bounds).toEqual({height: 90, aligned: true, separate: true, fits: true});
+  expect(bounds).toEqual({height: 78, aligned: true, separate: true, fits: true});
   await page.getByLabel('Sort and choose list').click();
   await page.getByText('Compact list', {exact: true}).click();
-  await expect(row).toHaveCSS('height', '66px');
+  await expect(row).toHaveCSS('height', '52px');
   await page.reload();
-  await expect(row).toHaveCSS('height', '66px');
+  await expect(row).toHaveCSS('height', '52px');
   await expect(row.locator('.card-details')).toHaveCount(0);
 });
 
@@ -400,6 +403,19 @@ test('seven tag colors in three shades retain the selection and fallback after r
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.reload();
   await expect(tag(page,'Gray sample').locator('.lucide-tag')).toHaveCSS('color', swatches[12].color);
+});
+
+test('undoing a group archive restores the notes in their original folders', async ({page}) => {
+  await seed(page);
+  const archive = page.locator('.trash-nav');
+  await cards(page).nth(2).click({ modifiers: ['Control'] });
+  await cards(page).first().dragTo(archive);
+  await expect(cards(page)).toHaveCount(2);
+  await page.locator('.workspace-status').getByRole('button', {name:'Undo'}).click();
+  await expect(archive).toContainText('0');
+  await expect(cards(page)).toHaveCount(4);
+  await cards(page).filter({hasText:'Target 2'}).click();
+  await expect(page.locator('.editor-location')).toContainText('Khác');
 });
 
 test('dropping a selection in Archive saves pending text and preserves the original folders', async ({ page }) => {
@@ -435,7 +451,7 @@ test('20,000 compact records stay windowed and quick search scrolls to the last 
   await page.goto('/');
   await expect(page.locator('.notes-scroll')).toHaveAttribute('data-count','20000',{timeout:15000});
   await page.keyboard.press('Control+p');
-  await page.locator('.search-field input').fill('19999');
+  await page.getByRole('combobox',{name:'Find by title'}).fill('19999');
   await page.keyboard.press('Enter');
   await expect(page.locator('.note-card[aria-current]')).toContainText('Entry 19999');
   await expect(page.locator('.note-card[aria-current]')).toBeInViewport();

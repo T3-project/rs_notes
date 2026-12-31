@@ -5,13 +5,14 @@ import type { JSONContent } from '@tiptap/core';
 import { native, request } from './storage';
 import { t } from './i18n';
 import { validateRichDocument } from './schema';
+import { fillTemplate, joinVariables } from './template-date';
 import { newNote } from './model';
 import type { EditorDocument } from '../types';
 import { docToPlainText } from './export';
 
 export const startup = new URLSearchParams(location.search);
 export const detached = startup.has('settings');
-export const initialView = startup.get('folder')
+export const initialView = startup.get('view')==='templates' ? 'templates' : startup.get('folder')
   ? 'folder:' + startup.get('folder')
   : startup.get('view') === 'archive'
     ? 'archive'
@@ -22,7 +23,10 @@ export function task<T = void>(op: string, params: Record<string, unknown> = {})
       const url = new URL(location.href);
       url.search = '';
       if (op === 'settings') url.searchParams.set('settings', String(params.section || 'general'));
-      else if (params.id) url.searchParams.set('note', String(params.id));
+      else if (params.id) {
+        url.searchParams.set('note', String(params.id));
+        if (params.template) url.searchParams.set('view','templates');
+      }
       else {
         url.searchParams.set('blank', '1');
         if (params.folder) url.searchParams.set('folder', String(params.folder));
@@ -55,6 +59,7 @@ export function onNative<T>(name: string, fn: (payload: T) => void) {
   };
 }
 export interface Template {
+  tagIds?:string[];
   id: string;
   name: string;
   folderId: string;
@@ -68,14 +73,9 @@ export async function readTemplate(item: Template): Promise<Draft> {
   return { ...item, content };
 }
 export function fromTemplate(item: Draft, tags: string[], date = new Date()) {
-  const values: Record<string, string> = {
-    date: date.toLocaleDateString('sv-SE'),
-    time: date.toTimeString().slice(0, 5),
-    cursor: '',
-  };
-  const fill = (s: string) => s.replace(/\{\{(date|time|cursor)\}\}/g, (_, key) => values[key]);
+  const fill=(s:string)=>fillTemplate(s,date);
   const note = newNote(item.folderId, date.toISOString());
-  note.tagIds = [...tags];
+  note.tagIds = [...new Set([...(item.tagIds??[]),...tags])];
   note.title = fill(item.title);
   let cursor: undefined | number;
   let pos = 0;
@@ -96,7 +96,7 @@ export function fromTemplate(item: Draft, tags: string[], date = new Date()) {
       return [n];
     }
     pos++;
-    const content = n.content?.flatMap(visit);
+    const content = n.content && joinVariables(n.content).flatMap(visit);
     pos++;
     return [{ ...n, content }];
   };
@@ -116,7 +116,7 @@ export function blankTemplate(folderId: string): Draft {
 
 function templateName(title: string, content: JSONContent) {
   const clean = (text: string) =>
-    text.replace(/\{\{(?:date|time|cursor)\}\}/g, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+    text.replace(/\{\{(?:date\}\}(?:[+-]\d+[dwmy])?|(?:time|cursor)\}\})/g, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
   const name = clean(title) || clean(docToPlainText(content)) || t('Untitled template', 'Mẫu chưa đặt tên');
   return Array.from(name).slice(0, 64).join('').trimEnd();
 }
@@ -125,10 +125,10 @@ export function templateDocument(item: Draft): EditorDocument {
   const { id, title, folderId, revision, content, name } = item;
   // Older templates may have a separate menu label. Preserve it when editing their content.
   const customName = name && name !== templateName(title, content) ? name : undefined;
-  return { ...newNote(folderId), id, title, revision, content, template: { customName } };
+  return { ...newNote(folderId), id, title, revision, content, tagIds:item.tagIds??[], template: { customName } };
 }
 
 export function templateSnapshot(doc: EditorDocument): Draft {
   const { id, title, folderId, revision, content } = doc;
-  return { id, title, folderId, revision, content, name: doc.template?.customName || templateName(title, content) };
+  return { id, title, folderId, revision, content, tagIds:doc.tagIds, name: doc.template?.customName || templateName(title, content) };
 }

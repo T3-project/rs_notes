@@ -1,5 +1,5 @@
-import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { detached, startup, task, templateDocument, templateSnapshot, type Draft, type Template } from './workspace';
+import { useState, useRef, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
+import { detached, startup, task, readTemplate, templateDocument, templateSnapshot, type Draft, type Template } from './workspace';
 import { request, getNote, queryPage, queryIds, native } from './storage';
 import { isBlankNote, newNote } from './model';
 import type {
@@ -12,6 +12,7 @@ import type {
   NoteQuery,
   SaveStatus,
 } from '../types';
+import { cardLayout, tagIndex, type ListPosition } from './card-layout';
 import { SaveQueue } from './save-queue';
 import { setImageDimensions } from './rich-nodes';
 
@@ -22,6 +23,8 @@ export function useLibrary(
   scroller: HTMLElement | null,
   height: number,
   rowHeight: number,
+  showTags: boolean,
+  allRows: boolean,
   report: (s: string) => void
 ) {
   const skipSelection = useRef(startup.has('blank') || detached);
@@ -44,7 +47,7 @@ export function useLibrary(
   const [group, setGroup] = useState(new Set<string>());
   const preserve = useRef(false);
   const anchor = useRef('');
-  const go = useRef<{ id?: string; index?: number; top?: number; keepTemplate?: boolean }>({
+  const go = useRef<{ id?: string; index?: number; position?: ListPosition; keepTemplate?: boolean }>({
     id: startup.get('note') ?? undefined,
   });
   const selectedRef = useRef<EditorDocument | undefined>(undefined);
@@ -63,6 +66,10 @@ export function useLibrary(
       const active = selectedRef.current;
       if (!active?.template) return;
       const moved = list.find((item) => item.id === active.id);
+      if (moved?.tagIds) {
+        active.tagIds = moved.tagIds;
+        setSelected({ ...active });
+      }
       if (moved && moved.folderId !== active.folderId) {
         active.folderId = moved.folderId;
         active.revision = moved.revision;
@@ -133,6 +140,10 @@ export function useLibrary(
     const n = selectedRef.current;
     // An outgoing editor may still emit onUpdate between getNote and React's commit.
     if (!n || n.id !== sourceId || n.archivedAt) return;
+    if (patch.tagIds && n.template) {
+      n.tagIds = patch.tagIds;
+      setSelected({ ...n });
+    }
     if (patch.title != null) {
       n.title = patch.title;
       setSelected({ ...n });
@@ -232,9 +243,9 @@ export function useLibrary(
     }
     return -1;
   };
-  const reveal = useCallback((id?: string, index?: number, top?: number) => {
+  const reveal = useCallback((id?: string, index?: number, position?: ListPosition) => {
     if (id) skipSelection.current = false;
-    go.current = { id, index, top };
+    go.current = { id, index, position };
     refresh((x) => x + 1);
   }, []);
   const reload = (keep = false) => {
@@ -247,11 +258,37 @@ export function useLibrary(
     reveal(
       selectedRef.current?.id,
       Math.max(0, position(selectedRef.current?.id || '')),
-      scroller?.scrollTop
+      listPosition()
     );
   };
-  const scroll = useRef({ scroller, rowHeight });
-  scroll.current = { scroller, rowHeight };
+  const index = useMemo(() => tagIndex(info), [info]);
+  const geometry = useMemo(() => cardLayout(pages, index, rowHeight, showTags, allRows), [pages, index, rowHeight, showTags, allRows]);
+  const listPosition = () => geometry.capture(scroller?.scrollTop ?? 0, total);
+  const scroll = useRef({ rowHeight, showTags, allRows });
+  scroll.current = { rowHeight, showTags, allRows };
+  const jump = useRef<{ catalog: LibraryInfo; top: number } | null>(null);
+  const last = useRef({ geometry, info, total });
+  useLayoutEffect(() => {
+    const previous = last.current;
+    last.current = { geometry, info, total };
+    if (!scroller) return;
+    if (jump.current?.catalog === info) {
+      scroller.scrollTop = jump.current.top;
+      jump.current = null;
+      setWindowTop(scroller.scrollTop);
+      return;
+    }
+    if (previous.info !== info || previous.total !== total || !total) return;
+    const y = scroller.scrollTop;
+    const position = previous.geometry.capture(y, total);
+    const bottom = previous.geometry.top(total) + 22 - y - scroller.clientHeight <= 1;
+    if (bottom && y > 0) scroller.scrollTop = scroller.scrollHeight;
+    else {
+      const next = geometry.restore(position, total);
+      if (next !== y) scroller.scrollTop = next;
+    }
+    setWindowTop(scroller.scrollTop);
+  }, [geometry, info, total, scroller]);
   useEffect(() => {
     const gen = ++generation.current;
     ticket.current++;
@@ -268,6 +305,21 @@ export function useLibrary(
       await queue.flush();
       if (gen !== generation.current) return;
       const info = request<LibraryInfo>({ op: 'info', archive: q.view === 'archive' });
+      if(q.view==='templates') {
+        const [catalog,list]=await Promise.all([info,request<Template[]>({op:'templates'})]);
+        if(gen!==generation.current)return;
+        setInfo(catalog);setTemplates(list);setLoaded(true);
+        cache.current=new Map(); setPages(new Map());setTotal(0);
+        const active=selectedRef.current;
+        if(dest.keepTemplate && active?.template && (!active.revision || list.some(t=>t.id===active.id))) return;
+        const target=dest.id && list.find(t=>t.id===dest.id);
+        if(!target) await open('');
+        else {
+          const draft=await readTemplate(target);
+          if(gen===generation.current) await openTemplate(draft);
+        }
+        return;
+      }
       const [catalog, page] = await Promise.all([info, queryPage(q, 0, dest.id)]);
       let first = page;
       const i = page.index ?? Math.max(0, Math.min(dest.index ?? 0, page.total - 1));
@@ -282,11 +334,13 @@ export function useLibrary(
       if (dest.keepTemplate && editing?.template && catalog.folders.some((f) => f.id === editing.folderId))
         return;
       const note = first.items[i - first.offset];
-      const top = dest.top ?? (i ? Math.max(0, (i - 1) * scroll.current.rowHeight) : 0);
+      const position = dest.position ?? { row: Math.max(0, i - 1), inset: 0 };
+      const top = position.row || position.inset
+        ? cardLayout(cache.current, tagIndex(catalog), scroll.current.rowHeight, scroll.current.showTags, scroll.current.allRows)
+            .restore(position, page.total)
+        : 0;
+      jump.current = { catalog, top };
       setWindowTop(top);
-      requestAnimationFrame(() => {
-        if (gen === generation.current && scroll.current.scroller) scroll.current.scroller.scrollTop = top;
-      });
       const active = selectedRef.current;
       if (active && note && active.id === note.id && active.revision === note.revision) {
         // The list can arrive after typing starts in a newly opened note.
@@ -300,9 +354,10 @@ export function useLibrary(
       generation.current++;
     };
   }, [q, version, queue, open]);
-  const start = Math.max(0, Math.floor(offset / rowHeight) - 6);
-  const end = Math.min(total, Math.ceil((offset + height) / rowHeight) + 6);
+  const start = Math.max(0, geometry.at(offset, total) - 6);
+  const end = Math.min(total, geometry.at(offset + height, total) + 1 + 6);
   useEffect(() => {
+    if(q.view==='templates') return;
     const gen = generation.current;
     for (let i = Math.floor(start / PAGE) * PAGE; i < end; i += PAGE) {
       if (pages.has(i) || pending.current.has(i)) continue;
@@ -319,7 +374,8 @@ export function useLibrary(
   }, [start, end, q, pages]);
   const rows = Array.from({ length: Math.max(0, end - start) }, (_, i) => ({
     note: at(i + start),
-    index: i + start,
+    top: geometry.top(i + start),
+    height: geometry.top(i + start + 1) - geometry.top(i + start),
   }));
   const ids = useMemo(
     () => (group.size ? group : new Set(selected && !selected.template ? [selected.id] : [])),
@@ -391,6 +447,9 @@ export function useLibrary(
     total,
     notes,
     rows,
+    tagIndex: index,
+    listHeight: geometry.top(total),
+    listPosition,
     queue,
     edit,
     createOrReuse,

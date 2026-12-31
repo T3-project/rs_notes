@@ -9,7 +9,7 @@ describe('resizable columns', () => {
   });
 
   it.each([
-    [720, 0, 252], [959, 0, 252], [960, 184, 252], [1260, 184, 296],
+    [720, 60, 252], [959, 60, 252], [960, 184, 252], [1260, 184, 296],
     [1360, 200, 320], [1680, 244, 360],
   ])('uses automatic column widths at %i CSS pixels', (width, folderWidth, notesWidth) => {
     expect(fitColumnWidths(width, {}, { foldersOpen: true, focus: false })).toMatchObject({ folderWidth, notesWidth });
@@ -26,8 +26,8 @@ describe('resizable columns', () => {
   it('fits a smaller window while retaining the preferred sizes for expansion', () => {
     const preferred = { folderWidth: 300, notesWidth: 500 };
     const compact = fitColumnWidths(720, preferred, { foldersOpen: true, focus: false });
-    expect(compact.folderWidth).toBe(0);
-    expect(compact.notesWidth).toBe(440);
+    expect(compact.folderWidth).toBe(60);
+    expect(compact.notesWidth).toBe(380);
     expect(compact.notesWidth).toBeGreaterThanOrEqual(200);
     expect(fitColumnWidths(1260, preferred, { foldersOpen: true, focus: false })).toMatchObject(preferred);
     expect(preferred).toEqual({ folderWidth: 300, notesWidth: 500 });
@@ -35,33 +35,33 @@ describe('resizable columns', () => {
 
   it('exposes resize bounds that leave room for the other columns and editor', () => {
     const layout = fitColumnWidths(960, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
-    expect(layout.folderMax + layout.notesWidth).toBeLessThanOrEqual(960 - 280);
-    expect(layout.notesMax + layout.folderWidth).toBeLessThanOrEqual(960 - 280);
+    expect(layout.folderMax + layout.notesWidth + layout.tagsWidth).toBeLessThanOrEqual(960 - 280);
+    expect(layout.notesMax + layout.folderWidth + layout.tagsWidth).toBeLessThanOrEqual(960 - 280);
     expect(layout.folderWidth).toBeLessThanOrEqual(layout.folderMax);
     expect(layout.notesWidth).toBeLessThanOrEqual(layout.notesMax);
   });
 
   it('temporarily collapses navigation at high zoom instead of pushing the editor off screen', () => {
     expect(fitColumnWidths(959, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
-      foldersVisible: false, notesVisible: true, folderWidth: 0,
+      foldersFull: false, notesVisible: true, folderWidth: 60, tagsVisible: false,
     });
     expect(fitColumnWidths(719, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
-      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
+      foldersFull: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
     expect(fitColumnWidths(439, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false })).toMatchObject({
-      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
+      foldersFull: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
     const restored = fitColumnWidths(960, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: false });
-    expect(restored.foldersVisible).toBe(true);
+    expect(restored.foldersFull).toBe(true);
     expect(restored.notesVisible).toBe(true);
   });
 
   it('honors explicit folder and focus modes without changing stored widths', () => {
     expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: false, focus: false })).toMatchObject({
-      foldersVisible: false, folderWidth: 0, notesVisible: true, notesWidth: 296,
+      foldersFull: false, folderWidth: 60, tagsVisible: true, notesVisible: true, notesWidth: 296,
     });
     expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: true, focus: true })).toMatchObject({
-      foldersVisible: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
+      foldersFull: false, notesVisible: false, folderWidth: 0, notesWidth: 0,
     });
   });
 });
@@ -69,8 +69,9 @@ describe('resizable columns', () => {
 
 it('validates stored orders and keeps the list on its configured side', () => {
   for (const invalid of ['bad', '__proto__', undefined, null]) {
-    expect(readPanelOrder(invalid)).toBe('folder-list-editor');
+    expect(readPanelOrder(invalid)).toBe('folder-list-editor-tags');
   }
-  expect(panelPositions('folder-editor-list', false, true).listRight).toBe(true);
-  expect(panelPositions('list-editor-folder', false, true).listRight).toBe(false);
+  expect(readPanelOrder('editor-list-folder')).toBe('tags-editor-list-folder');
+  expect(panelPositions(readPanelOrder('folder-editor-list'), false, true).listRight).toBe(true);
+  expect(panelPositions(readPanelOrder('list-editor-folder'), false, true).listRight).toBe(false);
 });

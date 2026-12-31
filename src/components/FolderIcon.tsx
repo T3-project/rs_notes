@@ -1,4 +1,5 @@
 import {
+  Inbox, Rocket, Sprout, Brain, Library, Globe, FlaskConical, Palette,
   BookOpen, Bookmark, BriefcaseBusiness, CalendarDays, Camera, Coffee, Folder, FolderCheck,
   FolderClock, FolderCode, FolderGit2, FolderHeart, FolderKanban, FolderOpen, GraduationCap,
   Heart, House, Lightbulb, ListTodo, Music, NotebookPen, Plane, Star, Wallet,
@@ -31,6 +32,14 @@ const icons = {
   photos: [Camera, 'Photos', 'Ảnh'],
   music: [Music, 'Music', 'Âm nhạc'],
   coffee: [Coffee, 'Coffee', 'Cà phê'],
+  inbox: [Inbox, 'Inbox', 'Hộp thư đến'],
+  rocket: [Rocket, 'Rocket', 'Tên lửa'],
+  sprout: [Sprout, 'Growth', 'Mầm cây'],
+  brain: [Brain, 'Knowledge', 'Kiến thức'],
+  library: [Library, 'Resources', 'Tài liệu'],
+  globe: [Globe, 'World', 'Thế giới'],
+  science: [FlaskConical, 'Science', 'Khoa học'],
+  art: [Palette, 'Art', 'Nghệ thuật'],
 } as const;
 
 export type FolderIconId = keyof typeof icons;

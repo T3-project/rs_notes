@@ -3,6 +3,7 @@
   height: calc(100% - 2px);
 }
 .paged .note-card {
+  padding-block: 5px;
   gap: 0;
   user-select: none;
   touch-action: pan-y;
@@ -11,40 +12,26 @@
 .card-details {
   position: absolute;
   inset-inline: 12px;
-  bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 20px;
+  bottom: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   pointer-events: none;
 }
-.card-folder {
-  pointer-events: auto;
-  cursor: pointer;
-  user-select: none;
-  touch-action: pan-y;
-  display: flex;
+.note-card-title .card-folder {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  max-width: 100%;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 18px;
-}
-.card-folder svg {
+  gap: 6px;
   flex: none;
+  color: var(--muted);
 }
-.card-folder span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.card-folder:has(+ .card-tags) {
-  max-width: calc(50% - 4px);
-}
-.card-folder + .card-tags {
-  margin-inline-start: auto;
+.card-folder::after {
+  content: '';
+  width: 1px;
+  height: 13px;
+  transform: rotate(17deg);
+  background: currentColor;
+  opacity: .65;
 }
 .library-tooltip {
   position: absolute;
@@ -112,7 +99,7 @@
 .print-options .full {
   grid-column: 1/-1;
 }
-.dialog select {
+:is(.dialog,.inline-panel) select {
   max-width: 100%;
   background: var(--raised);
   color: inherit;
@@ -168,7 +155,7 @@
   color: var(--text);
 }
 .catalog-description textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.dialog input[type='checkbox'] {
+:is(.dialog,.inline-panel) input[type='checkbox'] {
   accent-color: var(--accent);
   margin-right: 6px;
 }
@@ -200,10 +187,10 @@
   color: var(--tag-color);
   background: color-mix(in srgb, var(--tag-color) 12%, transparent);
 }
-.card-tags .state-next { padding: 0 2px; border-radius: 0 6px 6px 0; }
+.card-tags .state-next { min-width: 24px; padding: 0 2px; border-radius: 0 6px 6px 0; }
 .state-chip .state-next:hover { background: color-mix(in srgb, var(--tag-color) 25%, transparent); }
 .note-tags [data-hint-tag] svg, .card-tag svg { flex: none; color: var(--tag-color); }
-.note-tags [data-hint-tag] { max-width: 100%; }
+.note-tags [data-hint-tag] { max-width: 100%; min-height: 24px; }
 .note-tags [data-hint-tag] span { min-width: 0; }
 .tag-policy {
   margin-block: 12px;

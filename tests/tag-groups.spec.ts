@@ -54,6 +54,7 @@ test('create, reuse and change a group without losing existing tags or filters',
   await page.reload();
   await expect(list.locator('.tag-group-heading')).toHaveText(['Tiến độ', 'Ungrouped']);
   await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('option',{name:'Advanced search'}).click();
   await expect(page.getByRole('dialog').locator('.tag-group-heading')).toHaveText(['Tiến độ', 'Ungrouped']);
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:720,height:480});
@@ -70,10 +71,11 @@ test('left click offers same-group replacements, skips assigned tags and preserv
   const editor = page.locator('.note-tags');
   const chips = editor.locator('[data-hint-tag]');
   for (const name of ['Todo','High']) {
-    await editor.getByLabel('Assign tags').click();
-    await expect(page.locator('.action-menu .tag-group-heading')).toHaveText(['Priority', 'Status', 'Ungrouped']);
+    await page.locator('.editor-meta').getByLabel('Assign tags').click();
+    await expect(page.locator('.action-menu .tag-group-heading')).toHaveText(name==='Todo'?['Priority','Status','Ungrouped']:['Assigned','Priority','Status','Ungrouped']);
     await menuItem(page, name).click();
     await expect(chips.last()).toHaveText(name);
+    await page.keyboard.press('Escape');
   }
   await chips.first().click();
   await expect(page.locator('.action-menu').getByRole('menuitem')).toHaveText(['Doing','Other groups','New tag…']);
@@ -138,7 +140,7 @@ async function typedGroup(page: Page, name: string, group: string, kind: 'dynami
 }
 
 async function assign(page: Page, name: string) {
-  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await page.locator('.editor-meta').getByLabel('Assign tags').click();
   await menuItem(page, name).click();
 }
 
@@ -190,6 +192,7 @@ test('countdown follows a linked state, persists and can switch to an absolute d
   await saveTag(page);
   await expect(editor).toContainText('Due · Overdue');
   await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('option',{name:'Advanced search'}).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Deadline', exact: true }).selectOption('overdue');
   await dialog.getByRole('button', { name: 'Search', exact: true }).click();
@@ -215,7 +218,7 @@ test('inline temporal creation is atomic and dates can be marked complete manual
   const editor = page.locator('.note-tags');
   const dialog = page.getByRole('dialog');
   for (const cancel of [true, false]) {
-    await editor.getByLabel('Assign tags').click();
+    await page.locator('.editor-meta').getByLabel('Assign tags').click();
     await menuItem(page, 'New tag…').click();
     await page.getByLabel('Tag name').fill('Publish');
     await groupPicker(page).selectOption({ label: '+ New group…' });

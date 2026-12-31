@@ -66,7 +66,7 @@ test('click a tag below the title to replace just that tag and keep the note ope
   const chips = page.locator('.note-tags button:not([aria-label])');
   const original = await title(page).innerText();
   for (const name of ['Todo', 'Project', 'Done']) {
-    await page.locator('.note-tags').getByLabel('Assign tags').click();
+    await page.locator('.editor-meta').getByLabel('Assign tags').click();
     await action(page, 'New tag…');
     await page.getByLabel('Tag name').fill(name);
     await button(page, 'Save').click();
@@ -140,7 +140,7 @@ test('tag assignment, batch selection, edit, filters and deletion retain notes',
   await action(page, 'Tới hạn');
   await page.locator('.tag-list').getByText('Tới hạn').click();
   await expect(cards).toHaveCount(2);
-  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await page.locator('.editor-meta').getByLabel('Assign tags').click();
   await action(page, 'New tag…');
   await page.getByLabel('Tag name').fill('Dự án');
   await button(page, 'Save').click();
@@ -168,11 +168,14 @@ test('colors persist and [[ creates a linked note with backlink across rename', 
   await title(page).fill('Source');
   await body(page).fill('Màu');
   await body(page).press('Control+a');
-  await button(page, 'Text color').click();
+  await expect(page.locator('.formatting')).toHaveCount(0);
+  await button(page, 'Text style').click();
+  await action(page, 'Text color');
   await action(page, 'Blue');
   await expect(body(page).locator('[data-ink="5"]')).toHaveText('Màu');
   await body(page).press('Control+a');
-  await button(page, 'Highlight').click();
+  await button(page, 'Text style').click();
+  await action(page, 'Highlight');
   await action(page, 'Yellow');
   await expect(body(page).locator('[data-highlight="2"]')).toHaveText('Màu');
   await body(page).press('End');
@@ -326,6 +329,10 @@ test('insert, edit and remove internal and web links, table context menu', async
   await button(page, 'Editing menu').click();
   await action(page, 'Insert');
   await action(page, 'Web link…');
+  await expect(page.locator('.media-overlay')).toHaveCount(0);
+  await page.getByLabel('URL').fill('invalid');
+  await button(page, 'Save').click();
+  await expect(page.locator('.entry-row [role=alert]')).toBeVisible();
   await page.getByLabel('URL').fill('https://example.org');
   await button(page, 'Save').click();
   const web = body(page).locator('a');

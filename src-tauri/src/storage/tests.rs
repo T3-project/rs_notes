@@ -471,7 +471,8 @@ fn workspace_upgrade_keeps_the_previous_library_and_only_backs_up_once() -> Resu
     let original = note(&id);
     command(&mut old, json!({"op":"create","note":original}))?;
     old.execute_batch(
-        "DROP TRIGGER remove_note_files;
+        "DROP TABLE template_tags; DROP TABLE template_sources;
+        DROP TRIGGER remove_note_files;
         DROP TABLE file_uses; DROP TABLE local_files;
         DROP TABLE template_assets; DROP TABLE templates;",
     )?;
@@ -647,4 +648,155 @@ fn pre_type_backups_upgrade_as_static_without_rewriting_tags() -> Result<()> {
         assert_eq!(restored.revision, 1);
         Ok(())
     })
+}
+
+#[test]
+fn starter_is_atomic_and_preserves_user_content() -> Result<()> {
+    let mut c = db();
+    let original = uuid();
+    command(&mut c, json!({"op":"create","note":note(&original)}))?;
+    command(
+        &mut c,
+        json!({"op":"folder","id":QUICK,"name":"QuickNotes","description":"Mine"}),
+    )?;
+    let id = uuid();
+    let tag = uuid();
+    let mut guide = note(&id);
+    guide["tagIds"] = json!([tag]);
+    let mut request = json!({"op":"starter","items":[
+        {"op":"folder","id":QUICK,"name":"QuickNotes","description":"Inbox"},
+        {"op":"folder","id":uuid(),"name":"Home"},
+        {"op":"tag","id":tag,"name":"Ready","group":"Workflow","color":5,
+            "policy":{"kind":"dynamic","order":[tag]}}
+    ],"note":guide});
+    request["note"]["id"] = json!("invalid");
+    assert!(command(&mut c, request.clone()).is_err());
+    let info = query::info(&c, false)?;
+    assert_eq!(info["folders"].as_array().unwrap().len(), 1);
+    assert_eq!(info["tags"], json!([]));
+    request["note"]["id"] = json!(id);
+    command(&mut c, request.clone())?;
+    assert!(command(&mut c, request).is_err());
+    let info = query::info(&c, false)?;
+    assert_eq!(info["folders"][0]["description"], "Mine");
+    assert_eq!(info["live"], 2);
+    assert_eq!(info["tagGroups"][0]["order"], json!([tag]));
+    assert_eq!(query::get(&c, &id)?.tag_ids, vec![tag]);
+    assert_eq!(query::get(&c, &original)?.title, "Đề mục");
+    Ok(())
+}
+
+#[test]
+fn convert_and_search() -> Result<()> {
+    let mut c = db();
+    let id = uuid();
+    let tag = uuid();
+    command(
+        &mut c,
+        json!({"op":"tag","id":tag,"name":"Due","color":2,"group":"Time","policy":{"kind":"temporal","order":[tag]}}),
+    )?;
+    let mut n = note(&id);
+    n["tagIds"] = json!([tag]);
+    n["deadlines"] = json!({tag.clone():{"dueAt":1700000000000i64,"mode":"deadline"}});
+    let img = include_bytes!("../../icons/32x32.png");
+    let key = store_image(&c, img)?;
+    let file = uuid();
+    let link = uuid();
+    c.execute(
+        "INSERT INTO local_files VALUES(?,?)",
+        params![file, "/private/directory/notes.pdf"],
+    )?;
+    n["content"]["content"][0]["content"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            json!({"type":"noteImage","attrs":{"width":45,"caption":"Ảnh","key":key}}),
+            json!({"type":"fileLink","attrs":{"label":"notes.pdf","id":file}}),
+            json!({"type":"noteLink","attrs":{"label":"Hồ sơ","id":link}}),
+        ]);
+    command(&mut c, json!({"op":"create","note":n}))?;
+    assert_eq!(
+        command(
+            &mut c,
+            json!({"op":"page","filters":{"deadlineSets":[["soon","overdue"],["open"]]}})
+        )?["total"],
+        1
+    );
+    assert_eq!(
+        command(
+            &mut c,
+            json!({"op":"page","filters":{"deadlineSets":[["soon"],["overdue"]]}})
+        )?["total"],
+        0
+    );
+    let q = json!({"op":"page","filters":{"folders":[[QUICK,"a"]],"texts":[["viet","absent"]],"tagSets":[[tag,"b"]]}});
+    assert_eq!(command(&mut c, q.clone())?["total"], 1);
+    assert_eq!(
+        command(&mut c, json!({"op":"quick","term":"dm","ids":[]}))?[0]["id"],
+        id
+    );
+    assert!(command(&mut c, json!({"op":"toTemplate","ids":[id,"bad"]})).is_err());
+    assert_eq!(command(&mut c, q.clone())?["total"], 1);
+    let versions = command(&mut c, json!({"op":"toTemplate","ids":[id]}))?;
+    assert_eq!(command(&mut c, q.clone())?["total"], 0);
+    assert_eq!(workspace::templates(&c)?[0]["tagIds"], n["tagIds"]);
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("backup");
+    transfer::export(&c, &path, None)?;
+    let mut restored = open(&path, false)?;
+    command(
+        &mut restored,
+        json!({"op":"toNote","ids":[id],"versions":versions,"undo":true}),
+    )?;
+    let saved = query::get(&restored, &id)?;
+    assert_eq!(saved.content, n["content"]);
+    assert_eq!(image(&restored, &key)?, img);
+    assert!(restored
+        .prepare("SELECT 1 FROM file_uses WHERE owner=? AND file=?")?
+        .exists(params![id, file])?);
+    assert!(restored
+        .prepare("SELECT 1 FROM note_links WHERE source=? AND target=?")?
+        .exists(params![id, link])?);
+    assert!(saved.pinned && saved.deadlines.contains_key(&tag));
+    assert_eq!(command(&mut restored, q)?["total"], 1);
+    Ok(())
+}
+
+#[test]
+fn quick_and_body_search_over_ten_thousand_rows() -> Result<()> {
+    let mut c = db();
+    c.execute_batch("WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<10000)
+        INSERT INTO notes(id,folder,title,folded,preview,created,updated,pinned)
+        SELECT printf('n%05d',i),'quicknotes','Đề '||i,'de '||i,'','2026-01-01','2026-01-01',0 FROM seq;
+        INSERT INTO note_search(rowid,body) SELECT seq,'noi dung '||seq FROM notes;")?;
+    let quick = command(&mut c, json!({"op":"quick","term":"Đề 1","ids":["n01000"]}))?;
+    assert_eq!(quick.as_array().unwrap().len(), 40);
+    assert_eq!(quick[0]["id"], "n00001");
+    assert_eq!(quick[1]["id"], "n01000");
+    let page = command(
+        &mut c,
+        json!({"op":"page","filters":{"texts":[["Nội dung 10000"]]}}),
+    )?;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["id"], "n10000");
+    Ok(())
+}
+
+#[test]
+fn restoring_previous_template_schema_preserves_custom_names() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.notesbackup");
+    let mut old = create(&path, "library")?;
+    let id = uuid();
+    let item = json!({"name":"Custom label","title":"Other title","id":id,"folderId":QUICK,"content":note(&id)["content"]});
+    command(&mut old, json!({"op":"saveTemplate","item":item}))?;
+    old.execute_batch("DROP TABLE template_tags; DROP TABLE template_sources;")?;
+    drop(old);
+    let mut c = db();
+    transfer::receive(&mut c, &path, Some(&dir.path().join("safety.notesbackup")))?;
+    let templates = workspace::templates(&c)?;
+    assert_eq!(templates[0]["name"], "Custom label");
+    assert_eq!(templates[0]["tagIds"], json!([]));
+    assert_eq!(workspace::content(&c, &id)?, item["content"]);
+    Ok(())
 }

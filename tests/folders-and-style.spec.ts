@@ -11,7 +11,7 @@ async function openDeletion(page: Page, name: string) {
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Delete folder “' + name + '”?');
 }
 
-test('legacy Modern settings migrate to floating Pleiades while preserving accent and layout', async ({ page }) => {
+test('legacy Modern settings migrate to flat Pleiades panels while preserving accent and layout', async ({ page }) => {
   await page.addInitScript(() => {
     const key = 'notes.preferences.v2';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
@@ -31,7 +31,7 @@ test('legacy Modern settings migrate to floating Pleiades while preserving accen
   await expect(root).toHaveAttribute('data-pleiades-palette', 'pleiades');
   await expect(root).toHaveAttribute('data-pleiades-density', 'comfortable');
   await expect(editor).toHaveCSS('font-size', '16px');
-  await expect(page.locator('.notes-surface')).toHaveCSS('border-top-left-radius', '8px');
+  await expect(page.locator('.notes-surface')).toHaveCSS('border-top-right-radius', '8px');
   await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
   await button(page, 'Dark theme').click();
   await expect(root).toHaveAttribute('data-pleiades-theme', 'dark');
@@ -43,9 +43,9 @@ test('legacy Modern settings migrate to floating Pleiades while preserving accen
   await expect(page.locator('.folder-panel')).toHaveCSS('width', '215px');
   await expect(page.locator('.notes-panel')).toHaveCSS('width', '300px');
   await page.keyboard.press('Control+,');
-  await expect(page.locator('.notes-surface')).not.toHaveCSS('box-shadow','none');
+  await expect(page.locator('.notes-surface')).toHaveCSS('box-shadow','none');
   await expect(editor).toHaveCSS('font-size', '16px');
-  await expect(page.locator('.notes-surface')).toHaveCSS('border-top-left-radius', '8px');
+  await expect(page.locator('.notes-surface')).toHaveCSS('border-top-right-radius', '8px');
   await expect(page.getByRole('radio', { name: 'Ocean' })).toBeChecked();
 });
 
@@ -126,8 +126,9 @@ test('folder icons follow the folder through creation and rename and are cleared
   await button(page, 'Add folder').click();
   const dialog = page.getByRole('dialog');
   const choice = (name: string) => dialog.getByRole('radio', { name, exact: true });
+  await dialog.locator('summary').click();
   await expect(choice('Default')).toBeChecked();
-  await expect(dialog.getByRole('radio')).toHaveCount(24);
+  await expect(dialog.getByRole('radio')).toHaveCount(32);
   await page.getByLabel('Folder name').fill('Road trip');
   await choice('Travel').check();
   await button(page, 'Create folder').click();
@@ -137,6 +138,7 @@ test('folder icons follow the folder through creation and rename and are cleared
   await expect(page.locator('.card-folder .lucide-plane')).toBeVisible();
   await folder(page, 'Road trip').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Edit folder' }).click();
+  await dialog.locator('summary').click();
   await expect(choice('Travel')).toBeChecked();
   await page.getByLabel('Folder name').fill('Summer trip');
   await button(page, 'Save').click();

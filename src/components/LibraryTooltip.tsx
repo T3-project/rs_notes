@@ -26,6 +26,10 @@ export function LibraryTooltip({ library }: { library: LibraryInfo }) {
       } else if (!event.target.matches(':focus-visible')) return;
       const next = event.target.closest<HTMLElement>(selector);
       if (!next || current === next) return;
+      if (next.hasAttribute('data-hint-overflow')) {
+        const label = next.querySelector('span') ?? next;
+        if (label.scrollWidth <= label.clientWidth) return;
+      }
       hide();
       current = next;
       timer = window.setTimeout(() => {
@@ -65,8 +69,10 @@ export function LibraryTooltip({ library }: { library: LibraryInfo }) {
   const data = target?.dataset;
   const tag = data?.hintTag && library.tags.find((item) => item.id === data.hintTag);
   const folder = data?.hintFolder && library.folders.find((item) => item.id === data.hintFolder);
-  const item = tag || folder;
-  const label = item ? item.description?.trim() : data?.hintText;
+  const item = tag || folder || undefined;
+  const label = data?.hintName && item
+    ? [item.name, item.description?.trim()].filter(Boolean).join('\n')
+    : item?.description?.trim() || data?.hintText;
 
   useLayoutEffect(() => {
     const el = tip.current;

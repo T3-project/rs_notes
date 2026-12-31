@@ -1,6 +1,6 @@
 # Notes
 
-Ứng dụng ghi chú rich text cá nhân, hoạt động ngoại tuyến bằng Rust, Tauri, React và Tiptap. Giao diện Pleiades Balanced có ba cột, chế độ tập trung, giao diện sáng tối, bộ gõ tiếng Việt và SmoothCaret.
+Ứng dụng ghi chú rich text cá nhân, hoạt động ngoại tuyến bằng Rust, Tauri, React và Tiptap. Trong giao diện Pleiades Balanced, thư mục và danh sách ghi chú nằm cùng một bên của trình soạn thảo. Cột thẻ nằm phía đối diện. Notes hỗ trợ chế độ tập trung, giao diện sáng tối, bộ gõ tiếng Việt và SmoothCaret.
 
 **Nâng cấp từ bản dùng kho Markdown.** Hãy giữ bản sao kho cũ. Notes dùng thư viện SQLite riêng và không tự chuyển dữ liệu cũ. Khi mở lần đầu, chọn tạo thư viện hoặc khôi phục tệp `.notesbackup` của bản SQLite. Có thể nhập tệp `.md` thành ghi chú mới. Xem [sao lưu và khôi phục](docs/RECOVERY.md).
 
@@ -16,8 +16,12 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 ## Sử dụng
 
+- Thư viện mới có bảy thư mục, thẻ mẫu và một ghi chú hướng dẫn trong **QuickNotes**. Với thư viện cũ, chọn **Trợ giúp → Thêm thư mục, thẻ và hướng dẫn mẫu** một lần nếu muốn dùng bộ mẫu. Các thư mục trùng tên được dùng lại. Nhóm và thẻ mẫu trùng tên được thêm hậu tố để giữ nguyên dữ liệu cũ.
+- Chọn **Xem → Bố cục các cột** để đặt thư mục và danh sách cùng bên trái hoặc phải, cột thẻ ở phía đối diện. Bấm nút trên cùng của cột thư mục để thu về dải biểu tượng hoặc mở rộng. Bấm **Thư mục** để ẩn hoặc hiện riêng danh sách thư mục. Cả hai chuyển động đều theo cài đặt giảm chuyển động của hệ thống. Khi cửa sổ hẹp, dùng **Chọn thư mục** để truy cập cả thư mục lẫn thẻ.
+- Chọn thư mục để xem danh sách của thư mục đó. Nhấp phải thư mục đích rồi chọn **Chuyển ghi chú đã chọn vào đây** để chuyển cả nhóm. Ba nút trên cột thẻ lọc lần lượt theo thời gian, trạng thái và thẻ tĩnh. Bấm lại nút đang chọn để xem tất cả.
+
 - Nút **Ghi chú mới** và **Ctrl+N** tạo ghi chú trong thư mục đang mở. Ở các màn hình khác, bài mới thuộc QuickNotes. Nếu ghi chú đang chọn trong thư mục đích còn trống, con trỏ quay về tiêu đề của bài đó. QuickNotes luôn có sẵn và được bảo vệ.
-- Chọn biểu tượng khi tạo thư mục hoặc mở menu **… → Đổi biểu tượng** cạnh tên thư mục, kể cả QuickNotes. Khi cột thư mục bị ẩn, mở thư mục rồi dùng menu **…** ở đầu danh sách. Chọn **Mặc định** để trở về biểu tượng ban đầu.
+- Chọn biểu tượng khi tạo thư mục hoặc mở menu **… → Đổi biểu tượng** cạnh tên thư mục, kể cả QuickNotes. Khi chỉ hiện biểu tượng, rê chuột để xem tên hoặc nhấp phải để mở menu thư mục. Chọn **Mặc định** để trở về biểu tượng ban đầu.
 - Nhập **Mô tả** khi tạo thẻ hoặc thư mục, hoặc dùng **… → Sửa thẻ** hay **Sửa thư mục** (kể cả QuickNotes). Trỏ chuột vào thẻ hoặc thư mục để đọc nội dung đã viết. Nhấn **Esc** để ẩn nhãn. Xóa nội dung rồi lưu để tắt nhãn cho mục đó.
 - Chọn một hoặc nhiều thẻ ở thanh bên để xem các bài có đủ các thẻ đó. Chọn lại để bỏ lọc. Bài mới nhận các thẻ đang lọc. Mỗi thẻ có biểu tượng riêng theo màu, với 7 màu và 3 sắc độ nhạt, chuẩn, đậm.
 - Khi tạo hoặc **Sửa thẻ**, chọn **Nhóm thẻ** có sẵn hoặc **+ Nhóm mới…**. Chọn **Chưa có nhóm** để gỡ thẻ khỏi nhóm. Bấm tên nhóm ở thanh bên để thu gọn hoặc mở lại. Nhóm tự biến mất khi không còn thẻ nào.
@@ -25,25 +29,48 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
   - **Static · Phân loại** cho phép gắn nhiều thẻ cùng nhóm. Bấm tên thẻ để thay nhanh bằng thẻ cùng nhóm, chọn **Nhóm khác** hoặc **Thẻ mới…**.
   - **Dynamic · Trạng thái** cho phép tối đa một trạng thái mỗi nhóm trên mỗi ghi chú. Tạo từng trạng thái như một thẻ trong nhóm, chọn màu, vị trí và có quay lại bước đầu hay dừng ở bước cuối. Bấm thẻ để chọn trạng thái, bấm mũi tên để sang bước kế tiếp. Khi lọc, chọn trạng thái khác trong nhóm sẽ thay trạng thái đang lọc. Nếu ghi chú cũ có nhiều thẻ cùng nhóm, hãy giữ lại một thẻ trước khi chuyển nhóm sang Dynamic.
   - **Temporal · Thời gian** lưu hạn riêng trên từng ghi chú. Bấm thẻ để đặt ngày giờ địa phương hoặc nhập thời lượng như `30m`, `2h`, `3d`, `1w`. Chọn hiển thị ngày giờ hay đếm ngược. Đổi cách hiển thị vẫn giữ nguyên hạn. Thẻ nhận từ bộ lọc hoặc nhóm vừa chuyển sang Temporal có thể chưa có hạn, bấm thẻ để đặt.
-- Để dừng đếm ngược, đánh dấu **Đã hoàn thành** hoặc chọn một trạng thái Dynamic ở **Hoàn thành khi**. Chuyển khỏi trạng thái đó sẽ mở lại việc với hạn ban đầu. Dùng **Ctrl+Shift+P** để lọc hạn chưa hoàn thành, đến hạn trong 24 giờ, quá hạn hoặc đã hoàn thành.
+- Để dừng đếm ngược, đánh dấu **Đã hoàn thành** hoặc chọn một trạng thái Dynamic ở **Hoàn thành khi**. Chuyển khỏi trạng thái đó sẽ mở lại việc với hạn ban đầu. Mở **Ctrl+Shift+P → Tìm kiếm nâng cao** để lọc hạn chưa hoàn thành, đến hạn trong 24 giờ, quá hạn hoặc đã hoàn thành.
 - Nhấn chuột phải trên thẻ để gỡ khỏi ghi chú. Gỡ thẻ thời gian cũng xóa hạn tương ứng. Khi xuất `.notes`, các trạng thái và mô tả trong nhóm Dynamic được dùng sẽ đi kèm để bên nhận tiếp tục đổi trạng thái.
-- Nhấn **Ctrl** khi chọn từng bài, **Shift** để chọn một khoảng hoặc **Ctrl+A** khi danh sách được lấy nét. Kéo một bài hoặc cả nhóm vào **Kho lưu trữ** để lưu trữ. Khi chuyển bài sang thư mục khác, thông báo trong 8 giây cho phép hoàn tác hoặc mở thư mục đích.
-- Mỗi hàng cao tối đa 90 px, gồm tiêu đề, thời gian và một dòng chung cho thư mục cùng các thẻ. Trong **Cài đặt → Danh sách ghi chú**, chọn thông tin muốn hiện. Bật **Danh sách gọn** trong menu dấu ba chấm để ẩn dòng thư mục và thẻ.
+- Nhấn **Ctrl** khi chọn từng bài, **Shift** để chọn một khoảng hoặc **Ctrl+A** khi danh sách được lấy nét. Kéo một bài hoặc cả nhóm vào **Kho lưu trữ**. Bấm **Hoàn tác** ở thanh trạng thái trong 8 giây để đưa bài về thư mục cũ. Khi chuyển bài sang thư mục khác, thông báo trong 8 giây cho phép hoàn tác hoặc mở thư mục đích.
+- Danh sách hiện biểu tượng thư mục trước tiêu đề. Các thẻ nằm trên một dòng dưới thời gian. Bấm **+N** để xem đủ thẻ. Bật **Tách dòng theo loại thẻ** nếu muốn chia thành các dòng Temporal, Dynamic và Static. Trong **Cài đặt → Ghi chú → Danh sách ghi chú**, chọn thông tin muốn hiện. Bật **Danh sách gọn** trong menu dấu ba chấm để ẩn biểu tượng thư mục và các thẻ.
 - Dùng nút **…** hoặc nhấn chuột phải để ghim, nhân bản, gắn thẻ, xuất, lưu trữ hoặc xóa. Tìm kiếm hỗ trợ tiếng Việt không dấu. Trong Kho lưu trữ, có thể đọc trực tiếp, tìm theo tiêu đề và lọc theo thẻ hoặc thư mục. Lấy bài ra trước khi chỉnh sửa.
 - Nhập `[[` trong nội dung để tạo liên kết. Chèn ảnh PNG, JPEG, GIF hoặc WebP tối đa 12 MiB bằng nút ảnh, dán hoặc kéo vào trình soạn thảo.
 - **Xóa vĩnh viễn** cần xác nhận. Không có thùng rác. Nếu chưa chắc có còn cần nội dung, hãy lưu trữ bài.
 
+### Viết và tìm nhanh
+
+- Chọn văn bản rồi dùng thanh công cụ để định dạng. Mở **Chèn** để thêm bảng, ảnh, công thức hoặc sơ đồ. Ở đầu đoạn, thử `/bang`, `/check`, `/h2`, `/math`. Nút bảng có lưới chọn kích thước. Trong bảng, dùng menu bảng để sửa hàng, cột và ô.
+- Bấm nút thẻ ở hàng thời gian để tìm theo tên hoặc nhóm, có thể gõ không dấu. Lọc theo loại, gắn liên tiếp nhiều thẻ Static, đổi trạng thái Dynamic hoặc chọn hạn Temporal. Với nhiều bài, dấu trừ và tỉ lệ cho biết thẻ chỉ gắn trên một phần.
+- Ô trên cùng hiện kết quả ngay trong cột danh sách. Bấm **Tìm kiếm nâng cao** để chọn bộ lọc ngay tại đó. Kính lúp trong cột thẻ tìm theo tên thẻ hoặc nhóm. Tìm toàn thư viện bỏ qua Kho lưu trữ và mẫu. Dùng ↑ ↓ để chọn, Enter mở, Esc đóng. Trong bảng lệnh, Tab điền gợi ý. Có thể bỏ `find`. Dấu phẩy là “hoặc”, các điều kiện cách nhau bằng khoảng trắng là “và”. Đặt tên chứa khoảng trắng hoặc dấu phẩy trong ngoặc kép.
+- Ví dụ lọc theo một trong hai thư mục và một trong hai trạng thái bằng `note folder:Work,Home type:dynamic tag:Doing,Review`. Để yêu cầu đủ hai thẻ, dùng `note tag:Work tag:Important`. Thử `find note deadline:overdue,soon`, `find tag type:dynamic name:Doing,Done` và `find folder name:"Dự án"`.
+- Lệnh tạo chỉ ghi khi thực thi. Thử `create folder "Dự án" desc:"Công việc năm nay"`, `create tag "Đang làm" group:Workflow type:dynamic` hoặc `create note folder:"Dự án" template:"Họp tuần"`.
+
+### Writing and search shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+F | Find in the open note. Enter and Shift+Enter cycle through matches. |
+| Ctrl+Shift+F | Search active note bodies. Close to restore the previous view. |
+| Ctrl+P | Open recent notes or find titles across folders. |
+| Ctrl+Shift+P | Preview commands, use advanced search or revisit recent commands. |
+| / and [[ | Start a paragraph with /check, /table, /h2 or /math. Type [[ to link notes. |
+
+Global searches skip templates and archived notes. In the command palette use Tab to complete, Enter to run and Esc to dismiss. Commas mean OR, separate conditions mean AND. Quote spaces and literal commas. Try `note folder:Work,Home tag:Review`, `find tag type:dynamic` or `create folder "Reading list" desc:"For later"`.
+
+Use the tag button next to the time to search by name or group. Drag notes to **Template note** to convert them in place. Undo within eight seconds or convert them back later. In a folder, open the arrow beside **New note** to use a template there. From **Template note**, choose **Use template** and a destination. The new note keeps tags and starts unpinned without deadlines. Use local `{{date}}` (DD/MM/YYYY), `{{time}}` and `{{cursor}}`. Append a signed offset such as `+1d`, `-1w`, `+2m` or `+3y` directly to the date. Month and year offsets clamp to the last valid day.
+
 ### Cửa sổ, mẫu và sơ đồ
 
 - **Tệp → Cửa sổ mới** mở danh sách trong thư mục hiện tại hoặc Tất cả mà không tạo hay chọn bài. Nhấn vào liên kết để chuyển bài tại chỗ. Bấm phải vào liên kết hoặc liên kết ngược rồi chọn **Mở trong cửa sổ mới** để đọc riêng. Nếu bài đã mở ở cửa sổ khác, Notes đưa cửa sổ đó lên trước.
-- Bấm phải vào thư mục, chọn **Mẫu → Thêm mẫu…** rồi nhập tiêu đề và nội dung như khi viết ghi chú. Mẫu tự lưu và chỉ xuất hiện trong menu mẫu. Nút **Mẫu** dưới tiêu đề cho phép chèn biến, tạo ghi chú từ mẫu hoặc đóng mẫu. Để giữ nguyên ghi chú gốc, bấm phải vào ghi chú và chọn **Lưu bản sao làm mẫu**.
-- Mở mũi tên cạnh **Ghi chú mới** để dùng một mẫu hoặc chọn **Mẫu → Sửa** để chỉnh bản gốc. Khi tạo ghi chú, `{{date}}` và `{{time}}` được thay bằng ngày, giờ địa phương. `{{cursor}}` đầu tiên trong nội dung đặt vị trí gõ. Mở cài đặt từ **Tệp → Cài đặt** hoặc nhấn **Ctrl+,**.
+- Kéo một hoặc nhiều bài vào **Mẫu ghi chú** dưới **Đã ghim**, hoặc nhấp phải và chọn **Chuyển thành mẫu**. Bài rời danh sách và bộ đếm, giữ mã liên kết cũ. Có thể hoàn tác trong 8 giây hoặc chọn **Chuyển lại thành ghi chú** sau đó.
+- Mở tab mẫu để tạo, sửa hoặc xóa mẫu. **Dùng mẫu** gợi ý thư mục gốc. Từ thư mục khác, dùng mũi tên cạnh **Ghi chú mới** để tạo bài tại đó. Bài mới có mã riêng, giữ thẻ và bỏ ghim, hạn cùng trạng thái hoàn thành cũ.
+- Trong tiêu đề và nội dung, `{{date}}` cho ngày địa phương theo DD/MM/YYYY, `{{time}}` cho giờ và `{{cursor}}` đầu tiên trong nội dung đặt vị trí gõ. Viết liền như `{{date}}+1d`, `{{date}}-1w`, `{{date}}+2m` hoặc `{{date}}+3y` để đổi ngày, tuần, tháng hoặc năm. Ngày 31/01/2028 cộng một tháng cho 29/02/2028.
 - Chọn **Sửa → Chèn → Tệp trên máy…**. Nhấp vào tên để mở tệp, mở thư mục chứa, sao chép đường dẫn, chọn lại tệp hoặc gỡ liên kết. Gỡ liên kết giữ tên trong ghi chú và giữ nguyên tệp trên ổ đĩa.
-- Chọn **Σ** hoặc **Sửa → Chèn → Toán học**. Trong **Ký tự**, chọn một ký hiệu để chèn tại con trỏ. Trong **Công thức**, chọn **Trong dòng** hoặc **Dòng riêng**, dùng mẫu hoặc nhập LaTeX không kèm dấu đô la. Nhấn **Ctrl+Enter** để chèn. Nhấp đúp để sửa, bấm chuột phải để sao chép LaTeX hoặc gỡ công thức. Công thức hiển thị ngoại tuyến bằng KaTeX. Markdown dùng `$x^2$` và `$$...$$` cho hai kiểu công thức.
+- Chọn **Chèn → Toán học** hoặc **Sửa → Chèn → Toán học**. Trong **Ký tự**, chọn một ký hiệu để chèn tại con trỏ. Trong **Công thức**, chọn **Trong dòng** hoặc **Dòng riêng**, dùng mẫu hoặc nhập LaTeX không kèm dấu đô la. Nhấn **Ctrl+Enter** để chèn. Nhấp đúp để sửa, bấm chuột phải để sao chép LaTeX hoặc gỡ công thức. Công thức hiển thị ngoại tuyến bằng KaTeX. Markdown dùng `$x^2$` và `$$...$$` cho hai kiểu công thức.
 - Chọn **Sửa → Chèn → Sơ đồ**. Thanh công cụ vẽ nằm ngay trên khung đang chỉnh. Chọn hình rồi bấm hoặc kéo để đặt. Dùng **Đường nối** để kéo giữa các điểm trên hình. Nhấp đúp để sửa chữ. Dùng **Shift** để chọn thêm hình rồi **Sắp xếp** để gom nhóm hoặc căn đều. Bấm **Xong** để tiếp tục viết.
 - Bấm phải vào vùng trống để chèn hình, chữ hoặc dán tại con trỏ. Trên một hình, chọn **Nối đến…** rồi bấm vào đích, hoặc **Thêm hình nối tiếp** để tự tạo cả đường nối và hình mới. Bấm phải vào đường nối để đổi hướng mũi tên, chỉnh điểm uốn hoặc **Gắn hình vào cuối** nếu đầu cuối còn tự do.
 - Dùng **Shift+F10** để mở menu của vùng chọn, **Ctrl+G** để gom nhóm, **Ctrl+Shift+G** để tách nhóm. Dùng phím mũi tên để dịch chuyển, giữ **Shift** để đi mỗi lần 10 đơn vị. Giữ **Alt** khi kéo đầu nối để bỏ căn tự động.
-- Trong **Cài đặt → Phông chữ**, chọn riêng phông và cỡ cho giao diện và ghi chú. Nút tách ở góc trên mở Cài đặt thành cửa sổ riêng. Gắn lại để trở về cùng mục. Kéo đường giữa thư mục và thẻ để chia chiều cao, nhấp đúp để đặt lại.
+- Trong **Cài đặt → Phông chữ**, chọn riêng phông và cỡ cho giao diện và ghi chú. Nút tách ở góc trên mở Cài đặt thành cửa sổ riêng. Gắn lại để trở về cùng mục. Kéo vạch dọc để đổi độ rộng từng cột, nhấp đúp để đặt lại.
 - Menu **Tệp**, **Sửa**, **Xem**, **Trợ giúp** thu gọn khi thiếu chỗ. Trên GNOME, Notes theo số lượng, vị trí và thứ tự nút cửa sổ do hệ thống đặt.
 
 ### Thao tác nhanh
@@ -55,12 +82,16 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 | `Ctrl+,` | Mở Cài đặt |
 | `Ctrl+W` | Đóng cửa sổ hiện tại |
 | `Ctrl+Q` | Lưu các chỉnh sửa đang chờ và thoát Notes |
-| `Ctrl+P` | Tìm nhanh trong danh sách đang xem |
-| `Ctrl+Shift+P` | Chọn phạm vi, thẻ, thời gian và nội dung tìm kiếm |
+| `Ctrl+F` | Tìm trong bài, Enter / Shift+Enter tới kết quả sau / trước, Esc đóng |
+| `Ctrl+Shift+F` | Tìm nội dung toàn thư viện, đóng để về màn hình cũ |
+| `Ctrl+P` | Mở gần đây hoặc tìm theo tiêu đề trên toàn thư viện |
+| `Ctrl+Shift+P` | Bảng lệnh, lịch sử trong phiên và tìm kiếm nâng cao |
+| `/` ở đầu đoạn | Tìm công cụ chèn nhanh bằng tiếng Việt hoặc Anh |
+| `[[` | Chèn liên kết ghi chú |
 | `Alt+←` / `Alt+→` | Trở lại / đi tới sau khi mở liên kết |
 | `Ctrl+S` | Lưu ngay |
 | `Ctrl+Shift+E` | Chọn định dạng xuất ghi chú hoặc nhóm đang chọn |
-| `Ctrl+\` | Hiện/ẩn thanh thư mục |
+| `Ctrl+\` | Thu gọn hoặc mở rộng thanh thư mục |
 | `Ctrl+-` / `Ctrl++` hoặc `Ctrl+=` | Thu nhỏ / phóng to toàn bộ giao diện |
 | `Ctrl+0` | Đặt lại mức thu phóng 100% |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Đậm / nghiêng / gạch chân trong nội dung |

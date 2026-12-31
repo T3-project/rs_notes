@@ -1,6 +1,6 @@
 pkgbase = rs-notes
 	pkgdesc = Offline rich-text notes with a SQLite library, tags and search
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/T3-project/rs_notes
 	arch = x86_64
@@ -20,7 +20,7 @@ pkgbase = rs-notes
 	depends = webkit2gtk-4.1>=2.40
 	options = !debug
 	options = !lto
-	source = rs-notes-0.3.0.tar
-	sha256sums = e9137ad82b103bfb342282a0d5e531f31afa1bb7a5c29f7e5d0414138e3677bd
+	source = rs-notes-0.4.0.tar
+	sha256sums = a88ffa6e0aa73803cfb6e6a2f74a3ee1866120895de53f7ade6788df1030c0bc
 
 pkgname = rs-notes

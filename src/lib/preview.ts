@@ -1,7 +1,7 @@
 // Isolated browser demo. Desktop always uses Rust and never reads browser notes.
 import type { Draft } from './workspace';
 import type { NoteDocument, Folder, Tag, Move, TagGroup, Deadline } from '../types';
-import { normalizeSearch as fold } from './model';
+import { type Filters, normalizeSearch as fold } from './model';
 import { docToPlainText } from './export';
 import { assignTag, groupKey, matchesDeadline, policyFor } from './tag-groups';
 import { QUICK } from './storage';
@@ -13,7 +13,7 @@ const decode = () =>
     tags: [],
     notes: [],
   };
-const db: { folders: Folder[]; tags: Tag[]; tagGroups: TagGroup[]; notes: Demo[]; templates: Draft[]; prefs?: unknown } = decode();
+const db: { folders: Folder[]; tags: Tag[]; tagGroups: TagGroup[]; notes: Demo[]; templates: (Draft & {source?:Pick<Demo,'createdAt'|'updatedAt'|'pinned'|'deadlines'>})[]; prefs?: unknown } = decode();
 db.tags ??= [];
 db.tagGroups ??= [];
 db.templates ??= [];
@@ -34,6 +34,10 @@ function configure(tags: Tag[], tag: Tag, policy?: TagGroup) {
     const actual = tags.filter((t) => groupKey(t.group) === key).map((t) => t.id);
     const order = [...new Set([...next.order.filter((id) => actual.includes(id)), ...actual])];
     groups.push({ key, kind: next.kind, cycle: next.kind === 'dynamic' && next.cycle, order });
+  }
+  for (const item of db.templates) {
+    if (groups.some(g=>g.kind==='dynamic' && item.tagIds?.filter(id=>g.order.includes(id)).length!>1))
+      throw Error('Multiple states in one group');
   }
   for (const n of db.notes) {
     if (groups.some((g) => g.kind === 'dynamic' && n.tagIds.filter((id) => g.order.includes(id)).length > 1))
@@ -61,14 +65,48 @@ export function preview(r: Record<string, any>): unknown {
   const rows = db.notes.filter((n) => ids.has(n.id));
   let result: unknown = null;
   switch (r.op) {
+    case 'toTemplate': {
+      if(rows.length!==ids.size||rows.some(n=>n.archivedAt)) throw Error('Note unavailable');
+      const copies=rows.map(({id,title,folderId,content,tagIds,revision,createdAt,updatedAt,pinned,deadlines})=>({
+        id,folderId,content,title,tagIds,revision:revision+1,source:{createdAt,updatedAt,pinned,deadlines},
+        name:Array.from(title.trim().replace(/\s+/g,' ')).slice(0,64).join('').trim()||r.untitled,
+      }));
+      db.templates=db.templates.concat(copies);
+      db.notes=db.notes.filter(n=>!ids.has(n.id));
+      result=Object.fromEntries(copies.map(x=>[x.id,x.revision]));
+      break;
+    }
+    case 'toNote': {
+      const items=db.templates.filter(x=>ids.has(x.id));
+      if(items.length!==ids.size||items.some(x=>r.versions[x.id]!==x.revision))throw Error('Template changed');
+      const now=new Date().toISOString();
+      const restored=items.map(({id,title,content,folderId,tagIds=[],source,revision})=>{
+        const deadlines=structuredClone(source?.deadlines??{});
+        for(const [tag,d] of Object.entries(deadlines)){
+          if(!tagIds.includes(tag)||policyFor(db.tagGroups,tag)?.kind!=='temporal') delete deadlines[tag];
+          if(d.finishTag&&policyFor(db.tagGroups,d.finishTag)?.kind!=='dynamic') d.finishTag=null;
+        }
+        const n={id,title,content,folderId,tagIds,preview:'',archivedAt:null,revision:revision+1,deadlines,
+          createdAt:source?.createdAt??now,updatedAt:r.undo?source?.updatedAt??now:now,pinned:!!source?.pinned};
+        syncDeadlines(n);
+        return n;
+      });
+      db.notes=db.notes.concat(restored);
+      db.templates=db.templates.filter(x=>!ids.has(x.id));
+      break;
+    }
     case 'templates':
-      return db.templates.map(({ content, ...rest }) => rest);
+      return db.templates.map(({content, source, ...rest})=>rest).sort((a,b)=>a.name.localeCompare(b.name));
     case 'templateContent':
       return structuredClone(db.templates.find((n) => n.id === id && n.revision === r.revision)!.content);
     case 'saveTemplate': {
       const old = db.templates.find((n) => n.id === r.item.id);
       if ((old?.revision ?? 0) !== r.item.revision || (old && old.folderId !== r.item.folderId))
         throw Error('Template conflict');
+      const tags:string[]=r.item.tagIds??[];
+      if(tags.some(id=>!db.tags.some(t=>t.id===id))||new Set(tags).size!==tags.length) throw Error('Invalid template tags');
+      if(db.tagGroups.some(g=>g.kind==='dynamic'&&tags.filter(id=>g.order.includes(id)).length>1))
+        throw Error('Multiple states in one group');
       const item = { ...structuredClone(r.item), revision: r.item.revision + 1 };
       if (old) Object.assign(old, item);
       else db.templates.push(item);
@@ -104,6 +142,24 @@ export function preview(r: Record<string, any>): unknown {
     }
     case 'titles':
       return Object.fromEntries(rows.map((n) => [n.id, n.title]));
+    case 'quick': {
+      const term=fold(r.term);
+      const recent: string[] = r.ids;
+      return db.notes.filter(n=>!n.archivedAt).map(n=>{
+        const title=fold(n.title);
+        let i=-1;
+        const rank=!term||title===term?0:title.startsWith(term)?1:title.includes(term)?2:
+          [...term.replace(/\s/g,'')].every(ch=>(i=title.indexOf(ch,i+1))>=0)?3:4;
+        const pos=recent.indexOf(n.id);
+        return {n,rank,pos:pos<0?Infinity:pos};
+      }).filter(x=>x.rank<4).sort((a,b)=>a.rank-b.rank||a.pos-b.pos||b.n.updatedAt.localeCompare(a.n.updatedAt)||a.n.id.localeCompare(b.n.id))
+        .slice(0,40).map(({n})=>({id:n.id,title:n.title,folderId:n.folderId}));
+    }
+    case 'excerpt': {
+      const text=docToPlainText(find(id).content).normalize();
+      const pos=Math.max(0,fold(text).indexOf(fold(r.term))-35);
+      return text.slice(pos,pos+160);
+    }
     case 'page': {
       const f = r.filters || {},
         v = r.view,
@@ -111,7 +167,9 @@ export function preview(r: Record<string, any>): unknown {
       const words = fold(r.query || '').split(/\s+/);
       const now = Date.now();
       const all = db.notes.filter((n) => {
-        if (!matchesDeadline(n, f.deadline, now)) return false;
+        if (!matchesDeadline(n, f.deadline, now) ||
+            f.deadlineSets?.some((set:NonNullable<Filters['deadline']>[]) =>
+              !set.some(condition => matchesDeadline(n,condition,now)))) return false;
         if (
           !!n.archivedAt !== arch ||
           ((v === 'pinned' || f.pinned) && !n.pinned) ||
@@ -120,6 +178,10 @@ export function preview(r: Record<string, any>): unknown {
           return false;
         if ((v?.startsWith('folder:') && v.slice(7) !== n.folderId) || (f.folder && f.folder !== n.folderId))
           return false;
+        if (f.folders?.some((set:string[])=>!set.includes(n.folderId)) ||
+            f.tagSets?.some((set:string[])=>!n.tagIds.some(tag=>set.includes(tag))) ||
+            f.titles?.some((set:string[])=>!set.some(word=>fold(n.title).includes(fold(word)))) ||
+            f.texts?.some((set:string[])=>arch||!set.some(word=>fold(docToPlainText(n.content)).includes(fold(word))))) return false;
         if (f.tags?.some((t: string) => !n.tagIds.includes(t))) return false;
         if (r.linksTo && !JSON.stringify(n.content).includes('"id":"' + r.linksTo + '"')) return false;
         for (const date of ['created', 'updated'] as const) {
@@ -154,6 +216,26 @@ export function preview(r: Record<string, any>): unknown {
     case 'get':
       if (!find(id)) throw Error('Missing note');
       return { note: structuredClone(find(id)), dimensions: {} };
+    case 'starter': {
+      const pack = r as ReturnType<typeof import('./starter').starterPack>;
+      const folders = db.folders.slice();
+      const tags = db.tags.slice();
+      const groups = db.tagGroups.slice();
+      for (const item of pack.items) {
+        if (item.op === 'folder') {
+          const { op, ...folder } = item;
+          const existing = folders.findIndex(f => f.id === folder.id);
+          if (existing === -1) folders.push(folder);
+          else if (folder.id === QUICK && !folders[existing].description) folders[existing] = folder;
+        } else {
+          const { op, policy, ...tag } = item;
+          if (policy) groups.push(policy);
+          tags.push(tag);
+        }
+      }
+      Object.assign(db, { folders, tags, tagGroups: groups, notes: [...db.notes, pack.note] });
+      break;
+    }
     case 'create':
     case 'import':
       db.notes.push(...(r.notes || [r.note]).map((n: Demo) => {
@@ -199,6 +281,7 @@ export function preview(r: Record<string, any>): unknown {
       db.tags = db.tags.filter((t) => t.id !== id);
       db.tagGroups = db.tagGroups.map((g) => ({ ...g, order: g.order.filter((t) => t !== id) }))
         .filter((g) => g.order.length);
+      for(const item of db.templates) item.tagIds=item.tagIds?.filter(t=>t!==id);
       for (const n of db.notes) {
         n.tagIds = n.tagIds.filter((t) => t !== id);
         if (n.deadlines) delete n.deadlines[id];

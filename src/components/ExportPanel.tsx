@@ -38,7 +38,7 @@ interface Props {
   flush: () => Promise<void>;
   close: (message?: string) => void;
 }
-export function ExportPanel({ ids, query, info, theme, settings, remember, flush, close }: Props) {
+export default function ExportPanel({ ids, query, info, theme, settings, remember, flush, close }: Props) {
   const [format, formatAs] = useState<Format>('pdf');
   const [options, change] = useState<PrintOptions>({ ...defaults, ...settings });
   const [progress, setProgress] = useState(0),

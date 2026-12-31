@@ -3,12 +3,10 @@ import { test, expect, type Page } from './fixture';
 const menu = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const orders = [
-  ['folder', 'list', 'editor'],
-  ['folder', 'editor', 'list'],
-  ['list', 'editor', 'folder'],
-  ['editor', 'list', 'folder'],
+  ['folder', 'list', 'editor', 'tags'],
+  ['tags', 'editor', 'list', 'folder'],
 ];
-const columns = {folder: '.folder-panel', list: '.notes-panel', editor: '.editor-panel'};
+const columns = {folder: '.folder-panel', list: '.notes-panel', editor: '.editor-panel', tags: '.tags-panel'};
 
 async function verifyOrder(page: Page, expected: string[]) {
   await expect.poll(async () => page.evaluate(selectors =>
@@ -44,7 +42,7 @@ for (const [i,order] of orders.entries()) {
     expect(await original!.evaluate(el => el.isConnected)).toBe(true);
     await expect(content).toHaveText('Keep writing');
     await expect(page.locator('.app-shell > .settings-button')).toHaveCount(0);
-    for (const key of ['folder','list'] as const) {
+    for (const key of ['folder','list','tags'] as const) {
       const panel=page.locator(columns[key]);
       const handle=panel.locator('[role=separator][aria-orientation=vertical]');
       const right=order.indexOf(key)>order.indexOf('editor');
@@ -60,21 +58,22 @@ for (const [i,order] of orders.entries()) {
       await handle.press('ArrowRight');
       await expect.poll(async () => (await panel.boundingBox())!.width).toBeCloseTo(before.width+24+(right?-4:4),0);
     }
-    await button(page,'Hide folders').click();
-    await verifyOrder(page,order.filter(x=>x!=='folder'));
+    await button(page,'Collapse folders').click();
+    await verifyOrder(page,order);
+    await expect(page.locator('.folder-panel')).toHaveCSS('width', '60px');
     await button(page,'Focus mode').click();
     await verifyOrder(page,['editor']);
     await button(page,'Exit focus mode').click();
-    await button(page,'Show folders').click();
+    await button(page,'Expand folders').click();
     await page.setViewportSize({width:720,height:480});
-    await verifyOrder(page,order.filter(x=>x!=='folder'));
+    await verifyOrder(page,order.filter(x=>x!=='tags'));
     await page.reload();
     await expect(page.getByLabel('Note title')).toBeVisible();
-    await verifyOrder(page,order.filter(x=>x!=='folder'));
+    await verifyOrder(page,order.filter(x=>x!=='tags'));
     await page.setViewportSize({width:480,height:390});
     await verifyOrder(page,['editor']);
     await button(page,'Show note list').click();
-    await verifyOrder(page,['list']);
+    await verifyOrder(page,order.filter(x=>x==='list'||x==='folder'));
     await button(page,'Back to note').click();
     await verifyOrder(page,['editor']);
     await button(page,'Browse folders').click();
@@ -140,8 +139,8 @@ test('quick layout action and overflow tag actions on a narrow card', async ({ p
   await page.goto('/');
   await page.locator('.notes-scroll').click({button:'right', position:{x:6,y:570}});
   await menu(page,'Panel layout').click();
-  await menu(page,'List · Editor · Folders').click();
-  await verifyOrder(page, orders[2]);
+  await menu(page,'Tags · Editor · List & Folders').click();
+  await verifyOrder(page, orders[1]);
   await page.setViewportSize({width:720,height:480});
   const card=page.locator('.note-row').first();
   for(const label of ['Alpha','Beta','Gamma']) {

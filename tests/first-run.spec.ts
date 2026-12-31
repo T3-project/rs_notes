@@ -6,7 +6,7 @@ for (const width of [400, 720, 1300])
     await page.setViewportSize({ width, height: 780 });
     await page.addInitScript(() => localStorage.setItem('notes.workspace.v2', 'unrelated old data'));
     await page.goto('/');
-    await expect(page.locator('.empty-editor')).toBeVisible();
+    await expect(page.getByLabel('Note title')).toHaveText('Welcome to Notes');
     await page.keyboard.press('Control+n');
     await expect(page.getByLabel('Note title')).toBeFocused();
     await page.getByLabel('Note title').fill('First');
@@ -15,7 +15,7 @@ for (const width of [400, 720, 1300])
     await page.reload();
     await expect(page.getByLabel('Note title')).toHaveText('First');
     expect(await page.evaluate(() => localStorage.getItem('notes.workspace.v2'))).toBe('unrelated old data');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!).notes[0].folderId)).toBe(
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!).notes.at(-1).folderId)).toBe(
       'quicknotes'
     );
   });
@@ -23,6 +23,9 @@ for (const width of [400, 720, 1300])
 test('Ctrl+N is active on the first commit of the empty workspace', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 780 });
   await page.addInitScript(() => {
+    localStorage.setItem('notes.demo.v3', JSON.stringify({
+      folders: [{id:'quicknotes', name:'QuickNotes'}], tags: [], notes: [],
+    }));
     const observer = new MutationObserver(() => {
       if (!document.querySelector('.empty-editor')) return;
       observer.disconnect();
@@ -99,20 +102,19 @@ test('drag cancellation, same folder and outside selection', async ({ page }) =>
   await page.locator('.toast').getByText('Open folder').click();
   await expect(page.locator('.note-card')).toHaveCount(1);
 });
-for (const target of ['folder', 'archive']) test('drag opens a hidden ' + target + ' target', async ({ page }) => {
+for (const target of ['folder', 'archive']) test('drag to the icon-only ' + target + ' target', async ({ page }) => {
   await seed(page);
-  await page.getByLabel('Hide folders').click();
+  await page.getByLabel('Collapse folders').click();
   const a = await page.locator('.note-card').first().boundingBox();
-  const b = await page.getByLabel('Show folders').boundingBox();
+  await expect(page.locator('#folder-panel')).toHaveAttribute('data-rail', 'true');
   await page.mouse.move(a!.x + 36, a!.y + 20);
   await page.mouse.down();
-  await page.mouse.move(b!.x + 10, b!.y + 10, { steps: 8 });
-  const destination = page.locator('.browse-dropdown').locator(
+  const destination = page.locator('#folder-panel').locator(
     target === 'folder' ? '[data-folder-target=ideas]' : '[data-archive-target]'
   );
   await expect(destination).toBeVisible();
   const rect = await destination.boundingBox();
-  await page.mouse.move(rect!.x + 10, rect!.y + 10);
+  await page.mouse.move(rect!.x + 10, rect!.y + 10, { steps: 8 });
   await expect(destination).toHaveClass(/drop-active/);
   await page.mouse.up();
   await expect(page.locator('.browse-dropdown')).toHaveCount(0);
