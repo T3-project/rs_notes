@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Editor } from '@tiptap/core';
+import { isMath, openMath } from '../lib/math-nodes';
 import { NodeSelection, AllSelection, TextSelection } from '@tiptap/pm/state';
 import {
   Bold,
@@ -367,7 +368,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     setBubble(null);
     setSuggest(null);
     const target = event.target as HTMLElement;
-    const atomic = target.closest<HTMLElement>('[data-asset],[data-note-id],[data-file-id]');
+    const atomic = target.closest<HTMLElement>('[data-asset],[data-note-id],[data-file-id],[data-formula]');
     if (atomic) {
       const pos = editor.view.posAtDOM(
         atomic.parentNode!,
@@ -392,6 +393,17 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
       label: t('Remove', 'Gỡ bỏ'),
       run: () => editor.chain().focus().deleteSelection().run(),
     };
+    if (node && isMath(node.type.name)) {
+      const items: Action[] = [];
+      if (edit) items.push({ label: t('Edit formula', 'Sửa công thức'), run: () => openMath(editor) });
+      items.push({
+        label: t('Copy LaTeX', 'Sao chép LaTeX'),
+        icon: Copy,
+        run: () => navigator.clipboard.writeText(node.attrs.latex).catch(warn),
+      });
+      if (edit) items.push(remove);
+      return tools.menu(event, t('Formula', 'Công thức'), items);
+    }
     if (node?.type.name === 'fileLink') {
       const { id, label } = node.attrs;
       const command = (action: string) => exchange<string>({ op: 'localFile', action, id, label });
@@ -554,6 +566,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
               disabled: !native,
               run: () => pickFile(editor).catch(warn),
             },
+            { label: t('Math', 'Toán học'), run: () => openMath(editor) },
             { label: t('Diagram', 'Sơ đồ'), run: () => insertDiagram(editor) },
             { label: t('Image…', 'Hình ảnh…'), icon: ImagePlus, run: () => file.current?.click() },
             { label: t('Note link', 'Liên kết ghi chú'), icon: FileText, shortcut: '[[', run: askLink },

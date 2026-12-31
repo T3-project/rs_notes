@@ -335,11 +335,40 @@
   }
 }
 
+.math-command,
 .diagram-command {
   display: inline-flex;
 }
-@container (max-width: 755px) {
+@container (max-width: 392px) {
   .editor-toolbar .diagram-command {
     display: none;
   }
+}
+@container (max-width: 350px) {
+  .editor-toolbar .math-command {
+    display: none;
+  }
+}
+.moc-document [data-formula] {
+  cursor: pointer;
+  user-select: none;
+  border-radius: 5px;
+}
+.moc-document [data-formula='inline'] {
+  display: inline-block;
+  max-width: 100%;
+  padding-inline: .16em;
+}
+.moc-document [data-formula='block'] {
+  margin-block: .75em;
+  text-align: center;
+  overflow-x: auto;
+}
+.moc-document [data-formula]:hover,
+.moc-document [data-formula].ProseMirror-selectednode {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+.moc-document [data-formula] .katex-display {
+  margin: .55em 0;
 }

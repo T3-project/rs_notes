@@ -8,6 +8,36 @@ fn db() -> Connection {
     c
 }
 #[test]
+fn formulas_round_trip_and_are_searchable() -> Result<()> {
+    let mut c = db();
+    let id = uuid();
+    let mut n = note(&id);
+    n["content"] = json!({"type":"doc","content":[
+        {"type":"paragraph","content":[{"type":"mathInline","attrs":{"latex":"x^2"}}]},
+        {"type":"mathBlock","attrs":{"latex":r"\frac{a}{b}"}}
+    ]});
+    command(&mut c, json!({"op":"create","note":n}))?;
+    assert_eq!(
+        command(&mut c, json!({"op":"page","query":"frac"}))?["total"],
+        1
+    );
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("math.notes");
+    transfer::export(&c, &path, Some(std::slice::from_ref(&id)))?;
+    assert_eq!(document(&open(&path, true)?, &id)?, n["content"]);
+    for (kind, latex) in [
+        ("mathInline", "x"),
+        ("mathBlock", " "),
+        ("mathBlock", &"a".repeat(4097)),
+    ] {
+        n["id"] = json!(uuid());
+        n["content"] = json!({"type":"doc","content":[{"type":kind,"attrs":{"latex":latex}}]});
+        assert!(command(&mut c, json!({"op":"create","note":n})).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn archive_and_search() -> Result<()> {
     let mut c = db();
     let id = uuid();

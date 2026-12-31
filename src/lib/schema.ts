@@ -1,3 +1,4 @@
+import { isMath, mathBlock, mathInline, validLatex } from './math-nodes';
 import { diagram, fileLink } from './extra-nodes';
 import { validScene } from './diagram';
 import { ink, noteLink, noteImage } from './rich-nodes';
@@ -22,6 +23,8 @@ export function richContentExtensions() {
     noteImage,
     fileLink,
     diagram,
+    mathBlock,
+    mathInline,
     TaskList.configure(),
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true, lastColumnResizable: false } }),
@@ -38,6 +41,7 @@ export function validateRichDocument(value: JSONContent): void {
     const doc = richDocumentSchema.nodeFromJSON(value);
     doc.check();
     doc.descendants((n) => {
+      if (isMath(n.type.name) && !validLatex(n.attrs.latex)) throw Error('Invalid formula');
       if (n.type.name === 'diagram' && !validScene(n.attrs.scene)) throw Error('Invalid diagram');
       if (n.type.name === 'fileLink' && (typeof n.attrs.label !== 'string' || typeof n.attrs.id !== 'string'))
         throw Error('Invalid file');

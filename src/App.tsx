@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { Menu, PanelsTopLeft, FilePlus, Paperclip, Workflow } from 'lucide-react';
+import { Menu, PanelsTopLeft, FilePlus, Paperclip, Sigma, Workflow } from 'lucide-react';
 import {
   task,
   closeWindow,
@@ -22,6 +22,7 @@ import {
   type Fonts,
 } from './components/Preferences';
 import { editorActions } from './components/editor-actions';
+import { openMath } from './lib/math-nodes';
 import { insertDiagram, pickFile } from './lib/extra-nodes';
 import './workspace.css';
 import { version as appVersion } from '../package.json';
@@ -673,7 +674,7 @@ function NotesWorkspace({
     setStats(await request<Record<string, number>>({ op: 'stats' }));
   }
   const beforeClose = useCallback(async () => {
-    if (writing.current || document.querySelector('.print-source,.diagram-label')) return false;
+    if (writing.current || document.querySelector('.print-source,.diagram-label,.math-dialog[open]')) return false;
     if (draft && !confirmDiscard()) return false;
     try {
       await queue.flush();
@@ -941,6 +942,7 @@ function NotesWorkspace({
   // The first key can arrive as soon as the empty workspace becomes visible.
   // Keep one listener and read the current committed state, including loaded.
   const hotkeys = useEffectEvent((event: KeyboardEvent) => {
+    if (document.querySelector('.math-dialog[open]')) return;
     if (event.isComposing || event.keyCode === 229) return;
     if (busyPeer) return;
     if (draft) {
@@ -1819,6 +1821,7 @@ function NotesWorkspace({
                 disabled: !native,
                 run: () => editor && void pickFile(editor).catch(report),
               },
+              { label: t('Math', 'Toán học'), icon: Sigma, run: () => editor && openMath(editor) },
               { label: t('Diagram', 'Sơ đồ'), icon: Workflow, run: () => editor && insertDiagram(editor) },
               {
                 label: t('Image…', 'Hình ảnh…'),

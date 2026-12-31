@@ -16,7 +16,6 @@
 .diagram-block.editing .diagram-stage {
   touch-action: none;
   cursor: default;
-  outline: 1px solid var(--border);
   background: radial-gradient(var(--border) 0.9px, transparent 1px) 0 0/16px 16px;
 }
 .diagram-stage:not([data-tool='select']) {
@@ -45,32 +44,35 @@
 }
 .diagram-block.editing.expanded {
   position: fixed;
-  inset: calc(var(--chrome-height) + 56px) 12px 12px;
+  inset: var(--chrome-height) 12px 12px;
   z-index: 52;
   background: var(--raised);
-  padding: 18px;
+  padding: 0 16px 16px;
   overflow: auto;
   margin: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
-.rich-editor:has(.diagram-block.expanded) .diagram-portal {
-  position: fixed;
-  top: var(--chrome-height);
-  left: 12px;
-  right: 12px;
-  z-index: 54;
-}
-.diagram-portal:empty,
-.rich-editor:has(.diagram-tools) > .editor-toolbar {
-  display: none;
-}
-.diagram-portal {
-  position: relative;
-  z-index: 19;
+.diagram-block.editing {
+  outline: 1px solid var(--border);
+  border-radius: 9px;
   background: var(--raised);
 }
+.diagram-block.editing .diagram-stage {
+  border-radius: 0 0 9px 9px;
+}
+.diagram-popup.above {
+  top: auto;
+  bottom: 100%;
+}
 .diagram-tools {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--raised);
+  color: var(--text);
+  font: 400 var(--p-font-size)/1.4 var(--p-font-family, system-ui);
+  border-radius: 9px 9px 0 0;
   display: flex;
   align-items: center;
   gap: 3px;

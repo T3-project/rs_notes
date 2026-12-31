@@ -1,6 +1,6 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { createPortal } from 'react-dom';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   Check,
   Expand,
@@ -128,7 +128,47 @@ export default function Diagram({
   const chosen = items.filter((o) => ids.has(o.id)),
     first = chosen[0];
   const height = active ? Math.max(300, sceneHeight(items) + 130) : sceneHeight(items);
-  const portal = editor.view.dom.closest('.rich-editor')?.querySelector('.diagram-portal');
+  const previousTop = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const canvas = stage.current;
+    if (!active || !canvas || previousTop.current === null) return;
+    const scroll = canvas.closest<HTMLElement>('.editor-page-scroll');
+    const scale = canvas.getBoundingClientRect().width / canvas.offsetWidth;
+    if (scroll && scale) {
+      // Keep the initial pointer over the same shape as the tools become visible.
+      const top = previousTop.current;
+      const delta = canvas.getBoundingClientRect().top - top;
+      scroll.scrollTop += Math.min(delta, Math.max(0, top - scroll.getBoundingClientRect().top)) / scale;
+      const rect = canvas.getBoundingClientRect();
+      if (drag.current) drag.current.origin.y -= ((rect.top - top) * WIDTH) / rect.width;
+    }
+    previousTop.current = null;
+  }, [active]);
+  useLayoutEffect(() => {
+    const bar = tools.current;
+    const popup = bar?.querySelector<HTMLElement>('.diagram-popup');
+    const scroll = bar?.closest<HTMLElement>('.diagram-block.expanded,.editor-page-scroll');
+    if (!bar || !popup || !scroll) return;
+    const fit = () => {
+      const bounds = bar.getBoundingClientRect(),
+        frame = scroll.getBoundingClientRect();
+      const scale = bounds.width / bar.offsetWidth || 1;
+      const below = (frame.bottom - bounds.bottom) / scale;
+      const above = (bounds.top - frame.top) / scale;
+      const opensAbove = below < Math.min(popup.scrollHeight, 460) && above > below;
+      popup.classList.toggle('above', opensAbove);
+      popup.style.maxHeight = Math.max(80, Math.min(460, (opensAbove ? above : below) - 8)) + 'px';
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroll);
+    observer.observe(bar);
+    fit();
+    scroll.addEventListener('scroll', fit);
+    return () => {
+      observer.disconnect();
+      scroll.removeEventListener('scroll', fit);
+    };
+  }, [panel, large]);
   const commit = (next: Shape[], record = true) => {
     if (!editor.isEditable || editor.isDestroyed) return;
     if (record) {
@@ -219,6 +259,7 @@ export default function Diagram({
   };
   const showMenu = (x: number, y: number, hit?: Shape, part?: string) => {
     if (!editor.isEditable || edit || drag.current) return;
+    if (!active) previousTop.current = stage.current!.getBoundingClientRect().top;
     setActive(true);
     setPanel('');
     setTool('select');
@@ -258,7 +299,7 @@ export default function Diagram({
       const target = e.target as HTMLElement;
       if (target.closest('.diagram-context')) return;
       if (
-        !target.closest('.diagram-stage, .diagram-portal, .diagram-label, .diagram-popup') ||
+        !target.closest('.diagram-stage, .diagram-tools, .diagram-label') ||
         (target.closest('.diagram-stage') && !stage.current?.contains(target))
       )
         exit();
@@ -321,6 +362,7 @@ export default function Diagram({
     if (!editor.isEditable || e.button !== 0 || edit) return;
     e.preventDefault();
     e.stopPropagation();
+    if (!active) previousTop.current = stage.current!.getBoundingClientRect().top;
     setActive(true);
     setPanel('');
     stage.current!.focus({ preventScroll: true });
@@ -606,6 +648,10 @@ export default function Diagram({
   const controls = (
     <div
       ref={tools}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       className="diagram-tools"
       role="toolbar"
       aria-label={t('Diagram tools', 'Công cụ sơ đồ')}
@@ -806,16 +852,7 @@ export default function Diagram({
       contentEditable={false}
     >
       {contextMenu}
-      {active && portal && createPortal(controls, portal)}
-      {active && tool !== 'select' && (
-        <div className="draw-hint">
-          {tool === 'link'
-            ? t('Click a destination · Esc to cancel', 'Bấm vào đích · Esc để hủy')
-            : tool === 'Arrow'
-              ? t('Drag between two ports', 'Kéo giữa hai điểm nối')
-              : shapeName(tool) + ' · ' + t('Click or drag to place', 'Bấm hoặc kéo để đặt hình')}
-        </div>
-      )}
+      {active && controls}
       <div
         ref={stage}
         className="diagram-stage"
@@ -863,6 +900,15 @@ export default function Diagram({
           if (s && editor.isEditable) setEdit(s);
         }}
       >
+        {active && tool !== 'select' && (
+          <div className="draw-hint">
+            {tool === 'link'
+              ? t('Click a destination · Esc to cancel', 'Bấm vào đích · Esc để hủy')
+              : tool === 'Arrow'
+                ? t('Drag between two ports', 'Kéo giữa hai điểm nối')
+                : shapeName(tool) + ' · ' + t('Click or drag to place', 'Bấm hoặc kéo để đặt hình')}
+          </div>
+        )}
         <div
           className="diagram-svg"
           dangerouslySetInnerHTML={{ __html: diagramSVG({ version: 1, items }, 0, height) }}

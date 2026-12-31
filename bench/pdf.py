@@ -46,6 +46,8 @@ def fixture(home):
              dict(type='noteLink', attrs={'id': ids[1], 'label': 'đến trang sau'})),
         node('taskList', node('taskItem', para('Hoàn tất'), attrs={'checked': True})),
         node('paragraph', dict(type='fileLink', attrs={'id': '', 'label': 'Tài liệu.pdf'})),
+        node('paragraph', text('Công thức '), dict(type='mathInline', attrs={'latex': r'x^2 + y^2'})),
+        dict(type='mathBlock', attrs={'latex': r'\frac{12345}{6789}'}),
         dict(type='diagram', attrs={'scene': {'version': 1, 'items': boxes}}),
         node('table', node('tableRow', node('tableHeader', para('Mục')),
                            node('tableHeader', para('Diễn giải'))), *rows),
@@ -77,6 +79,7 @@ def verify(path, merged=False):
     assert text.count('Diễn giải') > 1
     for label in ['Tiếng Việt có dấu', 'Hoàn tất', 'longCode_', 'Ảnh nguyên bản', 'Kết thúc phần một']:
         assert label in text, label
+    assert '12345' in text and '6789' in text and r'\frac' not in text
     for label in ['Tài liệu.pdf', 'Điểm đầu', 'Điểm cuối']:
         assert label in text, label
     assert 'example.org' in check_output(['pdfinfo', '-url', path]).decode()

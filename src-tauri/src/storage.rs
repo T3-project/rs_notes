@@ -175,6 +175,7 @@ fn check_children(kind: &str, v: &Value) -> Result<()> {
                 | "codeBlock"
                 | "horizontalRule"
                 | "diagram"
+                | "mathBlock"
                 | "table"
         )
     };
@@ -201,7 +202,7 @@ fn check_children(kind: &str, v: &Value) -> Result<()> {
             "heading" | "paragraph" => {
                 matches!(
                     name,
-                    "text" | "noteLink" | "fileLink" | "noteImage" | "hardBreak"
+                    "text" | "noteLink" | "fileLink" | "mathInline" | "noteImage" | "hardBreak"
                 )
             }
             "codeBlock" => name == "text" && child["marks"].as_array().is_none_or(Vec::is_empty),
@@ -259,6 +260,19 @@ fn derive(v: &Value, d: &mut Derived, depth: u8) -> Result<()> {
             d.text.push_str(string(&a["label"])?);
         }
         "diagram" => workspace::diagram(a, d)?,
+        "mathInline" | "mathBlock" => {
+            let latex = string(&a["latex"])?;
+            if latex.trim().is_empty()
+                || latex.encode_utf16().count() > 4096
+                || latex.contains('\0')
+            {
+                return Err("Invalid formula".into());
+            }
+            d.text.push_str(latex);
+            if ty == "mathBlock" {
+                d.text.push('\n');
+            }
+        }
         "fileLink" => {
             let label = string(&a["label"])?;
             if label.is_empty() || label.contains(['/', '\\']) {

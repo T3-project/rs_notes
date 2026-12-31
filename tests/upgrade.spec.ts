@@ -58,7 +58,9 @@ test('folder templates store rich content and expand date and cursor only on cre
   await expect(page.locator('.moc-document')).toHaveText('Đầu ABC cuối');
 });
 
-test('diagrams switch toolbars, support selecting, labeling, moving and persist', async ({ page }) => {
+test('diagrams keep their toolbar immediately above the canvas, support selecting, labeling, moving and persist', async ({
+  page,
+}) => {
   await page.keyboard.press('Control+n');
   await page.locator('.editor-title').fill('Sơ đồ thử');
   await page.locator('.moc-document').click();
@@ -67,6 +69,17 @@ test('diagrams switch toolbars, support selecting, labeling, moving and persist'
   await expect(stage).toBeVisible();
   const toolbar = page.locator('.diagram-tools');
   await expect(toolbar).toBeVisible();
+  await expect(page.getByRole('toolbar', { name: 'Định dạng ghi chú' })).toBeVisible();
+  await expect(page.locator('.diagram-block .diagram-tools + .diagram-stage')).toBeVisible();
+  await expect
+    .poll(async () =>
+      Math.abs(
+        await stage.evaluate(
+          (el) => el.getBoundingClientRect().top - el.previousElementSibling!.getBoundingClientRect().bottom
+        )
+      )
+    )
+    .toBeLessThan(2);
   await toolbar.getByRole('button', { name: 'Hình', exact: true }).click();
   await toolbar.getByRole('button', { name: 'Chữ nhật', exact: true }).click();
   await stage.click({ position: { x: 120, y: 110 } });
@@ -98,6 +111,18 @@ test('settings detach and return to the same section', async ({ page }) => {
   const settings = await popup;
   await expect(nav).toHaveCount(0);
   await expect(settings.locator('.preferences button[aria-current=page]')).toHaveText('Phông chữ');
-  await settings.getByRole('button', { name: 'Gắn lại cài đặt' }).click();
+  const closed = settings.waitForEvent('close');
+  // Docking calls window.close() synchronously, sometimes before Chromium acknowledges the click.
+  try {
+    await settings.getByRole('button', { name: 'Gắn lại cài đặt' }).click();
+  } catch (error) {
+    if (
+      !settings.isClosed() ||
+      !(error instanceof Error) ||
+      !error.message.includes('Target page, context or browser has been closed')
+    )
+      throw error;
+  }
+  await closed;
   await expect(nav.getByRole('button', { name: 'Phông chữ' })).toHaveAttribute('aria-current', 'page');
 });

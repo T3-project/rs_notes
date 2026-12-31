@@ -1,3 +1,4 @@
+import { isMath } from './math-nodes';
 import { palette } from './palette';
 import { diagramText } from './diagram';
 import { t } from './i18n';
@@ -6,6 +7,7 @@ import type { JSONContent } from '@tiptap/core';
 /** Plain text is derived from the document, never from untrusted HTML. */
 export function docToPlainText(content: JSONContent): string {
   const walk = (node: JSONContent): string => {
+    if (isMath(node.type)) return node.attrs?.latex ?? '';
     if(node.type==='diagram')return diagramText(node.attrs?.scene);
     if (node.type === 'noteLink'||node.type==='fileLink') return node.attrs?.label ?? '';
     if (node.type === 'noteImage') return node.attrs?.caption ?? '';
@@ -74,12 +76,13 @@ function escapeText(text: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/([\\`*_[\]{}#!|~])/g, '\\$1')
+    .replace(/([\\`*_[\]{}#!|~$])/g, '\\$1')
     .replace(/^(\s*\d+)[.)](?=\s)/gm, '$1\\.')
     .replace(/^(\s*)[-+](?=\s)/gm, '$1\\-');
 }
 
 function inline(node: JSONContent): string {
+  if (node.type === 'mathInline') return '$' + node.attrs!.latex + '$';
   if (node.type === 'hardBreak') return '  \n';
   if(node.type==='fileLink')return escapeText(node.attrs!.label);
   if (node.type === 'noteLink')
@@ -148,6 +151,7 @@ function wrapInline(text: string, mark: string): string {
 }
 
 function renderBlock(node: JSONContent): string {
+  if (node.type === 'mathBlock') return '$$\n' + node.attrs!.latex + '\n$$';
   if(node.type==='diagram')return escapeText(diagramText(node.attrs?.scene));
   const children = node.content ?? [];
   switch (node.type) {

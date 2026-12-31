@@ -35,6 +35,16 @@ describe('validateRichDocument', () => {
     ))).not.toThrow();
   });
 
+  it('checks formula placement and rejects empty or oversized LaTeX in backups', () => {
+    const inline = { type: 'mathInline', attrs: { latex: 'x' } };
+    const block = { type: 'mathBlock', attrs: { latex: 'y' } };
+    expect(() => validateRichDocument(doc({ type: 'paragraph', content: [inline] }, block))).not.toThrow();
+    expect(() => validateRichDocument(doc(inline))).toThrow();
+    expect(() => validateRichDocument(doc({ type: 'paragraph', content: [block] }))).toThrow();
+    for (const latex of ['', ' ', 'x'.repeat(4097), null])
+      expect(() => validateRichDocument(doc({ type: 'mathBlock', attrs: { latex } }))).toThrow();
+  });
+
   it('rejects bare text as the root and directly under the document', () => {
     expect(() => validateRichDocument({ type: 'text', text: 'Sai cấu trúc' })).toThrow('Invalid note structure');
     expect(() => validateRichDocument(doc({ type: 'text', text: 'Sai cấu trúc' }))).toThrow('Invalid note structure');

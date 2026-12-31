@@ -88,7 +88,7 @@ export function fromTemplate(item: Draft, tags: string[], date = new Date()) {
     }
     if (n.type === 'doc') return [{ ...n, content: n.content?.flatMap(visit) }];
     if (
-      ['hardBreak', 'noteLink', 'fileLink', 'noteImage', 'diagram', 'horizontalRule'].includes(n.type ?? '')
+      ['hardBreak', 'noteLink', 'fileLink', 'noteImage', 'diagram', 'mathInline', 'mathBlock', 'horizontalRule'].includes(n.type ?? '')
     ) {
       pos++;
       return [n];

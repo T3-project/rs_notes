@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { LibraryInfo, NoteDocument } from '../types';
 import type { PrintOptions } from '../components/ExportPanel';
+import { isMath } from './math-nodes';
 import { diagramSVG } from './diagram-svg';
 import { sceneHeight } from './diagram';
 import { palette } from './palette';
@@ -38,6 +39,13 @@ export async function renderNote(
   };
   const block = async (n: JSONContent): Promise<HTMLElement> => {
     const a = n.attrs ?? {};
+    if (isMath(n.type)) {
+      const display = n.type === 'mathBlock';
+      const formula = el(display ? 'div' : 'span');
+      const { renderFormula } = await import('./math-render');
+      renderFormula(formula, a.latex, display);
+      return formula;
+    }
     if(n.type==='fileLink')return el('span',a.label);
     if(n.type==='diagram'){
       const section=el('div');

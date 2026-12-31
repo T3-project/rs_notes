@@ -112,17 +112,17 @@
 .editor-compact-options { display: none; }
 
 /* Collapse groups by available editor width. Aa exposes the secondary commands. */
-@container (max-width: 660px) {
+@container (max-width: 772px) {
   .editor-toolbar .editor-history-tools { display: none; }
   .editor-toolbar { gap: 4px; padding-inline: 8px; }
   .editor-tools-group { gap: 1px; }
 }
-@container (max-width: 548px) {
+@container (max-width: 643px) {
   .editor-toolbar .editor-list-secondary, .editor-toolbar .editor-insert-secondary { display: none; }
   .editor-toolbar .editor-compact-options { display: block; }
   .editor-toolbar .editor-tool:not(.editor-format-trigger) { width: 28px; }
 }
-@container (max-width: 410px) {
+@container (max-width: 482px) {
   .editor-toolbar .editor-type-inline { display: none; }
   .editor-toolbar { gap: 2px; padding-inline: 4px; }
   .editor-tools-group + .editor-tools-group::before { margin-right: 2px; }
