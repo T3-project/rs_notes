@@ -10,9 +10,7 @@ import {
   readTemplate,
   fromTemplate,
   blankTemplate,
-  confirmDiscard,
   type Template,
-  type Draft,
 } from './lib/workspace';
 import {
   PreferencesPane,
@@ -317,10 +315,7 @@ function NotesWorkspace({
   const [section, setSection] = useState(startup.get('settings') || 'general');
   const [foldersExpanded, expandFolders] = useState(true);
   const [busyPeer, setBusyPeer] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(null);
   const activeEditor = useRef<Editor | null>(null);
-  const templateEditor = useRef<Editor | null>(null);
-  const [templates, setTemplates] = useState<Template[]>([]);
   const pendingCursor = useRef<{ id: string; pos?: number } | null>(null);
   const [tagsOpen, setTagsOpen] = useState(true);
   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
@@ -502,7 +497,11 @@ function NotesWorkspace({
   const criteria = useMemo(() => ({ view, sort, filters, query }), [view, sort, filters, query]);
   const {
     info: workspace,
-    selected,
+    selected: current,
+    templates,
+    refreshTemplates,
+    openTemplate,
+    activeTemplate,
     saveStatus,
     saveError,
     queue,
@@ -522,6 +521,7 @@ function NotesWorkspace({
     loaded,
     open,
   } = useLibrary(criteria, notesScroller, viewport.height, rowHeight, onWindowError);
+  const selected = current?.template ? undefined : current;
   const folderNames = useMemo(
     () => new Map(workspace.folders.map((f) => [f.id, f.name])),
     [workspace.folders]
@@ -580,13 +580,12 @@ function NotesWorkspace({
   const prefsWrite = useRef(Promise.resolve());
   const lastPrefs = useRef<Record<string, unknown> | null>(null);
   const receiving = useRef<Record<string, unknown>>({});
-  const refreshTemplates = () => request<Template[]>({ op: 'templates' }).then(setTemplates).catch(report);
   useEffect(() => {
     if (started) {
       void refreshTemplates();
       if (native) void task('ready').catch(report);
     }
-  }, [started]);
+  }, [started, refreshTemplates]);
   useLayoutEffect(() => {
     if (!started || !zoomReady) return;
     const value = {
@@ -654,14 +653,14 @@ function NotesWorkspace({
   // Focus in the same commit as the keyed editor. A deferred focus can
   // steal the caret back after the user has already started typing below.
   useLayoutEffect(() => {
-    if (!selected || focusId.current !== selected.id) return;
+    if (operationBusy || !current || focusId.current !== current.id) return;
     focusId.current = '';
     const el = document.querySelector<HTMLElement & { editor?: import('@tiptap/core').Editor }>(
       '.editor-title'
     );
     el?.focus();
     if (el?.textContent) el.editor?.commands.selectAll();
-  }, [selected]);
+  }, [current, operationBusy]);
   useEffect(() => {
     if (modal?.type === 'delete')
       void request<number>({ op: 'affected', ids: [...modal.ids] })
@@ -675,7 +674,6 @@ function NotesWorkspace({
   }
   const beforeClose = useCallback(async () => {
     if (writing.current || document.querySelector('.print-source,.diagram-label,.math-dialog[open]')) return false;
-    if (draft && !confirmDiscard()) return false;
     try {
       await queue.flush();
       await prefsWrite.current;
@@ -684,7 +682,7 @@ function NotesWorkspace({
       setToast({ message: t('Retry before closing', 'Hãy thử lưu lại trước khi đóng') });
       return false;
     }
-  }, [queue, draft]);
+  }, [queue]);
   const applyChange = useEffectEvent(({ op, value }: { op: string; value: Record<string, any> }) => {
     if (op === 'preferences') {
       if (!value) return;
@@ -706,14 +704,14 @@ function NotesWorkspace({
       if ('folders' in value) setFoldersOpen(value.folders);
     } else {
       if (['saveTemplate', 'deleteTemplate', 'removeFolder', 'import'].includes(op)) void refreshTemplates();
-      if (!detached) reload(true);
+      if (!detached && op !== 'saveTemplate' && op !== 'deleteTemplate') reload(true);
     }
   });
   const preparePeer = useEffectEvent(async (token: string) => {
     setBusyPeer(true);
     let ok = false;
     try {
-      ok = !draft && (await beforeClose());
+      ok = await beforeClose();
     } catch {
       ok = false;
     }
@@ -799,7 +797,7 @@ function NotesWorkspace({
       const result = await request(r);
       if (r.op === 'delete') setToast(null);
       setModal(null);
-      if (r.op === 'removeFolder') void refreshTemplates();
+      if (r.op === 'removeFolder') await refreshTemplates();
       reload(r.op === 'pin' || r.op === 'assign' || r.op === 'tag');
       if (r.op === 'archive' || r.op === 'delete' || r.op === 'removeFolder') {
         setTimeout(() => {
@@ -945,13 +943,6 @@ function NotesWorkspace({
     if (document.querySelector('.math-dialog[open]')) return;
     if (event.isComposing || event.keyCode === 229) return;
     if (busyPeer) return;
-    if (draft) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        saveTemplate();
-      }
-      return;
-    }
     if (writing.current || modal || popup || !started || !loaded) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') event.preventDefault();
       return;
@@ -1133,34 +1124,70 @@ function NotesWorkspace({
     { label: t('Sort by title', 'Sắp xếp theo tên'), run: () => setSort('title') },
     ...commonActions,
   ];
-  const currentFolder = view.startsWith('folder:') ? view.slice(7) : QUICK;
-  const editTemplate = (folderId: string, item?: Template) =>
+  const currentFolder = current?.template
+    ? current.folderId
+    : view.startsWith('folder:') ? view.slice(7) : QUICK;
+  // Commands run after flushing. A menu can still hold the revision from before that flush.
+  const loadTemplate = async (item: Template) => {
+    const active = activeTemplate();
+    return active?.id === item.id ? active : readTemplate(item);
+  };
+  const editTemplate = (folderId: string, item?: Template, copyId?: string) =>
     void run(async () => {
-      setDraft(item ? await readTemplate(item) : blankTemplate(folderId));
+      const draft = item ? await loadTemplate(item) : blankTemplate(folderId);
+      if (copyId) {
+        const { note } = await getNote(copyId);
+        draft.title = note.title;
+        draft.content = note.content;
+      }
+      if (!item) focusId.current = draft.id;
+      if (!(await openTemplate(draft, !!copyId))) {
+        focusId.current = '';
+        return;
+      }
       setListRequested(false);
     });
-  const saveTemplate = () => {
-    if (!draft || !draft.name.trim()) return;
-    const item = {
-      ...draft,
-      name: draft.name.trim(),
-      content: templateEditor.current?.getJSON() ?? draft.content,
-    };
-    void run(async () => {
-      await request({ op: 'saveTemplate', item });
-      setDraft(null);
-      await refreshTemplates();
-    });
-  };
   const useTemplate = (item: Template) =>
     void run(async () => {
-      const { note, cursor } = fromTemplate(await readTemplate(item), filters.tags);
+      const { note, cursor } = fromTemplate(await loadTemplate(item), filters.tags);
       await request({ op: 'create', note });
       pendingCursor.current = { id: note.id, pos: cursor };
       changeView(('folder:' + item.folderId) as View, { tags: filters.tags });
       reveal(note.id);
       setListRequested(false);
     });
+  const deleteTemplate = (item: Template) => {
+    if (!window.confirm(t('Delete template ', 'Xóa mẫu ') + item.name + '?')) return;
+    void run(async () => {
+      const active = activeTemplate();
+      const editing = active?.id === item.id;
+      if (!editing && native && (await task<boolean>('focusExisting', { id: item.id }))) return;
+      await request({ op: 'deleteTemplate', id: item.id, revision: editing ? active.revision : item.revision });
+      if (editing) reveal();
+      await refreshTemplates();
+    });
+  };
+  const finishTemplate = () => void run(async () => reveal());
+  const showTemplateMenu = (event: React.MouseEvent<HTMLElement>) => {
+    const item = activeTemplate();
+    if (!item) return;
+    openActions(event, t('Template', 'Mẫu'), [
+      {
+        label: t('New note from this template', 'Tạo ghi chú từ mẫu này'),
+        icon: FilePlus,
+        disabled: !item.revision && !queue.pending,
+        run: () => useTemplate(item),
+      },
+      ...['date', 'time', 'cursor'].map((key) => ({
+        label: '{{' + key + '}}',
+        run: () => activeEditor.current?.chain().focus().insertContent('{{' + key + '}}').run(),
+      })),
+      { group: true, label: t('Close template', 'Đóng mẫu'), run: finishTemplate },
+      ...(item.revision || queue.pending
+        ? [{ label: t('Delete template', 'Xóa mẫu'), danger: true, run: () => deleteTemplate(item) }]
+        : []),
+    ]);
+  };
   const templateActions = (id: string): Action[] => {
     const list = templates.filter((v) => v.folderId === id);
     const choices = (fn: (item: Template) => void): Action[] =>
@@ -1183,13 +1210,7 @@ function NotesWorkspace({
           {
             label: t('Delete', 'Xóa'),
             disabled: !list.length,
-            children: choices((item) => {
-              if (window.confirm(t('Delete template ', 'Xóa mẫu ') + item.name + '?'))
-                void run(async () => {
-                  await request({ op: 'deleteTemplate', id: item.id, revision: item.revision });
-                  await refreshTemplates();
-                });
-            }),
+            children: choices(deleteTemplate),
           },
         ],
       },
@@ -1486,13 +1507,19 @@ function NotesWorkspace({
         },
         { label: t('Archive', 'Lưu trữ'), icon: Archive, run: () => archiveNotes(keys) }
       );
-      if (!group)
+      if (!group) {
+        actions.push({
+          label: t('Save a copy as template', 'Lưu bản sao làm mẫu'),
+          icon: FileText,
+          run: () => editTemplate(note.folderId, undefined, note.id),
+        });
         actions.unshift({
           label: t('Rename', 'Đổi tên'),
           shortcut: 'F2',
           icon: Pencil,
           run: () => rename(note.id),
         });
+      }
     } else
       actions.push({
         label: t('Unarchive', 'Lấy ra khỏi kho'),
@@ -1565,7 +1592,7 @@ function NotesWorkspace({
         {notification}
       </WindowFrame>
     );
-  const folderOfSelected = workspace.folders.find((f) => f.id === selected?.folderId);
+  const editorFolder = workspace.folders.find((f) => f.id === current?.folderId);
   const focusButton = (
     <IconButton
       className="note-focus-button"
@@ -1734,6 +1761,11 @@ function NotesWorkspace({
         )}
         <span className="sr-only">{saveLabel}</span>
       </span>
+      {current?.template && (
+        <IconButton label={t('Close template', 'Đóng mẫu')} onClick={finishTemplate}>
+          <X size={17} />
+        </IconButton>
+      )}
       {selected && !selected.archivedAt && (
         <IconButton
           label={
@@ -1752,10 +1784,13 @@ function NotesWorkspace({
         </IconButton>
       )}
       <IconButton
-        label={t('Note actions', 'Thao tác ghi chú')}
+        label={current?.template ? t('Template actions', 'Thao tác mẫu') : t('Note actions', 'Thao tác ghi chú')}
         aria-haspopup="menu"
-        disabled={!selected}
-        onClick={(event) => selected && showNoteMenu(event, selected)}
+        disabled={!current}
+        onClick={(event) => {
+          if (current?.template) showTemplateMenu(event);
+          else if (selected) showNoteMenu(event, selected);
+        }}
       >
         <MoreHorizontal size={21} />
       </IconButton>
@@ -1929,8 +1964,6 @@ function NotesWorkspace({
         inert={operationBusy || busyPeer}
         aria-busy={operationBusy}
         data-detached={detached}
-        data-draft={!!draft}
-        data-gear={panels.gearRight ? 'right' : 'left'}
         onContextMenu={(event) => {
           if (
             modal ||
@@ -1943,6 +1976,7 @@ function NotesWorkspace({
           if (target.closest('.notes-panel'))
             return openActions(event, t('Note list', 'Danh sách ghi chú'), listActions);
           const editor = target.closest('.editor-panel');
+          if (editor && current?.template) return showTemplateMenu(event);
           if (editor && selected) return showNoteMenu(event, selected);
           openActions(event, 'Notes', commonActions);
         }}
@@ -1961,8 +1995,7 @@ function NotesWorkspace({
         >
           <div className="document-navigation">
             <WindowControls side="left" />
-            {!detached && !draft && !modal && menuBar}
-            {draft && <strong>{t('Editing template', 'Đang sửa mẫu')}</strong>}
+            {!detached && !modal && menuBar}
             {folderButton}
             {narrow && !focus && (
               <IconButton
@@ -2463,89 +2496,9 @@ function NotesWorkspace({
               </button>
             </div>
           )}
-          {draft ? (
+          {current ? (
             <>
-              <form
-                className="template-meta"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  saveTemplate();
-                }}
-              >
-                <strong>{folderNames.get(draft.folderId)}</strong>
-                <input
-                  required
-                  maxLength={64}
-                  aria-label={t('Template name', 'Tên mẫu')}
-                  placeholder={t('Template name', 'Tên mẫu')}
-                  value={draft.name}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-                {!draft.revision && selected && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraft({
-                        ...draft,
-                        title: selected.title,
-                        content: structuredClone(selected.content),
-                      });
-                      templateEditor.current?.commands.setContent(selected.content);
-                    }}
-                  >
-                    {t('Use current note', 'Lấy bài hiện tại')}
-                  </button>
-                )}
-                {['date', 'time', 'cursor'].map((v) => (
-                  <button
-                    type="button"
-                    key={v}
-                    onClick={() =>
-                      templateEditor.current
-                        ?.chain()
-                        .focus()
-                        .insertContent('{{' + v + '}}')
-                        .run()
-                    }
-                  >
-                    {'{{' + v + '}}'}
-                  </button>
-                ))}
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (confirmDiscard()) setDraft(null);
-                  }}
-                >
-                  {t('Cancel', 'Hủy')}
-                </Button>
-                <Button type="submit" disabled={!draft.name.trim()} variant="primary">
-                  {t('Save', 'Lưu')}
-                </Button>
-              </form>
-              <RichEditor
-                key={draft.id + ':' + (draft.content === selected?.content ? 'copy' : 'draft')}
-                noteId={draft.id}
-                title={draft.title}
-                content={draft.content}
-                onReady={(e) => (templateEditor.current = e)}
-                onTitleChange={(title) => setDraft((v) => v && { ...v, title })}
-                onChange={() => {}}
-                tools={{
-                  notes,
-                  folders: folderNames,
-                  warn: onWindowError,
-                  menu: openActions,
-                  backlinks: [],
-                  open: () => {},
-                  openWindow,
-                  create: () => undefined,
-                }}
-              />
-            </>
-          ) : selected ? (
-            <>
-              {selected.archivedAt && (
+              {selected?.archivedAt && (
                 <div className="trash-banner">
                   <Archive size={15} />
                   <span>{multiple ? countLabel : t('Read-only archive', 'Kho lưu trữ · Chỉ đọc')}</span>
@@ -2562,35 +2515,34 @@ function NotesWorkspace({
                     {focusButton}
                   </>
                 }
-                key={selected.id}
+                key={current.id}
                 onReady={(editor) => {
                   activeEditor.current = editor;
-                  if (editor && pendingCursor.current?.id === selected.id) {
+                  if (editor && pendingCursor.current?.id === current.id) {
                     const { pos } = pendingCursor.current;
                     pendingCursor.current = null;
                     editor.commands.focus(pos ?? 'end');
                   }
                 }}
-                noteId={selected.id}
-                content={selected.content}
-                title={selected.title}
-                editable={!selected.archivedAt}
-                tags={
+                noteId={current.id}
+                content={current.content}
+                title={current.title}
+                editable={!current.archivedAt}
+                tags={selected && (
                   <div className="note-tags">
-                    {selected.tagIds
+                    {current.tagIds
                       .filter((id) => tagsById.has(id))
                       .map((id) => tagButton(tagsById.get(id)!, selected))}
-                    {!selected.archivedAt && (
+                    {!current.archivedAt && (
                       <button
                         aria-label={t('Assign tags', 'Gắn thẻ')}
-                        onClick={(e) => openActions(e, t('Tags', 'Thẻ'), assignTags(new Set([selected.id])))}
+                        onClick={(e) => openActions(e, t('Tags', 'Thẻ'), assignTags(new Set([current.id])))}
                       >
                         <Tags size={14} /> +
                       </button>
                     )}
                   </div>
-                }
-
+                )}
                 tools={{
                   notes,
                   folders: folderNames,
@@ -2600,42 +2552,55 @@ function NotesWorkspace({
                   openWindow,
                   backlinks,
                   create: (title) => {
-                    const note = { ...newNote(selected.folderId), title, tagIds: [...filters.tags] };
+                    const note = { ...newNote(current.folderId), title, tagIds: [...filters.tags] };
                     void request({ op: 'create', note })
                       .then(() => reload())
                       .catch(report);
                     return note;
                   },
                 }}
-                onTitleChange={(title) => edit(selected.id, { title })}
-                onChange={(content) => edit(selected.id, { content })}
+                onTitleChange={(title) => edit(current.id, { title })}
+                onChange={(content) => edit(current.id, { content })}
                 meta={
                   <>
-                    <span className="editor-location" data-hint-folder={selected.folderId}>
-                      <FolderIcon id={folderIcons[selected.folderId]} size={15} />
-                      {folderOfSelected?.name}
+                    <span className="editor-location" data-hint-folder={current.folderId}>
+                      <FolderIcon id={folderIcons[current.folderId]} size={15} />
+                      {editorFolder?.name}
                     </span>
-                    <span>·</span>
-                    <span
-                      data-hint-text={
-                        t('Created ', 'Ngày tạo ') +
-                        creationTime(selected.createdAt) +
-                        ' · ' +
-                        t('Modified ', 'Chỉnh sửa ') +
-                        creationTime(selected.updatedAt)
-                      }
-                    >
-                      {new Date(selected.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), {
-                        day: 'numeric',
-                        month: 'long',
-                        year: 'numeric',
-                      })}
-                    </span>
-                    <span>·</span>
-                    {new Date(selected.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {current.template ? (
+                      <button
+                        type="button"
+                        className="template-badge"
+                        aria-haspopup="menu"
+                        onClick={showTemplateMenu}
+                      >
+                        <FileText size={13} /> {t('Template', 'Mẫu')} <ChevronDown size={12} />
+                      </button>
+                    ) : (
+                      <>
+                        <span>·</span>
+                        <span
+                          data-hint-text={
+                            t('Created ', 'Ngày tạo ') +
+                            creationTime(current.createdAt) +
+                            ' · ' +
+                            t('Modified ', 'Chỉnh sửa ') +
+                            creationTime(current.updatedAt)
+                          }
+                        >
+                          {new Date(current.updatedAt).toLocaleDateString(t('en-US', 'vi-VN'), {
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric',
+                          })}
+                        </span>
+                        <span>·</span>
+                        {new Date(current.updatedAt).toLocaleTimeString(t('en-US', 'vi-VN'), {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </>
+                    )}
                   </>
                 }
               />
@@ -2664,7 +2629,6 @@ function NotesWorkspace({
           )}
         </main>
 
-        {showNotes && settingsButton}
         {popup && <ActionMenu popup={popup} close={closePopup} />}
         {modal?.type === 'search' && (
           <Dialog title={t('Advanced search', 'Tìm kiếm nâng cao')} onClose={() => setModal(null)}>

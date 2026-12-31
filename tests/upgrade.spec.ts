@@ -43,19 +43,123 @@ test('folder templates store rich content and expand date and cursor only on cre
   await folder.click({ button: 'right' });
   await item('Mẫu').click();
   await item('Thêm mẫu…').click();
-  await page.getByLabel('Tên mẫu').fill('Mẫu họp');
+  const cards = page.locator('.note-card');
+  const count = await cards.count();
+  const total = await page.locator('.list-heading p').first().innerText();
+  await expect(page.locator('.template-badge')).toBeVisible();
+  await expect(page.getByLabel('Tên mẫu')).toHaveCount(0);
+  await expect(page.locator('.editor-title')).toBeFocused();
+  await expect(page.locator('.folder-panel')).toBeVisible();
+  await expect(page.locator('.note-card.selected')).toHaveCount(0);
   await page.locator('.editor-title').fill('Họp {{date}}');
   await page.locator('.moc-document').fill('Đầu {{cursor}} cuối');
-  await page.locator('.template-meta').getByRole('button', { name: 'Lưu' }).click();
-  await expect(page.locator('.template-meta')).toHaveCount(0);
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await expect(cards).toHaveCount(count);
+  await expect(cards.filter({ hasText: 'Họp {{date}}' })).toHaveCount(0);
+  await expect(page.locator('.list-heading p').first()).toHaveText(total);
+  await cards.first().click();
+  await expect(page.locator('.template-badge')).toHaveCount(0);
   await page.reload();
   await folder.click({ button: 'right' });
   await item('Tạo ghi chú từ mẫu').click();
-  await item('Mẫu họp').click();
+  await item('Họp').click();
   await expect(page.locator('.editor-title')).toHaveText(/^Họp \d{4}-\d+-\d+$/);
   await expect(page.locator('.moc-document')).toBeFocused();
   await page.keyboard.type('ABC');
   await expect(page.locator('.moc-document')).toHaveText('Đầu ABC cuối');
+});
+
+test('a blank template is transient and immediately switching notes saves a typed template', async ({ page }) => {
+  const menu = (name: string) => page.getByRole('menuitem', { name, exact: true });
+  const arrow = page.locator('.new-split button:last-child').first();
+  const title = page.locator('.editor-title');
+  const cards = page.locator('.note-card');
+  const count = await cards.count();
+  await arrow.click();
+  await menu('Thêm mẫu…').click();
+  await expect(title).toBeFocused();
+  await page.getByRole('button', { name: 'Đóng mẫu' }).click();
+  await expect(page.locator('.template-badge')).toHaveCount(0);
+  await arrow.click();
+  await expect(menu('Mẫu chưa đặt tên')).toHaveCount(0);
+  await menu('Thêm mẫu…').click();
+  await expect(title).toBeFocused();
+  await page.keyboard.insertText('Nội dung riêng của mẫu');
+  await page.locator('.moc-document').fill('Phiên bản đầu');
+  await cards.first().click();
+  await expect(page.locator('.template-badge')).toHaveCount(0);
+  await expect(cards).toHaveCount(count);
+  await arrow.click();
+  await menu('Mẫu').click();
+  await page.locator('.action-menu').getByRole('menuitem', { name: 'Sửa', exact: true }).click();
+  await menu('Nội dung riêng của mẫu').click();
+  await expect(page.locator('.moc-document')).toHaveText('Phiên bản đầu');
+  await title.fill('Đã sửa');
+  await page.locator('.moc-document').fill('Phiên bản mới');
+  await page.locator('.template-badge').click();
+  await menu('Tạo ghi chú từ mẫu này').click();
+  await expect(page.locator('.template-badge')).toHaveCount(0);
+  await expect(title).toHaveText('Đã sửa');
+  await expect(page.locator('.moc-document')).toHaveText('Phiên bản mới');
+  await expect(cards.filter({ hasText: 'Đã sửa' })).toHaveCount(1);
+});
+
+test('saving a note as a template preserves its original content and keeps the copy out of search', async ({ page }) => {
+  const menu = (name: string) => page.getByRole('menuitem', { name, exact: true });
+  await page.keyboard.press('Control+n');
+  const title = page.locator('.editor-title');
+  const body = page.locator('.moc-document');
+  await title.fill('Bản gốc ghi chú');
+  await body.fill('Nội dung gốc');
+  await page.getByRole('button', { name: 'Thao tác ghi chú', exact: true }).click();
+  await menu('Lưu bản sao làm mẫu').click();
+  await expect(page.locator('.template-badge')).toBeVisible();
+  await expect(title).toHaveText('Bản gốc ghi chú');
+  await expect(body).toHaveText('Nội dung gốc');
+  await title.fill('Chỉ có trong mẫu');
+  await body.fill('Bản sao đã sửa');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await page.locator('.note-card').filter({ hasText: 'Bản gốc ghi chú' }).click();
+  await expect(body).toHaveText('Nội dung gốc');
+  await page.locator('.search-field input').fill('Chỉ có trong mẫu');
+  await expect(page.locator('#matches')).toHaveAttribute('data-ready', 'true');
+  await expect(page.locator('#matches')).toHaveAttribute('data-count', '0');
+  await expect(page.locator('.note-card').filter({ hasText: 'Bản gốc ghi chú' })).toHaveCount(1);
+});
+
+test('legacy template names survive edits and deleting a template leaves all notes intact', async ({ page }) => {
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('notes.demo.v3')!);
+    saved.templates = [{
+      id: crypto.randomUUID(), revision: 1, name: 'Biên bản cũ', title: 'Họp {{date}}',
+      folderId: 'quicknotes', content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    }];
+    localStorage.setItem('notes.demo.v3', JSON.stringify(saved));
+  });
+  await page.reload();
+  await expect(page.locator('.editor-title')).toBeVisible();
+  const count = await page.locator('.note-card').count();
+  const menu = (name: string) => page.locator('.action-menu').getByRole('menuitem', { name, exact: true });
+  const arrow = page.locator('.new-split button:last-child').first();
+  await arrow.click();
+  await menu('Mẫu').click();
+  await menu('Sửa').click();
+  await menu('Biên bản cũ').click();
+  await expect(page.locator('.editor-title')).toHaveText('Họp {{date}}');
+  await page.locator('.moc-document').fill('Cập nhật');
+  await expect(page.locator('.save-state')).toHaveText('Đã lưu');
+  await arrow.click();
+  await expect(menu('Biên bản cũ')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('.template-badge').click();
+  page.once('dialog', dialog => dialog.accept());
+  await menu('Xóa mẫu').click();
+  await expect(page.locator('.template-badge')).toHaveCount(0);
+  await expect(page.locator('.note-card')).toHaveCount(count);
+  await arrow.click();
+  await expect(menu('Thêm mẫu…')).toBeVisible();
+  await expect(menu('Biên bản cũ')).toHaveCount(0);
 });
 
 test('diagrams keep their toolbar immediately above the canvas, support selecting, labeling, moving and persist', async ({

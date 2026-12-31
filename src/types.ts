@@ -35,6 +35,10 @@ export interface NoteSummary {
 export interface NoteDocument extends NoteSummary {
   content: JSONContent;
 }
+// Templates share the editor and write queue, but never participate in library queries.
+export interface EditorDocument extends NoteDocument {
+  template?: { customName?: string };
+}
 export interface NoteEdit {
   title?: string;
   content?: () => JSONContent;

@@ -15,7 +15,7 @@ test('English and Pleiades are defaults, language changes preserve notes and the
   const original = await editor.elementHandle();
   await expect(editor.locator('p')).toHaveAttribute('data-placeholder', 'A new idea starts here…');
   await page.getByLabel('Note title').fill('Giữ nguyên tên');
-  await settings(page).click();
+  await page.keyboard.press('Control+,');
   await expect(page.getByRole('radio', { name: 'Pleiades' })).toBeChecked();
   await button(page, 'Light theme').click();
   await expect.poll(accent).toBe('#6146cc');
@@ -30,7 +30,7 @@ test('English and Pleiades are defaults, language changes preserve notes and the
   await expect(page.getByLabel('Tiêu đề ghi chú')).toBeVisible();
   await page.locator('.note-card').filter({ hasText: 'Giữ nguyên tên' }).click();
   await expect(page.getByLabel('Tiêu đề ghi chú')).toHaveText('Giữ nguyên tên');
-  await settings(page).click();
+  await page.keyboard.press('Control+,');
   await button(page, 'English').click();
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Settings');
   await page.keyboard.press('Escape');
@@ -40,7 +40,8 @@ test('English and Pleiades are defaults, language changes preserve notes and the
 test('an existing Amber preference remains selected', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('notes.preferences.v2', JSON.stringify({ accent: 'amber' })));
   await page.goto('/');
-  await settings(page).click();
+  await expect(page.locator('.editor-title')).toBeVisible();
+  await page.keyboard.press('Control+,');
   await expect(page.getByRole('radio', { name: 'Amber' })).toBeChecked();
 });
 
@@ -50,17 +51,16 @@ test('search stays centered and controls stay in their corners across layout and
     const frame = (await page.locator('.window-frame').boundingBox())!;
     const search = (await page.locator('.search-field').boundingBox())!;
     expect(Math.abs(search.x + search.width / 2 - frame.width / 2)).toBeLessThan(1);
-    const gear = (await settings(page).boundingBox())!;
     if (await page.locator('#notes-panel').evaluate(el => el.inert)) {
+      const gear = (await settings(page).boundingBox())!;
       expect(gear.y + gear.height).toBeLessThanOrEqual((await page.locator('.editor-toolbar').boundingBox())!.y);
     } else {
-      expect(gear.x).toBeLessThan(30);
-      expect(frame.height - gear.y - gear.height).toBeLessThan(30);
+      await expect(settings(page)).toHaveCount(0);
     }
     const navigation = (await page.locator('.document-navigation').boundingBox())!;
     expect(search.x).toBeGreaterThanOrEqual(navigation.x + navigation.width - 1);
   };
-  await expect(settings(page)).toBeVisible();
+  await expect(page.locator('.editor-title')).toBeVisible();
   await check();
   const controls = (await page.getByRole('group', { name: 'Window controls' }).boundingBox())!;
   const toggle = (await button(page, 'Hide folders').boundingBox())!;

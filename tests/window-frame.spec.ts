@@ -383,7 +383,7 @@ test('one fixed controls group remains available across folder and focus modes',
 
 test('dialog keyboard focus returns from native window controls after minimize', async ({ page }) => {
   await installNativeWindowMock(page);
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  await page.keyboard.press('Control+,');
   const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
   const first = dialog.getByRole('button', { name: 'Đóng hộp thoại', exact: true });
   const last = dialog.getByRole('button', { name: 'Tối ưu dung lượng', exact: true });

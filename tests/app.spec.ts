@@ -168,7 +168,8 @@ test('titlebar search and in-panel toolbar work with the persisted accent', asyn
   await expect(page.locator('.rich-editor > .editor-toolbar')).toBeVisible();
   await page.keyboard.press('Control+p');
   await expect(search.locator('input')).toBeFocused();
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu' }).click();
+  await page.getByRole('menuitem', { name: 'Tệp', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Cài đặt', exact: true }).click();
   await expect(page.getByRole('radio')).toHaveCount(9);
   await page.getByText('Tím', { exact: true }).click();
   const accent = () => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--p-accent').trim());

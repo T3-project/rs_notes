@@ -203,7 +203,7 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
   }
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  await page.keyboard.press('Control+,');
   const dialog = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
   await expectFits(page, dialog);
   await page.keyboard.press('Control+0');
@@ -217,7 +217,7 @@ test('150% zoom keeps controls, editor menus and settings inside a 720 by 480 wi
 
 test('theme selection is accessible and persists after reload', async ({ page }) => {
   await openApp(page);
-  await page.getByRole('button', { name: 'Cài đặt và sao lưu', exact: true }).click();
+  await page.keyboard.press('Control+,');
 
   const lightTheme = page.getByRole('button', { name: 'Giao diện sáng', exact: true });
   const darkTheme = page.getByRole('button', { name: 'Giao diện tối', exact: true });
@@ -245,9 +245,10 @@ test('Pleiades keeps floating panels, editor type and control geometry at 100%',
   await expect(root).toHaveAttribute('data-pleiades-motion', 'off');
   await expect(page.locator('.document-topbar')).toHaveCSS('height', '48px');
   await expect(documentInput(page)).toHaveCSS('font-size', '16px');
-  const settings = page.getByRole('button', { name: 'Cài đặt và sao lưu' });
-  await expect(settings).toHaveCSS('height', '32px');
-  await expect(settings).toHaveCSS('border-radius', '6px');
+  await expect(page.locator('.app-shell > .settings-button')).toHaveCount(0);
+  const pin = page.locator('.note-actions .p-icon-button').first();
+  await expect(pin).toHaveCSS('height', '32px');
+  await expect(pin).toHaveCSS('border-radius', '6px');
   const panels = page.locator('.folder-surface, .notes-surface, .editor-panel > .rich-editor');
   await expect(panels).toHaveCount(3);
   const geometry = await panels.evaluateAll(elements => {
@@ -319,7 +320,7 @@ test('preserves stored columns and color even when they equal the previous defau
   await expect(page.locator('.notes-panel')).toHaveCSS('width', '300px');
   await expect.poll(() => page.locator('html').evaluate(el =>
     getComputedStyle(el).getPropertyValue('--p-accent').trim())).toBe('#1d5e91');
-  await page.locator('.settings-button').click();
+  await page.keyboard.press('Control+,');
   await page.getByRole('button',{name:/^(Dark theme|Giao diện tối)$/}).click();
   await expect.poll(async () => (await preferences(page)).theme).toBe('dark');
   await expect.poll(() => page.locator('html').evaluate(el =>

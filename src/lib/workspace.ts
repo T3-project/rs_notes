@@ -6,6 +6,8 @@ import { native, request } from './storage';
 import { t } from './i18n';
 import { validateRichDocument } from './schema';
 import { newNote } from './model';
+import type { EditorDocument } from '../types';
+import { docToPlainText } from './export';
 
 export const startup = new URLSearchParams(location.search);
 export const detached = startup.has('settings');
@@ -111,6 +113,22 @@ export function blankTemplate(folderId: string): Draft {
     content: newNote(folderId).content,
   };
 }
-export function confirmDiscard() {
-  return window.confirm(t('Discard unsaved template changes?', 'Bỏ thay đổi chưa lưu của mẫu?'));
+
+function templateName(title: string, content: JSONContent) {
+  const clean = (text: string) =>
+    text.replace(/\{\{(?:date|time|cursor)\}\}/g, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const name = clean(title) || clean(docToPlainText(content)) || t('Untitled template', 'Mẫu chưa đặt tên');
+  return Array.from(name).slice(0, 64).join('').trimEnd();
+}
+
+export function templateDocument(item: Draft): EditorDocument {
+  const { id, title, folderId, revision, content, name } = item;
+  // Older templates may have a separate menu label. Preserve it when editing their content.
+  const customName = name && name !== templateName(title, content) ? name : undefined;
+  return { ...newNote(folderId), id, title, revision, content, template: { customName } };
+}
+
+export function templateSnapshot(doc: EditorDocument): Draft {
+  const { id, title, folderId, revision, content } = doc;
+  return { id, title, folderId, revision, content, name: doc.template?.customName || templateName(title, content) };
 }

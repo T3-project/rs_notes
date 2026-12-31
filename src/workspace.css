@@ -33,8 +33,7 @@
 .app-menu button:hover,
 .app-menu button:focus-visible,
 .preferences nav button:hover,
-.detach-settings:hover,
-.template-meta button:hover {
+.detach-settings:hover {
   background: var(--hover);
 }
 .app-menu .compact-menu {
@@ -188,7 +187,6 @@
   font-size: var(--p-font-size);
 }
 .preferences nav input,
-.template-meta input,
 .fonts-settings select {
   min-width: 0;
   background: var(--raised);
@@ -243,7 +241,7 @@
   background: var(--hover);
   overflow-wrap: anywhere;
 }
-.app-shell[data-detached='true'] > :is(.notes-panel, .folder-panel, .editor-panel, .settings-button) {
+.app-shell[data-detached='true'] > :is(.notes-panel, .folder-panel, .editor-panel) {
   display: none;
 }
 .app-shell[data-detached='true']
@@ -271,27 +269,18 @@
 .app-shell[data-detached='true'] .detach-settings {
   right: 14px;
 }
-.app-shell[data-draft='true'] > :is(.notes-panel, .folder-panel, .settings-button),
-.app-shell[data-draft='true']
-  .document-topbar
-  :is(.document-navigation > :not(strong, .p-window-controls), .search-field, .settings-button) {
-  display: none;
-}
-.app-shell[data-draft='true'] .document-actions {
-  grid-column: 3;
-}
-.template-meta {
-  display: flex;
-  gap: 7px;
+.template-badge {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 8px;
-  background: var(--raised);
+  gap: 5px;
+  padding: 3px 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 6px;
+  font-size: var(--p-font-secondary);
 }
-.template-meta > button {
-  padding: 6px;
-  border-radius: 5px;
+.template-badge:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .rich-editor .editor-title {
   font-family: var(--p-editor-font-family);
