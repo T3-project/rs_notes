@@ -64,3 +64,46 @@ export function textFile(note: NoteDocument, md: boolean, names: Map<string, str
     });
   return { text, assets: [...assets] };
 }
+
+/** Use the same image path checks and lifetime as pasted pictures. */
+export async function rasterizeDiagrams(note: NoteDocument) {
+  const { diagramSVG } = await import('./diagram-svg');
+  const { sceneHeight } = await import('./diagram');
+  const { saveImage } = await import('./images');
+  const visit = async (node: JSONContent): Promise<JSONContent[]> => {
+    if (node.type !== 'diagram') {
+      if (!node.content) return [node];
+      const content: JSONContent[] = [];
+      for (const child of node.content) content.push(...(await visit(child)));
+      return [{ ...node, content }];
+    }
+    const scene = node.attrs!.scene;
+    const total = sceneHeight(scene.items),
+      out: JSONContent[] = [];
+    for (let y = 0; y < total; y += 2000) {
+      const height = Math.min(total - y, 2000);
+      const url = URL.createObjectURL(new Blob([diagramSVG(scene, y, height)], { type: 'image/svg+xml' }));
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 1440;
+        canvas.height = height * 2;
+        canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const png = await new Promise<Blob>((ok, fail) =>
+          canvas.toBlob((b) => (b ? ok(b) : fail(Error('PNG export failed'))))
+        );
+        const key = await saveImage(png);
+        out.push({
+          type: 'paragraph',
+          content: [{ type: 'noteImage', attrs: { key, width: 100, caption: 'Diagram' } }],
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    return out;
+  };
+  return { ...note, content: (await visit(note.content))[0] };
+}

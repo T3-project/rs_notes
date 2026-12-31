@@ -1,12 +1,12 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { toggleId } from '../lib/model';
-import type { Tag } from '../types';
+import type { Tag, TagGroup } from '../types';
 import { t } from '../lib/i18n';
 
-export const groupKey = (name?: string | null) => (name ?? '').trim().normalize().toLowerCase();
+import { groupKey } from '../lib/tag-groups';
 
-export function groupTags(tags: Tag[]) {
+export function groupTags(tags: Tag[], policies?: TagGroup[]) {
   const groups = new Map<string, { name: string; tags: Tag[] }>();
   const ungrouped: Tag[] = [];
   for (const tag of tags) {
@@ -18,6 +18,11 @@ export function groupTags(tags: Tag[]) {
     const key = groupKey(name);
     if (!groups.has(key)) groups.set(key, { name, tags: [] });
     groups.get(key)!.tags.push(tag);
+  }
+  for (const policy of policies ?? []) {
+    if (policy.kind !== 'dynamic') continue;
+    const index = new Map(policy.order.map((id, i) => [id, i]));
+    groups.get(policy.key)?.tags.sort((a, b) => (index.get(a.id) ?? Infinity) - (index.get(b.id) ?? Infinity));
   }
   const sections = [...groups.values()];
   if (ungrouped.length) sections.push({ name: '', tags: ungrouped });

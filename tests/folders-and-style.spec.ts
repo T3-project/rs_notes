@@ -24,7 +24,7 @@ test('legacy Modern settings migrate to floating Pleiades while preserving accen
   await expect(editor).toBeVisible();
   const original = await editor.elementHandle();
   await expect(root).toHaveAttribute('data-pleiades-palette', 'pleiades');
-  await page.locator('.settings-button').click();
+  await page.keyboard.press('Control+,');
   await expect(button(page, 'Modern')).toHaveCount(0);
   await expect(page.locator('.app-brand')).toHaveText('Notes');
   await expect(page.locator('.theme-action,.app-brand img')).toHaveCount(0);
@@ -42,7 +42,7 @@ test('legacy Modern settings migrate to floating Pleiades while preserving accen
   await expect(root).toHaveAttribute('data-pleiades-theme', 'dark');
   await expect(page.locator('.folder-panel')).toHaveCSS('width', '215px');
   await expect(page.locator('.notes-panel')).toHaveCSS('width', '300px');
-  await page.locator('.settings-button').click();
+  await page.keyboard.press('Control+,');
   await expect(page.locator('.notes-surface')).not.toHaveCSS('box-shadow','none');
   await expect(editor).toHaveCSS('font-size', '16px');
   await expect(page.locator('.notes-surface')).toHaveCSS('border-top-left-radius', '8px');

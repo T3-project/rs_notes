@@ -2,6 +2,7 @@ mod i18n;
 mod output;
 mod print;
 mod storage;
+mod windows;
 use serde_json::Value;
 use storage::Library;
 use tauri::{
@@ -19,8 +20,51 @@ async fn worker<T: Send + 'static>(
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn library(app: AppHandle, request: Value) -> Result<Value, String> {
-    worker(app, move |c| storage::command(c, request)).await
+async fn library(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    request: Value,
+) -> Result<Value, String> {
+    let source = window.label().to_owned();
+    let op = request["op"].as_str().unwrap_or("").to_owned();
+    let ctx = app.clone();
+    worker(app, move |c| {
+        ctx.state::<windows::Windows>().check(&source, &request)?;
+        let mut request = request;
+        if op == "preferences" && request["patch"].is_object() {
+            let mut value = storage::command(c, serde_json::json!({"op":"prefs"}))?;
+            if let Some(obj) = value.as_object_mut() {
+                obj.extend(request["patch"].as_object().unwrap().clone());
+                request["value"] = value;
+            }
+        }
+        let event = if op == "preferences" {
+            request["patch"].clone()
+        } else {
+            Value::Null
+        };
+        let result = storage::command(c, request)?;
+        if !matches!(
+            op.as_str(),
+            "info"
+                | "selection"
+                | "titles"
+                | "page"
+                | "get"
+                | "prefs"
+                | "stats"
+                | "affected"
+                | "templates"
+                | "templateContent"
+                | "idle"
+                | "rebuild"
+                | "optimize"
+        ) {
+            windows::broadcast(&ctx, &source, &op, &event);
+        }
+        Ok(result)
+    })
+    .await
 }
 #[tauri::command]
 async fn store_image(app: AppHandle, request: Request<'_>) -> Result<String, String> {
@@ -122,17 +166,31 @@ pub fn run() {
     tauri::Builder::default()
         // Register first: a second process cannot open the same library concurrently.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            windows::focus_any(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(pleiades_desktop::with_options(pleiades_desktop::Options {
+            window_labels: windows::labels(),
             shared_theme: false,
             persist_window_size: false,
             ..Default::default()
         }))
+        .manage(windows::Windows::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<windows::Windows>()
+                    .release(window.app_handle(), window.label());
+                // Rendering an export can wait for the UI thread while it owns the job lock.
+                let app = window.app_handle().clone();
+                let label = window.label().to_owned();
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Some(jobs) = app.try_state::<output::Jobs>() {
+                        jobs.release(&label);
+                    }
+                });
+            }
+        })
         .setup(|app| {
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
@@ -147,6 +205,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             i18n::set_language,
             open_web_link,
+            windows::window_task,
             library,
             store_image,
             load_image,

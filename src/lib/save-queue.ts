@@ -1,19 +1,19 @@
-import type { NoteDocument, NoteEdit, SaveStatus } from '../types';
+import type { EditorDocument, NoteEdit, SaveStatus } from '../types';
 
 // Keep immutable ProseMirror snapshots until a write commits, even on failure.
 export class SaveQueue {
-  private dirty = new Map<string, { note: NoteDocument; edit: NoteEdit }>();
+  private dirty = new Map<string, { note: EditorDocument; edit: NoteEdit }>();
   private timer?: ReturnType<typeof setTimeout>;
   private limit?: ReturnType<typeof setTimeout>;
   private running?: Promise<void>;
   composing = false;
   dragging = false;
   constructor(
-    private write: (note: NoteDocument) => Promise<number>,
+    private write: (note: EditorDocument) => Promise<number>,
     private status: (state: SaveStatus, error?: string) => void,
-    private saved: (note: NoteDocument) => void
+    private saved: (note: EditorDocument) => void
   ) {}
-  edit(note: NoteDocument, patch: NoteEdit) {
+  edit(note: EditorDocument, patch: NoteEdit) {
     const prev = this.dirty.get(note.id);
     this.dirty.set(note.id, {
       note: { ...(prev?.note ?? note), updatedAt: new Date().toISOString() },

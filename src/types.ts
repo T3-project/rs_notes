@@ -12,7 +12,21 @@ export interface Tag extends Folder {
   color: number;
   shade?: number;
 }
+export type TagKind = 'static' | 'dynamic' | 'temporal';
+export interface TagGroup {
+  key: string;
+  kind: TagKind;
+  cycle: boolean;
+  order: string[];
+}
+export interface Deadline {
+  dueAt: number;
+  mode: 'deadline' | 'countdown';
+  finishTag?: string | null;
+  completedAt?: number | null;
+}
 export interface LibraryInfo {
+  tagGroups?: TagGroup[];
   folders: Folder[];
   tags: Tag[];
   live: number;
@@ -25,6 +39,7 @@ export interface NoteSummary {
   folderId: string;
   title: string;
   tagIds: string[];
+  deadlines?: Record<string, Deadline>;
   preview: string;
   pinned: boolean;
   archivedAt: string | null;
@@ -34,6 +49,10 @@ export interface NoteSummary {
 }
 export interface NoteDocument extends NoteSummary {
   content: JSONContent;
+}
+// Templates share the editor and write queue, but never participate in library queries.
+export interface EditorDocument extends NoteDocument {
+  template?: { customName?: string };
 }
 export interface NoteEdit {
   title?: string;
@@ -67,5 +86,5 @@ export type BatchOperation =
   | { op: 'move'; ids: string[]; target: string }
   | { op: 'undo'; moves: Move[] }
   | { op: 'pin'; ids: string[]; value: boolean }
-  | { op: 'assign'; ids: string[]; add?: string; remove?: string }
+  | { op: 'assign'; ids: string[]; deadline?: Deadline; add?: string; remove?: string }
   | { op: 'duplicate' | 'delete' | 'archive' | 'unarchive'; ids: string[] };

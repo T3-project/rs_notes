@@ -3,7 +3,7 @@ import { MarkdownManager } from '@tiptap/markdown';
 import { richContentExtensions } from './schema';
 import { fromMarkdown, filenames, textFile } from './transfer';
 import { normalizeSearch, newNote } from './model';
-import { docToPlainText } from './export';
+import { docToPlainText, markdownBody } from './export';
 
 test('Markdown imports make new ids and never load HTML or remote images', () => {
   const p = new MarkdownManager({ extensions: richContentExtensions() });
@@ -21,6 +21,21 @@ test('Markdown imports make new ids and never load HTML or remote images', () =>
   expect(JSON.stringify(a.content)).not.toContain('noteImage');
   expect(normalizeSearch(docToPlainText(a.content))).toContain('de muc');
 });
+test('inline and display math round trip through Markdown, including literal currency and code', () => {
+  const parser = new MarkdownManager({ extensions: richContentExtensions() });
+  const read = (text: string) => fromMarkdown({ name: 'Math.md', text, images: {} }, 'q', parser).content;
+  const content = read('A $x^2$ and $10 or $20.\n\n$$\n\\frac{a}{b}\n$$\n\n`$y$`\n\n~~~\n$z$\n~~~');
+  const blocks = content.content!;
+  expect(blocks[0].content![1]).toEqual({ type: 'mathInline', attrs: { latex: 'x^2' } });
+  expect(blocks[1]).toEqual({ type: 'mathBlock', attrs: { latex: '\\frac{a}{b}' } });
+  expect(blocks[2].content![0].marks![0].type).toBe('code');
+  expect(blocks[3].type).toBe('codeBlock');
+  expect(docToPlainText(content)).toContain('A x^2 and $10 or $20.');
+  expect(docToPlainText(content)).toContain('\\frac{a}{b}');
+  expect(read(markdownBody(content))).toEqual(content);
+  expect(read('$x$$y$').content![0].content?.map((n) => n.type)).toEqual(['mathInline', 'mathInline']);
+});
+
 test('deduplicates filenames, preserves captions and relative links', () => {
   const n = newNote('q');
   n.title = 'Entry';

@@ -113,7 +113,6 @@ export function panelPositions(order: PanelOrder, withFolders: boolean, withList
     attributes,
     folderRight: right('folder'),
     listRight: right('list'),
-    gearRight: withList && right(withFolders ? 'folder' : 'list'),
     order: (panel: Panel) => panels.indexOf(panel),
   };
 }

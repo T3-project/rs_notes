@@ -175,3 +175,82 @@
 .toast .toast-action {
   white-space: nowrap;
 }
+
+/* Keep the step button separate so both actions work from the keyboard. */
+.state-chip {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: auto;
+}
+.state-chip button:first-child {
+  min-width: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  padding-right: 4px;
+}
+.state-chip .state-next {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0 4px;
+  border-radius: 0 var(--control-radius) var(--control-radius) 0;
+  border-left: 1px solid color-mix(in srgb, var(--tag-color) 20%, transparent);
+  color: var(--tag-color);
+  background: color-mix(in srgb, var(--tag-color) 12%, transparent);
+}
+.card-tags .state-next { padding: 0 2px; border-radius: 0 6px 6px 0; }
+.state-chip .state-next:hover { background: color-mix(in srgb, var(--tag-color) 25%, transparent); }
+.note-tags [data-hint-tag] svg, .card-tag svg { flex: none; color: var(--tag-color); }
+.note-tags [data-hint-tag] { max-width: 100%; }
+.note-tags [data-hint-tag] span { min-width: 0; }
+.tag-policy {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.tag-policy .tag-group-picker { margin-block: 8px; }
+.tag-policy .tag-group-picker:first-child { margin-top: 0; }
+.tag-policy small, .deadline-form small { display: block; color: var(--muted); line-height: 1.5; }
+.tag-policy small[role=status] { margin-top: 8px; color: var(--text); }
+.state-order, .state-order span, .tag-check, .deadline-choice button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.state-order {
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+  font-size: var(--p-font-secondary);
+}
+.state-order span { min-width: 0; overflow-wrap: anywhere; }
+.state-order svg { flex: none; }
+.deadline-form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.deadline-form label:not(.tag-check) { display: grid; gap: 6px; min-width: 0; }
+.deadline-form input[type=datetime-local] {
+  min-width: 0;
+  padding: 8px;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.deadline-form [role=alert] { color: var(--danger); }
+.deadline-choice {
+  display: flex;
+  background: var(--hover);
+  border-radius: var(--control-radius);
+  padding: 3px;
+}
+.deadline-choice button {
+  flex: 1;
+  justify-content: center;
+  padding: 7px;
+  border-radius: var(--control-radius);
+  color: var(--muted);
+}
+.deadline-choice button[aria-pressed=true] { color: var(--accent); background: var(--raised); }
+.deadline-form .dialog-actions { margin-top: 4px; }

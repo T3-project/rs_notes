@@ -11,8 +11,10 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
+mod groups;
 mod query;
 pub mod transfer;
+mod workspace;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 pub struct Library {
     pub path: PathBuf,
@@ -20,7 +22,7 @@ pub struct Library {
 }
 const QUICK: &str = "quicknotes";
 // The original v1 tables stay intact. Existing libraries and restored
-// backups gain both optional tables before the next catalog query.
+// backups gain optional tables before the next catalog query.
 const DETAILS: &str = include_str!("catalog.sql");
 const MAX_DOC: usize = 64 * 1024 * 1024;
 fn uuid() -> String {
@@ -75,8 +77,18 @@ impl Library {
                 open(&self.path, false)?
             };
             check_header(&db, "library")?;
-            db.execute_batch(DETAILS)?;
-            db.execute_batch("DELETE FROM assets WHERE key IN(SELECT asset FROM unused_assets) AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=assets.key);DELETE FROM unused_assets;")?;
+            if !new && !workspace::exists(&db)? {
+                let prior = self
+                    .path
+                    .with_file_name(format!("before-workspace-{}.notesbackup", uuid()));
+                transfer::export(&db, &prior, None)?;
+            }
+            workspace::upgrade(&db)?;
+            db.execute(
+                "DELETE FROM local_files WHERE id NOT IN(SELECT file FROM file_uses)",
+                [],
+            )?;
+            db.execute_batch("DELETE FROM assets WHERE key IN(SELECT asset FROM unused_assets) AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=assets.key) AND NOT EXISTS(SELECT 1 FROM template_assets WHERE asset=assets.key);DELETE FROM unused_assets;")?;
             db.execute_batch(
                 "PRAGMA synchronous=FULL; PRAGMA cache_size=-3072; PRAGMA journal_mode=DELETE;",
             )?;
@@ -101,7 +113,7 @@ fn create(path: &Path, kind: &str) -> Result<Connection> {
     let db = Connection::open(path)?;
     db.execute_batch("PRAGMA foreign_keys=ON;")?;
     db.execute_batch(include_str!("schema.sql"))?;
-    db.execute_batch(DETAILS)?;
+    workspace::upgrade(&db)?;
     db.execute("INSERT INTO library VALUES(?,?)", params![uuid(), kind])?;
     Ok(db)
 }
@@ -130,6 +142,8 @@ pub struct Note {
     #[serde(default)]
     tag_ids: Vec<String>,
     #[serde(default)]
+    deadlines: HashMap<String, groups::Deadline>,
+    #[serde(default)]
     revision: i64,
     #[serde(default)]
     preview: String,
@@ -140,6 +154,7 @@ pub struct Note {
 struct Derived {
     text: String,
     assets: HashSet<String>,
+    files: HashSet<String>,
     links: HashSet<String>,
 }
 fn string(v: &Value) -> Result<&str> {
@@ -162,6 +177,8 @@ fn check_children(kind: &str, v: &Value) -> Result<()> {
                 | "taskList"
                 | "codeBlock"
                 | "horizontalRule"
+                | "diagram"
+                | "mathBlock"
                 | "table"
         )
     };
@@ -186,7 +203,10 @@ fn check_children(kind: &str, v: &Value) -> Result<()> {
         let valid = match kind {
             "doc" | "blockquote" | "tableCell" | "tableHeader" => block(name),
             "heading" | "paragraph" => {
-                matches!(name, "text" | "noteLink" | "noteImage" | "hardBreak")
+                matches!(
+                    name,
+                    "text" | "noteLink" | "fileLink" | "mathInline" | "noteImage" | "hardBreak"
+                )
             }
             "codeBlock" => name == "text" && child["marks"].as_array().is_none_or(Vec::is_empty),
             "listItem" | "taskItem" => {
@@ -241,6 +261,31 @@ fn derive(v: &Value, d: &mut Derived, depth: u8) -> Result<()> {
             }
             d.links.insert(id.into());
             d.text.push_str(string(&a["label"])?);
+        }
+        "diagram" => workspace::diagram(a, d)?,
+        "mathInline" | "mathBlock" => {
+            let latex = string(&a["latex"])?;
+            if latex.trim().is_empty()
+                || latex.encode_utf16().count() > 4096
+                || latex.contains('\0')
+            {
+                return Err("Invalid formula".into());
+            }
+            d.text.push_str(latex);
+            if ty == "mathBlock" {
+                d.text.push('\n');
+            }
+        }
+        "fileLink" => {
+            let label = string(&a["label"])?;
+            if label.is_empty() || label.contains(['/', '\\']) {
+                return Err("Invalid file name".into());
+            }
+            if let Some(id) = a["id"].as_str().filter(|id| !id.is_empty()) {
+                Uuid::parse_str(id)?;
+                d.files.insert(id.into());
+            }
+            d.text.push_str(label);
         }
         "noteImage" => {
             if !(10..=100).contains(&a["width"].as_i64().unwrap_or(0)) {
@@ -353,6 +398,7 @@ fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
                 params![n.id, tag, pos],
             )?;
         }
+        groups::insert(c, n)?;
         1
     } else {
         if c.execute("UPDATE notes SET title=?,folded=?,preview=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND archived IS NULL",params![n.title,folded(&n.title),preview,n.updated_at,n.id,n.revision])?!=1 {return Err("Stale, archived or missing note".into())}
@@ -364,6 +410,7 @@ fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
         "INSERT OR REPLACE INTO note_documents VALUES(?,?,?,?)",
         params![n.id, codec, raw.len(), encoded],
     )?;
+    workspace::files(c, &n.id, &d)?;
     for k in d.assets {
         c.execute("INSERT INTO note_assets VALUES(?,?)", params![n.id, k])?;
     }
@@ -510,6 +557,10 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
             }
 
             c.execute("UPDATE notes SET folder=CASE WHEN archived IS NULL THEN ? ELSE 'quicknotes' END,moves=moves+1 WHERE folder=?",params![dest,id])?;
+            c.execute(
+                "UPDATE templates SET folder=?,revision=revision+1 WHERE folder=?",
+                params![dest, id],
+            )?;
             c.execute("DELETE FROM folders WHERE id=?", [id])?;
         }
         "tag" => {
@@ -537,10 +588,12 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
                     .transpose()?
                     .unwrap_or(&previous_text);
                 set_tag_details(c, id, group, text.trim())?;
+                groups::configure(c, id, group, r.get("policy"))?;
             }
         }
         "removeTag" => {
             c.execute("DELETE FROM tags WHERE id=?", [id])?;
+            groups::prune(c)?;
         }
         _ => return Err("Unknown catalog operation".into()),
     }
@@ -603,19 +656,7 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
                     params![r["value"].as_bool(), id],
                 )?;
             }
-            "assign" | "tag" => {
-                let pos: Option<i64> = c
-                    .query_row(
-                        "SELECT position FROM note_tags WHERE note=? AND tag=?",
-                        params![id, r["remove"].as_str()],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                c.execute("DELETE FROM note_tags WHERE note=? AND tag=? AND EXISTS(SELECT 1 FROM notes WHERE id=note AND archived IS NULL)",params![id,r["remove"].as_str()])?;
-                if let Some(tag) = r["add"].as_str() {
-                    c.execute("INSERT OR IGNORE INTO note_tags SELECT id,?,coalesce(?,(SELECT coalesce(max(position),-1)+1 FROM note_tags WHERE note=?)) FROM notes WHERE id=? AND archived IS NULL",params![tag,pos,id,id])?;
-                }
-            }
+            "assign" | "tag" => groups::assign(c, &id, r)?,
             "delete" => {
                 let mut stmt = c.prepare_cached("SELECT asset FROM note_assets WHERE note=?")?;
                 let keys = stmt
@@ -623,7 +664,7 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 c.execute("DELETE FROM notes WHERE id=?", [id])?;
                 for key in keys {
-                    c.execute("DELETE FROM assets WHERE key=?1 AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=?1)",[key])?;
+                    c.execute("DELETE FROM assets WHERE key=?1 AND NOT EXISTS(SELECT 1 FROM note_assets WHERE asset=?1) AND NOT EXISTS(SELECT 1 FROM template_assets WHERE asset=?1)",[key])?;
                 }
             }
             _ => return Err("Unknown operation".into()),
@@ -634,6 +675,17 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
 pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
     let op = string(&r["op"])?;
     match op {
+        "templates" => return workspace::templates(c),
+        "templateContent" => {
+            let id = string(&r["id"])?;
+            if !c
+                .prepare_cached("SELECT 1 FROM templates WHERE id=? AND revision=?")?
+                .exists(params![id, r["revision"].as_i64()])?
+            {
+                return Err("Template has changed".into());
+            }
+            return workspace::content(c, id);
+        }
         "info" => return query::info(c, r["archive"] == true),
         "selection" => {
             let keys = serde_json::to_string(&r["ids"])?;
@@ -727,6 +779,17 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
     }
     let tx = c.transaction()?;
     let result = match op {
+        "saveTemplate" => workspace::save_template(&tx, &r["item"])?,
+        "deleteTemplate" => {
+            if tx.execute(
+                "DELETE FROM templates WHERE id=? AND revision=?",
+                params![string(&r["id"])?, r["revision"].as_i64()],
+            )? != 1
+            {
+                return Err("Template changed".into());
+            }
+            Value::Null
+        }
         "preferences" => {
             let value = serde_json::to_string(&r["value"])?;
             if !r["value"].is_object() || value.len() > 65536 {

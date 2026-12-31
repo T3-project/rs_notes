@@ -76,7 +76,7 @@ test('left click offers same-group replacements, skips assigned tags and preserv
     await expect(chips.last()).toHaveText(name);
   }
   await chips.first().click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Doing','Other groups','New tag…']);
+  await expect(page.locator('.action-menu').getByRole('menuitem')).toHaveText(['Doing','Other groups','New tag…']);
   await menuItem(page, 'Doing').click();
   await expect(chips).toHaveText(['Doing','High']);
   await page.locator('.card-tag').filter({hasText:'Doing'}).click();
@@ -125,4 +125,135 @@ test('empty and cancelled group names create no tags or orphan groups', async ({
   await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
   await page.getByRole('button',{name:'Add tag',exact:true}).click();
   await expect(groupPicker(page).locator('option')).toHaveText(['Ungrouped','+ New group…']);
+});
+
+async function typedGroup(page: Page, name: string, group: string, kind: 'dynamic' | 'temporal') {
+  await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+  await page.getByLabel('Tag name').fill(name);
+  await groupPicker(page).selectOption({ label: '+ New group…' });
+  await page.getByLabel('Group name').fill(group);
+  await page.getByLabel('Group type').selectOption(kind);
+  if (kind === 'dynamic') await page.getByLabel('Cycle back to the first state').check();
+  await saveTag(page);
+}
+
+async function assign(page: Page, name: string) {
+  await page.locator('.note-tags').getByLabel('Assign tags').click();
+  await menuItem(page, name).click();
+}
+
+test('dynamic state order, exclusive assignment and cycling work in both views', async ({ page }) => {
+  await typedGroup(page, 'Draft', 'Progress', 'dynamic');
+  await addTag(page, 'Done', 'Progress');
+  await addTag(page, 'Doing', 'Progress');
+  const list = page.locator('.tag-list');
+  await list.getByText('Doing', { exact: true }).click({ button: 'right' });
+  await menuItem(page, 'Edit tag').click();
+  await page.getByLabel('State position').selectOption({ label: '2' });
+  await saveTag(page);
+  await expect(list.locator('.folder-row .nav-item span')).toHaveText(['Draft', 'Doing', 'Done']);
+  await assign(page, 'Draft');
+  const editor = page.locator('.note-tags');
+  await editor.getByRole('button', { name: 'Next state · Doing' }).click();
+  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Doing']);
+  await page.locator('.card-tags').getByRole('button', { name: 'Next state · Done' }).click();
+  await editor.getByRole('button', { name: 'Next state · Draft' }).click();
+  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Draft']);
+  await assign(page, 'Done');
+  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Done']);
+  await page.reload();
+  await editor.getByText('Done', { exact: true }).click();
+  await menuItem(page, 'Doing').click();
+  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Doing']);
+});
+
+test('countdown follows a linked state, persists and can switch to an absolute date', async ({ page }) => {
+  await typedGroup(page, 'Doing', 'Progress', 'dynamic');
+  await addTag(page, 'Done', 'Progress');
+  await typedGroup(page, 'Due', 'Time', 'temporal');
+  await assign(page, 'Doing');
+  await assign(page, 'Due');
+  await page.getByRole('button', { name: 'Duration', exact: true }).click();
+  await page.getByLabel('Duration from now').fill('2h');
+  await page.getByLabel('Complete when').selectOption({ label: 'Progress · Done' });
+  await saveTag(page);
+  const editor = page.locator('.note-tags');
+  await expect(editor).toContainText('Due · 2h left');
+  await page.reload();
+  await editor.getByRole('button', { name: 'Next state · Done' }).click();
+  await expect(editor).toContainText('Due · On time');
+  await editor.getByRole('button', { name: 'Next state · Doing' }).click();
+  await expect(editor).toContainText('Due · 2h left');
+  await editor.getByText('Due · 2h left').click();
+  await page.getByLabel('Due date and time').fill('2021-01-01T10:00');
+  await page.getByRole('dialog').getByLabel('Display').selectOption('deadline');
+  await saveTag(page);
+  await expect(editor).toContainText('Due · Overdue');
+  await page.keyboard.press('Control+Shift+p');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Deadline', exact: true }).selectOption('overdue');
+  await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.locator('.note-card')).toHaveCount(1);
+  await expect(editor).toContainText('Due · Overdue');
+});
+
+test('switching a legacy group with conflicting tags preserves the note', async ({ page }) => {
+  await addTag(page, 'Alpha', 'Status', true);
+  await addTag(page, 'Beta', 'Status');
+  await assign(page, 'Alpha');
+  await assign(page, 'Beta');
+  await page.locator('.tag-list').getByText('Alpha').click({ button: 'right' });
+  await menuItem(page, 'Edit tag').click();
+  await page.getByLabel('Group type').selectOption('dynamic');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.toast')).toContainText('Keep just one tag');
+  await page.reload();
+  await expect(page.locator('.note-tags [data-hint-tag]')).toHaveText(['Alpha', 'Beta']);
+});
+
+test('inline temporal creation is atomic and dates can be marked complete manually', async ({ page }) => {
+  const editor = page.locator('.note-tags');
+  const dialog = page.getByRole('dialog');
+  for (const cancel of [true, false]) {
+    await editor.getByLabel('Assign tags').click();
+    await menuItem(page, 'New tag…').click();
+    await page.getByLabel('Tag name').fill('Publish');
+    await groupPicker(page).selectOption({ label: '+ New group…' });
+    await page.getByLabel('Group name').fill('Dates');
+    await page.getByLabel('Group type').selectOption('temporal');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByLabel('Due date and time')).toBeVisible();
+    if (cancel) {
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.tag-list')).not.toContainText('Publish');
+    }
+  }
+  await dialog.getByLabel('Due date and time').fill('2099-03-14T10:00');
+  await saveTag(page);
+  await editor.getByText('Publish · 2099-03-14 10:00').click();
+  await dialog.getByRole('checkbox', { name: 'Completed' }).check();
+  await saveTag(page);
+  await expect(editor).toContainText('Publish · On time');
+  await page.reload();
+  await expect(editor).toContainText('Publish · On time');
+});
+
+test('an open note counts down and turns overdue without a save or reload', async ({ page }) => {
+  await page.clock.install();
+  await page.evaluate(() => {
+    const key = 'notes.demo.v3';
+    const data = JSON.parse(localStorage.getItem(key)!);
+    data.tags = [{ id: 'due', name: 'Review', color: 1, group: 'Time' }];
+    data.tagGroups = [{ key: 'time', kind: 'temporal', order: ['due'], cycle: false }];
+    for (const note of data.notes) {
+      note.tagIds = ['due'];
+      note.deadlines = { due: { mode: 'countdown', dueAt: Date.now() + 45_000 } };
+    }
+    localStorage.setItem(key, JSON.stringify(data));
+  });
+  await page.reload();
+  const chip = page.locator('.note-tags [data-hint-tag="due"]');
+  await expect(chip).toContainText('s left');
+  await page.clock.fastForward(50_000);
+  await expect(chip).toContainText('Overdue');
 });

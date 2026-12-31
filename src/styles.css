@@ -110,7 +110,6 @@ svg { vertical-align: middle; }
 .empty-editor > .note-focus-button { position: absolute; top: 7px; right: 8px; }
 .editor-panel > .empty-editor { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; }
 
-.app-shell[data-gear=right] > .settings-button { left: auto; right: 16px; }
 [data-side=right] > .column-resizer { left: -4px; right: auto; }
 .document-actions .menu-anchor { display: flex; }
 .document-actions .browse-dropdown { left: auto; right: 0; }
@@ -127,8 +126,6 @@ svg { vertical-align: middle; }
 .document-navigation .menu-anchor { display: flex; }
 .document-topbar .topbar-spacer { min-width: 4px; }
 .document-actions { justify-self: end; }
-.app-shell > .settings-button { position: absolute; bottom: 16px; left: 16px; z-index: 10; }
-.with-folders .folder-surface, .app-shell:not(.with-folders) .notes-surface { padding-bottom: 52px; }
 
 .editor-panel[inert] { display: none; }
 .app-brand { display: flex; align-items: center; gap: 8px; margin-right: 12px; font-size: 16px; font-weight: 700; letter-spacing: -.4px; }

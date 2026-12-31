@@ -1,3 +1,4 @@
+import { validLatex } from './math-nodes';
 import type { JSONContent } from '@tiptap/core';
 import type { MarkdownManager } from '@tiptap/markdown';
 
@@ -11,7 +12,8 @@ export function parseRich(
   const marker = '\ue000';
   if (source.includes(marker)) throw Error('Reserved token');
   const tokens: string[] = [];
-  const syntax = /!\[(?:\\.|[^\]\\\n])*\]\([^\n)]*\)|\[(?:\\.|[^\]\\\n])*\]\(#note-[^\s)]+\)|<[^>\n]*>|!\[/g;
+  const syntax =
+    /(?<!\\)\$\$(?:\\[\s\S]|[^$\\])+\$\$|(?<!\\)\$(?![\s$])(?:\\[^\n]|[^$\\\n])+(?<!\s)\$(?!\d)|!\[(?:\\.|[^\]\\\n])*\]\([^\n)]*\)|\[(?:\\.|[^\]\\\n])*\]\(#note-[^\s)]+\)|<[^>\n]*>|!\[/g;
   source = source.replace(/\]\(<(https?:\/\/[^>\n]+|mailto:[^>\n]+)>\)/gi, ']($1)');
   const safe = source.replace(syntax, (match) => marker + (tokens.push(match) - 1) + marker);
   const content: JSONContent = JSON.parse(JSON.stringify(manager.parse(safe)));
@@ -44,6 +46,24 @@ export function parseRich(
         const token = tokens[Number(text)];
         if (node.type === 'codeBlock' || child.marks?.some((m) => m.type === 'code')) {
           out.push({ ...child, text: token });
+          continue;
+        }
+        if (token.startsWith('$')) {
+          const display = token.startsWith('$$');
+          const latex = (display ? token.slice(2, -2) : token.slice(1, -1)).trim();
+          if (validLatex(latex) && !display) {
+            out.push({ type: 'mathInline', attrs: { latex } });
+          } else if (
+            validLatex(latex) &&
+            node.type === 'paragraph' &&
+            node.content.length === 1 &&
+            child.text === marker + text + marker
+          ) {
+            node.type = 'mathBlock';
+            node.attrs = { latex };
+            delete node.content;
+            return;
+          } else out.push({ ...child, text: token });
           continue;
         }
         if (/^<br\s*\/?>$/i.test(token)) {
@@ -81,7 +101,11 @@ export function parseRich(
           }
           out.push({
             type: 'noteImage',
-            attrs: { key, caption: label(parts[1]), width: Math.min(100, Math.max(10, Number(parts[3] || 100))) },
+            attrs: {
+              key,
+              caption: label(parts[1]),
+              width: Math.min(100, Math.max(10, Number(parts[3] || 100))),
+            },
           });
         } else {
           const [, name, id] = /^\[(.*)\]\(#note-(.*)\)$/.exec(token)!;

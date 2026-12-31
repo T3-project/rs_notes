@@ -1,0 +1,215 @@
+import { useEffect, useState, type CSSProperties, type MouseEventHandler } from 'react';
+import { CalendarClock, Check, ChevronRight, CircleDot, Tag as TagIcon, Timer } from 'lucide-react';
+import { Button, Input } from '@pleiades/ui';
+import type { Deadline, Tag, TagGroup, TagKind } from '../types';
+import { t } from '../lib/i18n';
+import { tagSwatch, tone } from '../lib/palette';
+import { deadlineLabel, durationMs, localDateTime } from '../lib/tag-groups';
+
+export function GroupFields({ policy, members, draft }: {
+  policy?: TagGroup;
+  members: Tag[];
+  draft: Tag;
+}) {
+  const [kind, setKind] = useState<TagKind>(policy?.kind ?? 'static');
+  const current = members.findIndex((tag) => tag.id === draft.id);
+  const [position, setPosition] = useState(current < 0 ? members.length : current);
+  const order = members.filter((tag) => tag.id !== draft.id);
+  order.splice(position, 0, draft);
+  return (
+    <div className="tag-policy">
+      <label className="tag-group-picker">
+        {t('Group type', 'Loại nhóm')}
+        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as TagKind)}>
+          <option value="static">{t('Static', 'Static · Phân loại')}</option>
+          <option value="dynamic">{t('Dynamic', 'Dynamic · Trạng thái')}</option>
+          <option value="temporal">{t('Temporal', 'Temporal · Thời gian')}</option>
+        </select>
+      </label>
+      <small>
+        {kind === 'dynamic'
+          ? t('One state per note in this group.', 'Mỗi ghi chú chỉ có một trạng thái trong nhóm này.')
+          : kind === 'temporal'
+            ? t('Set a date or countdown on each note.', 'Đặt hạn hoặc đếm ngược riêng cho từng ghi chú.')
+            : t('Use several tags from this group together.', 'Có thể gắn nhiều thẻ của nhóm này cùng lúc.')}
+      </small>
+      {kind === 'dynamic' && (
+        <>
+          {order.length > 1 && (
+            <label className="tag-group-picker">
+              {t('State position', 'Vị trí trạng thái')}
+              <select name="position" value={position} onChange={(e) => setPosition(Number(e.target.value))}>
+                {order.map((tag, i) => <option key={tag.id} value={i}>{i + 1}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="state-order">
+            {order.map((tag, i) => (
+              <span key={tag.id}>
+                {i > 0 && <ChevronRight size={12} aria-hidden="true" />}
+                <CircleDot size={13} style={{ color: tagSwatch(tag).tone }} aria-hidden="true" />
+                {tag.name.trim() || t('New state', 'Trạng thái mới')}
+              </span>
+            ))}
+          </div>
+          <label className="tag-check">
+            <input type="checkbox" name="cycle" defaultChecked={policy?.cycle} />
+            {t('Cycle back to the first state', 'Quay lại trạng thái đầu sau bước cuối')}
+          </label>
+        </>
+      )}
+      {members.length > 0 && (policy?.kind ?? 'static') !== kind && (
+        <small role="status">{t('This changes the entire group.', 'Thay đổi này áp dụng cho cả nhóm.')}</small>
+      )}
+    </div>
+  );
+}
+
+export function readPolicy(form: HTMLFormElement, key: string, members: Tag[], id: string): TagGroup {
+  const data = new FormData(form);
+  const kind = (data.get('kind') ?? 'static') as TagKind;
+  const order = members.map((t) => t.id).filter((other) => other !== id);
+  order.splice(Number(data.get('position') ?? order.length), 0, id);
+  return { key, kind, order, cycle: kind === 'dynamic' && data.has('cycle') };
+}
+
+export function DeadlineForm({ value, states, save, count }: {
+  value?: Deadline;
+  states: Tag[];
+  count: number;
+  save: (deadline: Deadline) => void;
+}) {
+  const [mode, setMode] = useState<Deadline['mode']>(value?.mode ?? 'deadline');
+  const [relative, setRelative] = useState(false);
+  const [duration, setDuration] = useState('');
+  const [date, setDate] = useState(value ? localDateTime(value.dueAt) : '');
+  const [finish, setFinish] = useState(value?.finishTag ?? '');
+  const [done, setDone] = useState(value?.completedAt != null);
+  const [error, setError] = useState(false);
+  return (
+    <form className="deadline-form" onSubmit={(e) => {
+      e.preventDefault();
+      const interval = durationMs(duration);
+      const now = Date.now();
+      const dueAt = relative ? now + (interval ?? NaN)
+        : value && date === localDateTime(value.dueAt) ? value.dueAt : new Date(date).getTime();
+      if (!Number.isFinite(dueAt) || dueAt > 253402300799999 || dueAt < -62135596800000 ||
+          (!relative && localDateTime(dueAt) !== date)) {
+        setError(true);
+        return;
+      }
+      const completedAt = finish
+        ? (finish === value?.finishTag ? value.completedAt : null)
+        : done ? value?.completedAt ?? now : null;
+      save({ dueAt, mode, finishTag: finish || null, completedAt });
+    }}>
+      {count > 1 && <small>{t('Applies to ' + count + ' notes.', 'Áp dụng cho ' + count + ' ghi chú.')}</small>}
+      <div className="deadline-choice">
+        <button type="button" aria-pressed={!relative} onClick={() => { setRelative(false); setError(false); }}>
+          <CalendarClock size={16} /> {t('Date and time', 'Ngày giờ')}
+        </button>
+        <button type="button" aria-pressed={relative} onClick={() => {
+          setRelative(true);
+          setMode('countdown');
+          setError(false);
+        }}>
+          <Timer size={16} /> {t('Duration', 'Thời lượng')}
+        </button>
+      </div>
+      {relative ? (
+        <label>
+          {t('Duration from now', 'Thời lượng tính từ bây giờ')}
+          <Input className="dialog-input" required placeholder="30m, 2h, 3d, 1w"
+            value={duration} onChange={(e) => setDuration(e.target.value)} />
+        </label>
+      ) : (
+        <label>
+          {t('Due date and time', 'Ngày giờ đến hạn')}
+          <input type="datetime-local" min="0001-01-01T00:00" max="9999-12-31T23:59"
+            required value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      )}
+      {error && <small role="alert">{relative
+        ? t('Enter a positive duration such as 30m, 2h, 3d or 1w.', 'Nhập thời lượng dương như 30m, 2h, 3d hoặc 1w.')
+        : t('Choose a valid local date and time.', 'Chọn ngày giờ địa phương hợp lệ.')}</small>}
+      <label>
+        {t('Display', 'Hiển thị')}
+        <select value={mode} onChange={(e) => setMode(e.target.value as Deadline['mode'])}>
+          <option value="deadline">{t('Deadline', 'Ngày giờ đến hạn')}</option>
+          <option value="countdown">{t('Countdown', 'Đếm ngược')}</option>
+        </select>
+      </label>
+      {!!states.length && (
+        <label>
+          {t('Complete when', 'Hoàn thành khi')}
+          <select value={finish} onChange={(e) => setFinish(e.target.value)}>
+            <option value="">{t('Manual', 'Đánh dấu thủ công')}</option>
+            {states.map((tag) => <option key={tag.id} value={tag.id}>{tag.group} · {tag.name}</option>)}
+          </select>
+        </label>
+      )}
+      {!finish && (
+        <label className="tag-check">
+          <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
+          {t('Completed', 'Đã hoàn thành')}
+        </label>
+      )}
+      <div className="dialog-actions">
+        <Button variant="primary" type="submit">{t('Save', 'Lưu')}</Button>
+      </div>
+    </form>
+  );
+}
+
+export function TagChip({ tag, kind, deadline, onCard, archived, next, advance, click, context }: {
+  tag: Tag;
+  kind?: TagKind;
+  deadline?: Deadline;
+  onCard: boolean;
+  archived: boolean;
+  next?: Tag;
+  advance: () => void;
+  click: MouseEventHandler<HTMLButtonElement>;
+  context: MouseEventHandler<HTMLButtonElement>;
+}) {
+  const [now, setNow] = useState(Date.now);
+  const due = deadline?.dueAt;
+  const completed = deadline?.completedAt != null;
+  useEffect(() => {
+    if (due == null || completed) return;
+    let timer: number;
+    const tick = () => {
+      const time = Date.now();
+      setNow(time);
+      const remaining = Math.abs(due - time);
+      timer = window.setTimeout(tick, remaining <= 60_000 ? 1000 : Math.min(60_000, remaining - 60_000));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [due, completed]);
+  const Icon = completed ? Check : kind === 'dynamic' ? CircleDot
+    : kind !== 'temporal' ? TagIcon : deadline?.mode === 'countdown' ? Timer : CalendarClock;
+  const color = completed ? tone(3) : due != null && due <= now ? tone(0)
+    : due != null && due <= now + 86_400_000 ? tone(1) : tagSwatch(tag).tone;
+  const style = { '--tag-color': color } as CSSProperties;
+  const label = deadline ? deadlineLabel(deadline, now) : '';
+  const chip = (
+    <button className={onCard ? 'card-tag' : undefined}
+      data-hint-tag={tag.id} style={style} disabled={onCard && archived}
+      aria-haspopup={archived ? undefined : kind === 'temporal' ? 'dialog' : 'menu'}
+      onClick={click} onContextMenu={context}>
+      <Icon size={onCard ? 12 : 14} aria-hidden="true" />
+      <span>{tag.name}{label && ' · ' + label}</span>
+    </button>
+  );
+  if (!next || archived) return chip;
+  const hint = t('Next state', 'Trạng thái tiếp theo') + ' · ' + next.name;
+  return (
+    <span className="state-chip" style={style}>
+      {chip}
+      <button className="state-next" aria-label={hint} data-hint-text={hint} onClick={advance}>
+        <ChevronRight size={onCard ? 12 : 14} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}

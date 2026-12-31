@@ -1,7 +1,9 @@
 // Isolated browser demo. Desktop always uses Rust and never reads browser notes.
-import type { NoteDocument, Folder, Tag, Move } from '../types';
+import type { Draft } from './workspace';
+import type { NoteDocument, Folder, Tag, Move, TagGroup, Deadline } from '../types';
 import { normalizeSearch as fold } from './model';
 import { docToPlainText } from './export';
+import { assignTag, groupKey, matchesDeadline, policyFor } from './tag-groups';
 import { QUICK } from './storage';
 type Demo = NoteDocument & { moves?: number };
 const key = 'notes.demo.v3';
@@ -11,8 +13,10 @@ const decode = () =>
     tags: [],
     notes: [],
   };
-const db: { folders: Folder[]; tags: Tag[]; notes: Demo[]; prefs?: unknown } = decode();
+const db: { folders: Folder[]; tags: Tag[]; tagGroups: TagGroup[]; notes: Demo[]; templates: Draft[]; prefs?: unknown } = decode();
 db.tags ??= [];
+db.tagGroups ??= [];
+db.templates ??= [];
 for (const n of db.notes) {
   n.tagIds ??= [];
   n.revision ??= 1;
@@ -20,6 +24,36 @@ for (const n of db.notes) {
 function summary({ content, ...meta }: Demo) {
   return { ...meta, preview: docToPlainText(content).replace(/\s+/g, ' ').slice(0, 160) };
 }
+function configure(tags: Tag[], tag: Tag, policy?: TagGroup) {
+  const key = groupKey(tag.group);
+  const groups = db.tagGroups
+    .map((g) => ({ ...g, order: g.order.filter((id) => id !== tag.id || g.key === key) }))
+    .filter((g) => g.order.length && g.key !== key);
+  const next = policy ?? db.tagGroups.find((g) => g.key === key);
+  if (key && next && next.kind !== 'static') {
+    const actual = tags.filter((t) => groupKey(t.group) === key).map((t) => t.id);
+    const order = [...new Set([...next.order.filter((id) => actual.includes(id)), ...actual])];
+    groups.push({ key, kind: next.kind, cycle: next.kind === 'dynamic' && next.cycle, order });
+  }
+  for (const n of db.notes) {
+    if (groups.some((g) => g.kind === 'dynamic' && n.tagIds.filter((id) => g.order.includes(id)).length > 1))
+      throw Error('Multiple states in one group');
+    for (const [id, d] of Object.entries(n.deadlines ?? {})) {
+      if (policyFor(groups, id)?.kind !== 'temporal' ||
+          (d.finishTag && policyFor(groups, d.finishTag)?.kind !== 'dynamic'))
+        throw Error('A deadline still uses this group');
+    }
+  }
+  return groups;
+}
+
+function syncDeadlines(n: Demo) {
+  for (const [id, d] of Object.entries(n.deadlines ?? {})) {
+    if (!n.tagIds.includes(id)) delete n.deadlines![id];
+    else if (d.finishTag) d.completedAt = n.tagIds.includes(d.finishTag) ? d.completedAt ?? Date.now() : null;
+  }
+}
+
 export function preview(r: Record<string, any>): unknown {
   const find = (id: string) => db.notes.find((n) => n.id === id)!;
   const id = r.id;
@@ -27,6 +61,24 @@ export function preview(r: Record<string, any>): unknown {
   const rows = db.notes.filter((n) => ids.has(n.id));
   let result: unknown = null;
   switch (r.op) {
+    case 'templates':
+      return db.templates.map(({ content, ...rest }) => rest);
+    case 'templateContent':
+      return structuredClone(db.templates.find((n) => n.id === id && n.revision === r.revision)!.content);
+    case 'saveTemplate': {
+      const old = db.templates.find((n) => n.id === r.item.id);
+      if ((old?.revision ?? 0) !== r.item.revision || (old && old.folderId !== r.item.folderId))
+        throw Error('Template conflict');
+      const item = { ...structuredClone(r.item), revision: r.item.revision + 1 };
+      if (old) Object.assign(old, item);
+      else db.templates.push(item);
+      break;
+    }
+    case 'deleteTemplate':
+      if (!db.templates.some((item) => item.id === id && item.revision === r.revision))
+        throw Error('Template conflict');
+      db.templates = db.templates.filter((item) => item.id !== id);
+      break;
     case 'prefs':
       return JSON.parse(localStorage.getItem('notes.preferences.v2') || 'null');
     case 'preferences':
@@ -36,6 +88,7 @@ export function preview(r: Record<string, any>): unknown {
       const live = db.notes.filter((n) => !n.archivedAt);
       const scope = r.archive ? db.notes.filter((n) => n.archivedAt) : live;
       return {
+        tagGroups: structuredClone(db.tagGroups),
         live: live.length,
         archived: db.notes.length - live.length,
         pinned: live.filter((n) => n.pinned).length,
@@ -56,7 +109,9 @@ export function preview(r: Record<string, any>): unknown {
         v = r.view,
         arch = v === 'archive';
       const words = fold(r.query || '').split(/\s+/);
+      const now = Date.now();
       const all = db.notes.filter((n) => {
+        if (!matchesDeadline(n, f.deadline, now)) return false;
         if (
           !!n.archivedAt !== arch ||
           ((v === 'pinned' || f.pinned) && !n.pinned) ||
@@ -101,7 +156,13 @@ export function preview(r: Record<string, any>): unknown {
       return { note: structuredClone(find(id)), dimensions: {} };
     case 'create':
     case 'import':
-      db.notes.push(...(r.notes || [r.note]).map((n: Demo) => ({ ...n, revision: 1 })));
+      db.notes.push(...(r.notes || [r.note]).map((n: Demo) => {
+        if (db.tagGroups.some((g) => g.kind === 'dynamic' && n.tagIds.filter((id) => g.order.includes(id)).length > 1))
+          throw Error('Multiple states in one group');
+        const note = { ...structuredClone(n), revision: 1 };
+        syncDeadlines(note);
+        return note;
+      }));
       result = 1;
       break;
     case 'save': {
@@ -113,6 +174,11 @@ export function preview(r: Record<string, any>): unknown {
     }
     case 'removeFolder':
       if (id === QUICK) throw Error(QUICK);
+      for (const item of db.templates)
+        if (item.folderId === id) {
+          item.folderId = r.target;
+          item.revision++;
+        }
       db.folders = db.folders.filter((f) => f.id !== id);
       db.notes.forEach((n) => {
         if (n.folderId === id) n.folderId = n.archivedAt ? QUICK : r.target;
@@ -131,26 +197,37 @@ export function preview(r: Record<string, any>): unknown {
       break;
     case 'removeTag':
       db.tags = db.tags.filter((t) => t.id !== id);
-      db.notes.forEach((n) => (n.tagIds = n.tagIds.filter((t) => t !== id)));
+      db.tagGroups = db.tagGroups.map((g) => ({ ...g, order: g.order.filter((t) => t !== id) }))
+        .filter((g) => g.order.length);
+      for (const n of db.notes) {
+        n.tagIds = n.tagIds.filter((t) => t !== id);
+        if (n.deadlines) delete n.deadlines[id];
+        for (const d of Object.values(n.deadlines ?? {})) if (d.finishTag === id) d.finishTag = null;
+      }
       break;
     case 'tag':
     case 'assign':
       if (r.op === 'tag') {
         const prev = db.tags.find((t) => t.id === id);
         const tag = {
-          id, name: r.name, color: r.color, shade: r.shade,
+          id,
+          name: r.name,
+          color: r.color,
+          shade: r.shade,
           group: r.group === undefined ? prev?.group : r.group,
           description: r.description ?? prev?.description,
         };
-        if (prev) Object.assign(prev, tag);
-        else db.tags.push(tag);
+        const tags = prev ? db.tags.map((t) => t.id === id ? tag : t) : [...db.tags, tag];
+        db.tagGroups = configure(tags, tag, r.policy);
+        db.tags = tags;
       }
       for (const n of rows) {
-        const tags = n.tagIds.slice();
-        const pos = tags.indexOf(r.remove);
-        if (pos >= 0) tags.splice(pos, 1);
-        if (r.add && !tags.includes(r.add)) tags.splice(pos < 0 ? tags.length : pos, 0, r.add);
-        n.tagIds = tags;
+        if (n.archivedAt) continue;
+        n.tagIds = assignTag(n.tagIds, db.tagGroups, r.remove, r.add);
+        if (r.deadline && r.add) {
+          n.deadlines = { ...n.deadlines, [r.add]: structuredClone(r.deadline as Deadline) };
+        }
+        syncDeadlines(n);
       }
       break;
     case 'move':
@@ -184,7 +261,8 @@ export function preview(r: Record<string, any>): unknown {
       break;
     case 'affected':
       return db.notes.filter(
-        (n) => !ids.has(n.id) && [...ids].some((id) => JSON.stringify(n.content).includes('"id":"' + id + '"'))
+        (n) =>
+          !ids.has(n.id) && [...ids].some((id) => JSON.stringify(n.content).includes('"id":"' + id + '"'))
       ).length;
     case 'delete':
       db.notes = db.notes.filter((n) => !ids.has(n.id));
@@ -199,6 +277,7 @@ export function preview(r: Record<string, any>): unknown {
         );
         db.notes.push({
           ...n,
+          deadlines: structuredClone(n.deadlines),
           id,
           content,
           title: n.title + (r.suffix ?? ' (copy)'),

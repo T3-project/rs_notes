@@ -160,7 +160,8 @@ export function ExportPanel({ ids, query, info, theme, settings, remember, flush
             if (!inspect || cancelled.current) output.cleanup();
           }
         } else {
-          const payload = textFile(note, format === 'md', names);
+          const { rasterizeDiagrams }=await import('../lib/transfer');
+          const payload = textFile(format==='md' ? await rasterizeDiagrams(note):note, format === 'md', names);
           if (native) await exchange({ op: 'part', name: filename, ...payload });
           else {
             const link = document.createElement('a');

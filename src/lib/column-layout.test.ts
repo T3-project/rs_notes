@@ -67,10 +67,10 @@ describe('resizable columns', () => {
 });
 
 
-it('validates stored orders and puts the settings button by the visible navigation', () => {
+it('validates stored orders and keeps the list on its configured side', () => {
   for (const invalid of ['bad', '__proto__', undefined, null]) {
     expect(readPanelOrder(invalid)).toBe('folder-list-editor');
   }
-  expect(panelPositions('folder-editor-list', false, true).gearRight).toBe(true);
-  expect(panelPositions('list-editor-folder', false, true).gearRight).toBe(false);
+  expect(panelPositions('folder-editor-list', false, true).listRight).toBe(true);
+  expect(panelPositions('list-editor-folder', false, true).listRight).toBe(false);
 });

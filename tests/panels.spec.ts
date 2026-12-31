@@ -37,17 +37,16 @@ for (const [i,order] of orders.entries()) {
     const content = page.getByLabel('Note content');
     await content.fill('Keep writing');
     const original = await content.elementHandle();
-    await page.locator('.settings-button').click();
+    await page.keyboard.press('Control+,');
     await page.locator('.panel-choices button').nth(i).click();
     await page.keyboard.press('Escape');
     await verifyOrder(page,order);
     expect(await original!.evaluate(el => el.isConnected)).toBe(true);
     await expect(content).toHaveText('Keep writing');
-    const gear = (await page.locator('.settings-button').boundingBox())!;
-    expect(gear.x > 720).toBe(order.at(-1)==='folder');
+    await expect(page.locator('.app-shell > .settings-button')).toHaveCount(0);
     for (const key of ['folder','list'] as const) {
       const panel=page.locator(columns[key]);
-      const handle=panel.getByRole('separator');
+      const handle=panel.locator('[role=separator][aria-orientation=vertical]');
       const right=order.indexOf(key)>order.indexOf('editor');
       const before=(await panel.boundingBox())!;
       const grip=(await handle.boundingBox())!;

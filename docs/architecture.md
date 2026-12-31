@@ -1,6 +1,12 @@
 # Kiến trúc Notes
 
-Bản desktop dành cho một người dùng, một cửa sổ và một thư viện ngoại tuyến. Pleiades Balanced phụ trách khung cửa sổ, bảng màu và thu phóng. Tiptap quản lý phiên soạn thảo, kể cả IME và SmoothCaret. Rust phụ trách đọc ghi, kiểm tra tài liệu, giao dịch và in. Identifier vẫn là `dev.moc.notes`.
+Bản desktop dành cho một người dùng với nhiều cửa sổ dùng chung một thư viện ngoại tuyến. Pleiades Balanced phụ trách khung cửa sổ, bảng màu và thu phóng. Tiptap quản lý phiên soạn thảo, kể cả IME và SmoothCaret. Rust phụ trách đọc ghi, kiểm tra tài liệu, giao dịch và in. Identifier vẫn là `dev.moc.notes`.
+
+## Cửa sổ
+
+- `windows.rs` quản lý cửa sổ chính, các cửa sổ `note-*` và một cửa sổ `settings`. Chỉ một cửa sổ được giữ quyền sửa mỗi bài. Khi chuyển bài, ứng dụng ghi các thay đổi đang chờ trước khi nhận quyền. Đóng cửa sổ trả quyền và hủy công việc xuất dở của cửa sổ đó.
+- Trước khi sao lưu, khôi phục hoặc thoát, cửa sổ yêu cầu gửi `notes:prepare` đến từng cửa sổ còn lại. Mỗi cửa sổ tạm chặn nhập, ghi thay đổi và xác nhận theo mã phiên. Từ chối hoặc chờ quá 12 giây hủy thao tác. Khôi phục thành công xóa quyền cũ và tải lại các cửa sổ.
+- Thiết lập được ghi theo các khóa thay đổi rồi phát cho các cửa sổ khác. Từng cửa sổ giữ riêng lịch sử điều hướng và trạng thái tập trung. Pleiades đọc bố cục điều khiển GTK khi khởi tạo và khi cấu hình thay đổi.
 
 ## Thư viện
 
@@ -11,6 +17,8 @@ Bản desktop dành cho một người dùng, một cửa sổ và một thư vi
 - `folders` lưu thứ tự tạo. Hai trigger bảo vệ QuickNotes. `tags` và `note_tags` biểu diễn quan hệ nhiều–nhiều và thứ tự thẻ trên bài.
 - `note_links` lập chỉ mục cả chiều đi và chiều đến. Xóa đích vẫn giữ nhãn liên kết trong bài nguồn. Mở liên kết hỏng sẽ báo lỗi.
 - `assets` giữ byte gốc, kích thước và khóa SHA-256 kèm đuôi ảnh. `note_assets` ghi nhận mỗi ảnh dùng trong bài. `unused_assets` ghi lại ảnh đã tách để còn dùng được khi hoàn tác trong phiên. Lần mở sau dọn các ứng viên không còn được dùng. Xóa hẳn ghi chú kiểm tra ngay các ảnh của bài đó.
+- `workspace.sql` bổ sung `templates` theo thư mục với số phiên bản, `template_assets` giữ ảnh trong mẫu, `local_files` ánh xạ UUID tới đường dẫn và `file_uses` theo dõi nơi sử dụng. Chỉ sao lưu riêng giữ ánh xạ. Gói trao đổi xóa UUID liên kết tệp, giữ nhãn và không chép mẫu.
+- `diagram` là nút khối Tiptap chứa dữ liệu hình và đường nối. Trình soạn thảo và bản in dựng SVG từ dữ liệu đã kiểm tra. Markdown nhận ảnh PNG và TXT nhận nhãn văn bản. `.notes` giữ dữ liệu hình để sửa tiếp.
 - `note_search` dùng FTS5 trigram với `detail=none` và `columnsize=0`. Từ khóa, tiêu đề và văn bản chỉ mục được chuẩn hóa chữ thường, bỏ dấu tiếng Việt, đổi đ thành d. Tìm đoạn con từ ba ký tự dùng GLOB có escape. Truy vấn ngắn dùng instr. Chỉ mục cất cả bản văn đã chuẩn hóa để xác minh kết quả. Chỉ ghi chú đang hoạt động có hàng trong FTS. Lệnh `rebuild` dựng lại chỉ mục trong một giao dịch.
 
 Kết nối SQLite nằm trong `Library` với khóa tuần tự. IPC truy vấn và ghi chạy trên luồng công việc của Tauri. Bật khóa ngoại, synchronous FULL và rollback journal. SQLite có thể tạo tệp nhật ký tạm trong giao dịch. Chỉ sao lưu bằng chức năng của Notes. Không sao chép tệp đang ghi. Lúc rảnh sau các thao tác giải phóng dung lượng, ứng dụng thu hồi từng phần. Người dùng có thể tối ưu chỉ mục và trang trống trong Cài đặt.

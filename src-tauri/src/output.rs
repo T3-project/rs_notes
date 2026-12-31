@@ -16,7 +16,17 @@ use tempfile::{NamedTempFile, TempDir};
 use uuid::Uuid;
 #[derive(Default)]
 pub struct Jobs(Mutex<Option<Job>>);
+impl Jobs {
+    pub fn release(&self, label: &str) {
+        if let Ok(mut slot) = self.0.lock() {
+            if slot.as_ref().is_some_and(|job| job.owner == label) {
+                slot.take();
+            }
+        }
+    }
+}
 struct Job {
+    owner: String,
     dir: TempDir,
     dest: PathBuf,
     ext: String,
@@ -194,11 +204,118 @@ fn pick(app: &AppHandle, db: &Library, restore: bool) -> Result<Value> {
     }
     Ok(json!({"md":md,"received":received}))
 }
+fn local_file(app: &AppHandle, db: &Library, r: &Value) -> Result<Value> {
+    let action = r["action"].as_str().ok_or("Missing action")?;
+    if action == "pick" {
+        let Some(selection) = app.dialog().file().blocking_pick_file() else {
+            return Ok(Value::Null);
+        };
+        let path = selection.into_path()?.canonicalize()?;
+        if !path.is_file() {
+            return Err("Select a file".into());
+        }
+        let label = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or("Invalid file name")?;
+        let id = Uuid::new_v4().to_string();
+        db.with(|c| {
+            c.execute(
+                "INSERT INTO local_files VALUES(?,?)",
+                rusqlite::params![id, path.to_str().ok_or("Invalid path")?],
+            )?;
+            Ok(())
+        })?;
+        return Ok(json!({"id":id,"label":label}));
+    }
+    let id = r["id"].as_str().ok_or("Missing file reference")?;
+    let raw: String = db
+        .with(|c| {
+            Ok(
+                c.query_row("SELECT path FROM local_files WHERE id=?", [id], |row| {
+                    row.get(0)
+                })?,
+            )
+        })
+        .map_err(|_| t("Choose the file again", "Hãy chọn lại tệp"))?;
+    if action == "path" {
+        return Ok(json!(raw));
+    }
+    let path = Path::new(&raw);
+    if !path.is_absolute() || path.file_name().and_then(|s| s.to_str()) != r["label"].as_str() {
+        return Err("Invalid file reference".into());
+    }
+    let dest = match action {
+        "folder" => path.parent().ok_or("Missing folder")?,
+        "open" => {
+            if !path.is_file() {
+                return Err(t(
+                    "File moved or missing. Choose it again.",
+                    "Tệp đã di chuyển hoặc bị xóa. Hãy chọn lại tệp.",
+                )
+                .into());
+            }
+            let ext = path
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if matches!(
+                ext.as_str(),
+                "exe"
+                    | "com"
+                    | "bat"
+                    | "cmd"
+                    | "lnk"
+                    | "url"
+                    | "ps1"
+                    | "msi"
+                    | "vbs"
+                    | "desktop"
+                    | "sh"
+                    | "appimage"
+                    | "scr"
+                    | "hta"
+            ) {
+                return Err(t(
+                    "Use Show in folder for executable files",
+                    "Dùng Mở thư mục chứa cho tệp thực thi",
+                )
+                .into());
+            }
+            path
+        }
+        _ => return Err("Invalid file command".into()),
+    };
+    let url = tauri::Url::from_file_path(dest).map_err(|_| "Invalid local path")?;
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut cmd = std::process::Command::new("rundll32.exe");
+        cmd.arg("url.dll,FileProtocolHandler");
+        cmd
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    #[cfg(target_os = "linux")]
+    if let Some(defaults) = crate::APP_DEFAULTS.get() {
+        for key in defaults {
+            command.env_remove(key);
+        }
+    }
+    let mut child = command.arg(url.as_str()).spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(Value::Null)
+}
 fn dispatch(window: WebviewWindow, r: Value) -> Result<Value> {
     let app = window.app_handle();
     let db = app.state::<Library>();
     let op = r["op"].as_str().ok_or("Missing operation")?;
     match op {
+        "localFile" => return local_file(app, &db, &r),
         "backup" | "transfer" => {
             let ids = if op == "transfer" {
                 Some(serde_json::from_value::<Vec<String>>(r["ids"].clone())?)
@@ -224,7 +341,13 @@ fn dispatch(window: WebviewWindow, r: Value) -> Result<Value> {
             db.with(|c| transfer::export(c, &p, ids.as_deref()))?;
             return Ok(json!(p));
         }
-        "pick" | "restore" => return pick(app, &db, op == "restore"),
+        "pick" | "restore" => {
+            let result = pick(app, &db, op == "restore")?;
+            if op == "pick" && !result.is_null() {
+                crate::windows::broadcast(app, window.label(), "import", &Value::Null);
+            }
+            return Ok(result);
+        }
         "image" => {
             let k = r["key"].as_str().ok_or("Missing image")?;
             let bytes = db.with(|c| storage::image(c, k))?;
@@ -241,6 +364,9 @@ fn dispatch(window: WebviewWindow, r: Value) -> Result<Value> {
     }
     let jobs = app.state::<Jobs>();
     let mut slot = jobs.0.lock().map_err(|_| "Job unavailable")?;
+    if slot.as_ref().is_some_and(|job| job.owner != window.label()) {
+        return Err("Export in progress".into());
+    }
     if op == "begin" {
         let zip = r["zip"] == true;
         let grouped = r["grouped"] == true;
@@ -269,6 +395,7 @@ fn dispatch(window: WebviewWindow, r: Value) -> Result<Value> {
             f
         };
         *slot = Some(Job {
+            owner: window.label().into(),
             dir: tempfile::tempdir()?,
             dest: p,
             ext: ext.into(),

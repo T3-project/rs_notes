@@ -26,6 +26,103 @@ fn has_details(c: &Connection) -> Result<bool> {
             .exists([])?,
     )
 }
+// A selected note needs its workflow choices, including a completion state
+// that may not be assigned yet. Never import another note or its deadlines.
+fn copy_tags(
+    src: &Connection,
+    tx: &Connection,
+    ids: &[String],
+    fresh: bool,
+    details: bool,
+) -> Result<HashMap<String, String>> {
+    let mut mapping = HashMap::new();
+    let local = groups::members(tx)?;
+    let typed = groups::exists(src)?;
+    let mut query =
+        String::from("SELECT tag FROM note_tags WHERE note IN (SELECT value FROM json_each(?1))");
+    if typed {
+        query.push_str(" UNION SELECT finish_tag FROM note_deadlines WHERE finish_tag IS NOT NULL AND note IN (SELECT value FROM json_each(?1))");
+    }
+    let mut stmt = src.prepare(&format!(
+        "SELECT id FROM tags WHERE id IN ({query}) ORDER BY rowid"
+    ))?;
+    let mut needed = stmt
+        .query_map([serde_json::to_string(ids)?], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut policies = Vec::new();
+    if typed {
+        for policy in groups::policies(src)? {
+            if policy.order.iter().any(|id| needed.contains(id)) {
+                if policy.kind == "dynamic" {
+                    for id in &policy.order {
+                        if !needed.contains(id) {
+                            needed.push(id.clone());
+                        }
+                    }
+                }
+                policies.push(policy);
+            }
+        }
+    }
+    for tag in &needed {
+        let (label, color, shade): (String, i32, Option<i32>) =
+            src.query_row("SELECT name,color,shade FROM tags WHERE id=?", [tag], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+        named(&label, false)?;
+        let new = if fresh { uuid() } else { tag.clone() };
+        let inserted = tx.execute(
+            "INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING",
+            params![new, label, key(&label), color, shade],
+        )?;
+        // Keep existing local details when imported names match.
+        if inserted == 1 && details {
+            let data: Option<(Option<String>, String)> = src
+                .query_row(
+                    "SELECT group_name,description FROM tag_details WHERE tag=?",
+                    [tag],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if let Some((group, text)) = data {
+                set_tag_details(tx, &new, group.as_deref(), &text)?;
+            }
+        }
+        let target: String =
+            tx.query_row("SELECT id FROM tags WHERE name_key=?", [key(&label)], |r| {
+                r.get(0)
+            })?;
+        mapping.insert(tag.clone(), target);
+    }
+    // A pre-existing local group retains its type and order.
+    let actual = groups::members(tx)?;
+    let existing = groups::policies(tx)?;
+    for (name, ids) in actual {
+        if local.get(&name) == Some(&ids) {
+            continue;
+        }
+        let policy = if local.contains_key(&name) {
+            existing.iter().find(|p| p.key == name).cloned()
+        } else {
+            policies
+                .iter()
+                .find(|p| p.key == name)
+                .cloned()
+                .map(|mut p| {
+                    p.order = p
+                        .order
+                        .iter()
+                        .filter_map(|id| mapping.get(id).cloned())
+                        .collect();
+                    p
+                })
+        };
+        if let Some(policy) = policy {
+            groups::configure(tx, &ids[0], Some(&name), Some(&json!(policy)))?;
+        }
+    }
+    Ok(mapping)
+}
 fn copy_selection(
     src: &Connection,
     dst: &mut Connection,
@@ -34,6 +131,7 @@ fn copy_selection(
 ) -> Result<()> {
     let details = has_details(src)?;
     let tx = dst.transaction()?;
+    let tag_map = copy_tags(src, &tx, ids, fresh, details)?;
     let mut map = HashMap::new();
     for id in ids {
         map.insert(id.clone(), if fresh { uuid() } else { id.clone() });
@@ -68,35 +166,32 @@ fn copy_selection(
             |r| r.get(0),
         )?;
         for tag in &mut n.tag_ids {
-            let (label, color, shade): (String, i32, Option<i32>) = src.query_row(
-                "SELECT name,color,shade FROM tags WHERE id=?",
-                [&*tag],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )?;
-            named(&label, false)?;
-            let new = if fresh { uuid() } else { tag.clone() };
-            let inserted = tx.execute(
-                "INSERT INTO tags VALUES(?,?,?,?,?) ON CONFLICT(name_key) DO NOTHING",
-                params![new, label, key(&label), color, shade],
-            )?;
-            // Keep existing local details when imported names match.
-            if inserted == 1 && details {
-                let data: Option<(Option<String>, String)> = src
-                    .query_row(
-                        "SELECT group_name,description FROM tag_details WHERE tag=?",
-                        [&*tag],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                if let Some((group, text)) = data {
-                    set_tag_details(&tx, &new, group.as_deref(), &text)?;
+            *tag = tag_map.get(tag).ok_or("Missing tag")?.clone();
+        }
+        let mut deadlines = HashMap::new();
+        for (tag, mut deadline) in n.deadlines {
+            if let Some(finish) = &mut deadline.finish_tag {
+                *finish = tag_map.get(finish).ok_or("Missing state")?.clone();
+            }
+            deadlines.insert(
+                tag_map.get(&tag).ok_or("Missing deadline")?.clone(),
+                deadline,
+            );
+        }
+        n.deadlines = deadlines;
+        n.id = map[id].clone();
+        fn hide_paths(doc: &mut Value) {
+            if doc["type"] == "fileLink" {
+                let label = doc["attrs"]["label"].clone();
+                doc["attrs"] = json!({"id":"","label":label});
+            }
+            if let Some(children) = doc.get_mut("content").and_then(Value::as_array_mut) {
+                for child in children {
+                    hide_paths(child);
                 }
             }
-            *tag = tx.query_row("SELECT id FROM tags WHERE name_key=?", [key(&label)], |r| {
-                r.get(0)
-            })?;
         }
-        n.id = map[id].clone();
+        hide_paths(&mut n.content);
         relink(&mut n.content, &mut map, fresh);
         let mut d = Derived::default();
         derive(&n.content, &mut d, 0)?;
@@ -127,6 +222,14 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     if details {
         expected.execute_batch(DETAILS)?;
     }
+    let typed = groups::exists(c)?;
+    if typed {
+        expected.execute_batch(groups::SCHEMA)?;
+    }
+    let upgraded = workspace::exists(c)?;
+    if upgraded {
+        expected.execute_batch(workspace::SCHEMA)?;
+    }
     let schema = |db: &Connection| -> Result<Vec<String>> {
         let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let rows = stmt.query_map([], |r| r.get(0))?;
@@ -134,6 +237,18 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     };
     if schema(c)? != schema(&expected)? {
         return Err("Unexpected schema".into());
+    }
+    if typed {
+        if details {
+            groups::verify(c)?;
+        } else if !groups::policies(c)?.is_empty()
+            || c.prepare("SELECT 1 FROM note_deadlines")?.exists([])?
+        {
+            return Err("Missing tag metadata".into());
+        }
+    }
+    if upgraded {
+        workspace::verify(c, kind)?;
     }
     if details {
         let mut groups =
@@ -180,9 +295,10 @@ pub fn export(c: &Connection, path: &Path, selected: Option<&[String]>) -> Resul
     } else {
         c.backup("main", temp.path(), None)?;
         let dest = open(temp.path(), false)?;
-        dest.execute_batch(
-            "DELETE FROM assets WHERE key NOT IN(SELECT asset FROM note_assets); VACUUM;",
-        )?;
+        if workspace::exists(&dest)? {
+            dest.execute_batch("DELETE FROM local_files WHERE id NOT IN(SELECT file FROM file_uses);
+                DELETE FROM assets WHERE key NOT IN(SELECT asset FROM note_assets UNION SELECT asset FROM template_assets); VACUUM;")?;
+        }
         "library"
     };
     verify(&open(temp.path(), true)?, kind)?;
@@ -204,7 +320,7 @@ pub fn receive(c: &mut Connection, path: &Path, backup: Option<&Path>) -> Result
     if let Some(previous) = backup {
         export(c, previous, None)?;
         Backup::new(&source, c)?.run_to_completion(128, Duration::from_millis(1), None)?;
-        c.execute_batch(DETAILS)?;
+        workspace::upgrade(c)?;
         return Ok(json!(previous));
     }
     let mut stmt = source.prepare("SELECT id FROM notes ORDER BY seq")?;

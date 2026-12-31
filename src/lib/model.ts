@@ -40,6 +40,7 @@ export const normalizeSearch = (value: string) =>
 export type SortOrder = 'created' | 'updated' | 'title';
 export interface Filters {
   tags: string[];
+  deadline?: 'open' | 'soon' | 'overdue' | 'completed';
   field?: 'both' | 'title' | 'body';
   pinned?: boolean;
   folder?: string;
