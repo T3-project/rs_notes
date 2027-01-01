@@ -13,6 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 mod groups;
 mod progress;
+mod planner;
 mod query;
 pub mod transfer;
 mod workspace;
@@ -78,7 +79,7 @@ impl Library {
                 open(&self.path, false)?
             };
             check_header(&db, "library")?;
-            if !new && (!workspace::exists(&db)? || !progress::exists(&db)?) {
+            if !new && (!workspace::exists(&db)? || !progress::exists(&db)? || !planner::exists(&db)?) {
                 let prior = self
                     .path
                     .with_file_name(format!("before-workspace-{}.notesbackup", uuid()));
@@ -157,6 +158,7 @@ pub struct Note {
 }
 #[derive(Default)]
 struct Derived {
+    tasks: planner::Tasks,
     text: String,
     assets: HashSet<String>,
     files: HashSet<String>,
@@ -251,6 +253,9 @@ fn derive(v: &Value, d: &mut Derived, depth: u8) -> Result<()> {
     }
     let ty = string(&v["type"])?;
     check_children(ty, v)?;
+    if ty == "taskItem" {
+        d.tasks.visit(v)?;
+    }
     let a = &v["attrs"];
     match ty {
         "doc" if depth == 0 => {}
@@ -417,6 +422,7 @@ fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
         params![n.id, codec, raw.len(), encoded],
     )?;
     workspace::files(c, &n.id, &d)?;
+    d.tasks.write(c, &n.id)?;
     for k in d.assets {
         c.execute("INSERT INTO note_assets VALUES(?,?)", params![n.id, k])?;
     }
@@ -704,6 +710,7 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
             }
             return workspace::content(c, id);
         }
+        "overview" => return planner::overview(c, &r),
         "info" => return query::info(c, r["archive"] == true),
         "selection" => {
             let keys = serde_json::to_string(&r["ids"])?;
@@ -731,7 +738,11 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
         "excerpt" => return query::excerpt(c, &r),
         "page" => return query::page(c, &r),
         "get" => {
-            let n = query::get(c, string(&r["id"])?)?;
+            let id = string(&r["id"])?;
+            if r["optional"] == true && !c.prepare_cached("SELECT 1 FROM notes WHERE id=?")?.exists([id])? {
+                return Ok(Value::Null);
+            }
+            let n = query::get(c, id)?;
             let mut stmt = c.prepare(
                 "SELECT key,width,height FROM assets JOIN note_assets ON asset=key WHERE note=?",
             )?;
@@ -777,7 +788,9 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
                 let mut cursor = s.query([])?;
                 while let Some(row) = cursor.next()? {
                     let mut d = Derived::default();
-                    derive(&document(&tx, &row.get::<_, String>(1)?)?, &mut d, 0)?;
+                    let id: String = row.get(1)?;
+                    derive(&document(&tx, &id)?, &mut d, 0)?;
+                    d.tasks.write(&tx, &id)?;
                     tx.execute(
                         "INSERT INTO note_search(rowid,body) VALUES(?,?)",
                         params![row.get::<_, i64>(0)?, folded(&d.text)],

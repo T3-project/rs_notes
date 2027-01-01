@@ -1,8 +1,15 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { initialWorkspace } from './seed';
 
-test('new library summarizes tags on cards and filters the selected folder', async ({ page }) => {
+async function installPack(page: Page) {
   await page.goto('/');
+  await page.getByLabel('Open Today on startup').uncheck();
+  await page.getByRole('menuitem', {name:'Help'}).click();
+  await page.getByRole('menuitem', {name:'Add starter folders, tags and guide'}).click();
+}
+
+test('optional starter library summarizes tags on cards and filters the selected folder', async ({ page }) => {
+  await installPack(page);
   const card = page.locator('.note-row').first();
   await expect(page.getByLabel('Note title')).toHaveText('Welcome to Notes');
   await expect(page.locator('.document-topbar')).toHaveCSS('height', '36px');
@@ -26,12 +33,10 @@ test('new library summarizes tags on cards and filters the selected folder', asy
   const panel = page.locator('.tags-panel');
   await expect(panel.locator('input')).toHaveCount(0);
   await expect(card.locator('..')).toHaveCSS('height', '78px');
-  for (const [name, count] of [['Temporal', 11], ['Static', 10], ['Static', 54], ['Dynamic', 33]] as const) {
-    await panel.getByRole('button', { name: name + ' tags', exact: true }).click();
-    await expect(panel.locator('.folder-row')).toHaveCount(count);
-  }
-  await page.locator('.tags-panel').getByText('In Progress', {exact:true}).click();
-  await expect(page.locator('.filter-strip')).toContainText('In Progress');
+  await expect(panel.locator('.folder-row')).toHaveCount(9);
+  await expect(panel.getByText('In Progress',{exact:true})).toHaveCount(0);
+  await panel.getByText('Guide',{exact:true}).click();
+  await expect(page.locator('.filter-strip')).toContainText('Guide');
   await page.locator('.folder-panel').getByText('Projects', {exact:true}).click();
   await expect(page.locator('.list-heading h1')).toHaveText('Projects');
   await expect(page.locator('.note-row')).toHaveCount(0);
@@ -63,7 +68,7 @@ test('existing libraries opt in once, without changing their notes and custom ic
 });
 
 test('searchable tag menus and folder actions work on the icon rail', async ({ page }) => {
-  await page.goto('/');
+  await installPack(page);
   await page.locator('.editor-meta').getByLabel('Assign tags').click();
   const search = page.getByLabel('Find a tag', { exact: true });
   await expect(search).toBeFocused();
@@ -89,7 +94,7 @@ test('searchable tag menus and folder actions work on the icon rail', async ({ p
 });
 
 test('changing a state past the first page preserves the visible card', async ({ page }) => {
-  await page.goto('/');
+  await installPack(page);
   await expect(page.getByLabel('Note title')).toHaveText('Welcome to Notes');
   await page.evaluate(() => {
     const data = JSON.parse(localStorage.getItem('notes.demo.v3')!);

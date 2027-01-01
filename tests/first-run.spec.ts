@@ -6,13 +6,14 @@ for (const width of [400, 720, 1300])
     await page.setViewportSize({ width, height: 780 });
     await page.addInitScript(() => localStorage.setItem('notes.workspace.v2', 'unrelated old data'));
     await page.goto('/');
-    await expect(page.getByLabel('Note title')).toHaveText('Welcome to Notes');
+    await expect(page.getByRole('main',{name:'Planner'})).toBeVisible();
     await page.keyboard.press('Control+n');
     await expect(page.getByLabel('Note title')).toBeFocused();
     await page.getByLabel('Note title').fill('First');
     await page.keyboard.press('Control+s');
     await expect(page.locator('.save-state.saved')).toBeVisible();
     await page.reload();
+    await page.locator('.planner .plan-link').filter({hasText:'First'}).click();
     await expect(page.getByLabel('Note title')).toHaveText('First');
     expect(await page.evaluate(() => localStorage.getItem('notes.workspace.v2'))).toBe('unrelated old data');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!).notes.at(-1).folderId)).toBe(

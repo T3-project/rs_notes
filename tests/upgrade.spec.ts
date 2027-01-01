@@ -125,7 +125,7 @@ test('legacy template names survive edits and deleting a template leaves all not
   await confirm.getByRole('button', { name: 'Xóa mẫu', exact: true }).click();
   await expect(page.locator('.template-badge')).toHaveCount(0);
   await expect(page.locator('.template-item')).toHaveCount(0);
-  await page.locator('.folder-panel .nav-item').first().click();
+  await page.locator('.folder-panel').getByText('Tất cả ghi chú', {exact:true}).click();
   await expect(page.locator('.note-card')).toHaveCount(count);
   await expect(menu('Biên bản cũ')).toHaveCount(0);
 });

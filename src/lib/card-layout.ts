@@ -1,4 +1,4 @@
-import type { LibraryInfo, NotePage, Tag, TagGroup, TagKind } from '../types';
+import type { LibraryInfo, NoteSummary, NotePage, Tag, TagGroup, TagKind } from '../types';
 
 export type ListPosition = { row: number; inset: number };
 
@@ -14,6 +14,12 @@ export function tagIndex(info: LibraryInfo) {
   }));
 }
 
+export function visibleTags(note: NoteSummary, quiet: boolean) {
+  if (!quiet) return note.tagIds;
+  return note.tagIds.filter(id => id !== 'builtin:todo' && id !== 'builtin:draft' &&
+    (id !== 'builtin:time' || note.deadlines?.[id] || note.timers?.[id]));
+}
+
 export function tagRows(ids: string[], index: ReturnType<typeof tagIndex>) {
   const rows: Record<TagKind, Tag[]> = { temporal: [], dynamic: [], static: [] };
   for (const id of ids) {
@@ -26,12 +32,12 @@ export function tagRows(ids: string[], index: ReturnType<typeof tagIndex>) {
 // Only index the five cached pages. Unread rows cost no memory and start at
 // the base height. The scroller maintains the visible anchor as pages arrive.
 export function cardLayout(pages: Map<number, NotePage>, index: ReturnType<typeof tagIndex>,
-  base: number, showTags: boolean, allRows = false) {
+  base: number, showTags: boolean, allRows = false, quiet = false) {
   const loaded = [...pages.values()].sort((a, b) => a.offset - b.offset);
   const offsets = loaded.map(page => {
     const extra = [0];
     for (const note of page.items) {
-      const lines = showTags && note.tagIds.length ? tagRows(note.tagIds, index).length : 0;
+      const lines = showTags && note.tagIds.length ? tagRows(visibleTags(note,quiet), index).length : 0;
       extra.push(extra[extra.length - 1] + (allRows ? lines : Math.min(1, lines)) * 26);
     }
     return { start: page.offset, extra };

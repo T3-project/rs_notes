@@ -1,3 +1,4 @@
+import { dayKey, eachTask, within, type Overview } from './planner';
 // Isolated browser demo. Desktop always uses Rust and never reads browser notes.
 import type { Draft } from './workspace';
 import type { NoteDocument, Session, Folder, Tag, Move, TagGroup, Deadline } from '../types';
@@ -132,6 +133,41 @@ export function preview(r: Record<string, any>): unknown {
     case 'preferences':
       localStorage.setItem('notes.preferences.v2', JSON.stringify(r.value));
       return;
+    case 'overview': {
+      const result: Overview = { tasks: [], deadlines: [], notes: [], projects: [], scheduled: [] };
+      const period = { from: r.from, until: r.until };
+      const inPeriod = (value: number | string) => within(dayKey(new Date(value)), period);
+      for (const note of db.notes) {
+        if (note.archivedAt) continue;
+        const {id, title, folderId, revision, createdAt, updatedAt} = note;
+        const source = {id, title, folderId};
+        if (inPeriod(createdAt) || inPeriod(updatedAt))
+          result.notes.push({...source,createdAt,updatedAt,preview:summary(note).preview});
+        for (const [tag,d] of Object.entries(note.deadlines ?? {})) {
+          if (d.completedAt == null || inPeriod(d.completedAt))
+            result.deadlines.push({...source,tag,...d,label:db.tags.find(t=>t.id===tag)?.name ?? ''});
+        }
+        let ordinal = 0, scheduled = false;
+        eachTask(note.content, item => {
+          const position = ordinal++;
+          const plan = item.attrs?.plan;
+          if (!plan) return;
+          const finished = item.attrs?.checked ? item.attrs.finished ?? plan.split(':')[1] : null;
+          if(folderId===QUICK && !scheduled)result.scheduled.push(id);
+          scheduled=true;
+          let stats=result.projects.find(x=>x.id===folderId);
+          if(!stats)result.projects.push(stats={id:folderId,total:0,done:0});
+          stats.total++;
+          if(finished)stats.done++;
+          if (finished && !within(finished,period)) return;
+          result.tasks.push({...source,revision,ordinal:position,plan,finished,
+            label:item.content?.[0]?.content?.map(node=>node.text ?? node.attrs?.label ?? '').join('').slice(0,200) ?? ''});
+        });
+      }
+      result.notes.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+      result.deadlines.sort((a,b)=>a.dueAt-b.dueAt);
+      return result;
+    }
     case 'info': {
       const live = db.notes.filter((n) => !n.archivedAt);
       const scope = r.archive ? db.notes.filter((n) => n.archivedAt) : live;
@@ -222,6 +258,7 @@ export function preview(r: Record<string, any>): unknown {
       };
     }
     case 'get': {
+      if (r.optional && !find(id)) return null;
       if (!find(id)) throw Error('Missing note');
       const {history:_history,...note}=find(id);
       return {note:structuredClone(note),dimensions:{}};
@@ -249,6 +286,7 @@ export function preview(r: Record<string, any>): unknown {
     }
     case 'create':
     case 'import':
+      if (r.note && find(r.note.id)) throw Error('Note already exists');
       db.notes.push(...(r.notes || [r.note]).map((n: Demo) => {
         if (db.tagGroups.some((g) => g.kind === 'dynamic' && n.tagIds.filter((id) => g.order.includes(id)).length > 1))
           throw Error('Multiple states in one group');

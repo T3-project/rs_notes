@@ -349,7 +349,8 @@ test('folder icon precedes title and tags follow time on a narrow card even with
   await page.reload();
   const row = page.locator('.note-group').first();
   await expect(row.locator('.card-folder svg')).toBeVisible();
-  await expect(row.locator('.tag-overflow')).toHaveText('+3');
+  await expect(row.locator('.card-tag')).toHaveCount(1);
+  await expect(row.locator('.tag-overflow')).toHaveText('+1');
   await expect(row.locator('.note-card')).toHaveAccessibleDescription('Dự án có tên thư mục rất dài');
   const shortTag = page.locator('.note-group').nth(2).locator('.card-tag');
   await expect(shortTag).toHaveText('Bravo');

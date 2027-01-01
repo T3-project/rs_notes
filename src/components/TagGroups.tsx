@@ -76,31 +76,18 @@ export function TagBrowser({ sections, filters, add, children }: {
   filters: string[];
   children: (tag: Tag, kind: TagKind) => ReactNode;
 }) {
-  const [kind, choose] = useState<TagKind>();
+
   const [query, search] = useState<string>();
   const term = normalizeSearch(query ?? '');
-  const matching = kind ? sections.filter(section => section.kind === kind) : sections;
+  const matching = sections;
   const shown = !term ? matching : matching.map(section => ({
     ...section,
     tags: section.tags.filter(tag => normalizeSearch(section.name + ' ' + tag.name).includes(term)),
   })).filter(section => section.tags.length);
   const searchLabel = t('Search tags', 'Tìm thẻ');
-  const types = [
-    ['temporal', CalendarClock, t('Temporal tags', 'Thẻ thời gian')],
-    ['dynamic', CircleDot, t('Dynamic tags', 'Thẻ động')],
-    ['static', TagIcon, t('Static tags', 'Thẻ tĩnh')],
-  ] as const;
   return <>
     <div className="tags-heading">
-      <div role="group" aria-label={t('Tag type', 'Loại thẻ')}>
-        {types.map(([type, Icon, label]) => (
-          <button key={type} aria-label={label} aria-pressed={type === kind}
-            data-hint-text={type === kind ? t('Show all tags', 'Hiện tất cả thẻ') : label}
-            onClick={() => choose(type === kind ? undefined : type)}>
-            <Icon size={16} aria-hidden />
-          </button>
-        ))}
-      </div>
+      <strong>{t('Tags','Thẻ')}</strong>
       <button className="tag-find" aria-expanded={query !== undefined} aria-label={searchLabel}
         onClick={() => search(query === undefined ? '' : undefined)}><Search size={16}/></button>
       {add}
@@ -118,7 +105,6 @@ export function TagBrowser({ sections, filters, add, children }: {
     </div>}
     <nav className="folder-navigation tag-list">
       {term && !shown.length && <p role="status">{t('No matching tags','Không tìm thấy thẻ')}</p>}
-      {!term && kind && !shown.length && <p>{t('No tags of this type', 'Chưa có thẻ loại này')}</p>}
       <TagSections sections={shown} filters={term ? undefined : filters}>{children}</TagSections>
     </nav>
   </>;

@@ -74,7 +74,8 @@ test('joined folder and list surfaces align with editor and tags, compact mode h
   await expect(rows.locator('.card-folder svg')).toHaveCount(4);
   await expect(rows.first().locator('.card-folder')).toHaveText('');
   await expect(cards.first()).toHaveAccessibleDescription('Ghi chú');
-  expect(await rows.evaluateAll(items => items.map(el => el.getBoundingClientRect().height))).toEqual([78, 78, 78, 78]);
+  await expect(rows.locator('.card-tags')).toHaveCount(0);
+  expect(await rows.evaluateAll(items => items.map(el => el.getBoundingClientRect().height))).toEqual([52, 52, 52, 52]);
   await page.getByLabel('Sắp xếp và chọn danh sách').click();
   await page.getByText('Danh sách gọn').click();
   await expect(cards.locator('.card-preview')).toHaveCount(0);

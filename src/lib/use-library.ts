@@ -26,7 +26,8 @@ export function useLibrary(
   rowHeight: number,
   showTags: boolean,
   allRows: boolean,
-  report: (s: string) => void
+  report: (s: string) => void,
+  planning = false, quiet = false
 ) {
   const skipSelection = useRef(startup.has('blank') || detached);
   const [info, setInfo] = useState(empty);
@@ -264,10 +265,10 @@ export function useLibrary(
     );
   };
   const index = useMemo(() => tagIndex(info), [info]);
-  const geometry = useMemo(() => cardLayout(pages, index, rowHeight, showTags, allRows), [pages, index, rowHeight, showTags, allRows]);
+  const geometry = useMemo(() => cardLayout(pages, index, rowHeight, showTags, allRows, quiet), [pages, index, rowHeight, showTags, allRows, quiet]);
   const listPosition = () => geometry.capture(scroller?.scrollTop ?? 0, total);
-  const scroll = useRef({ rowHeight, showTags, allRows });
-  scroll.current = { rowHeight, showTags, allRows };
+  const scroll = useRef({ rowHeight, showTags, allRows, quiet });
+  scroll.current = { rowHeight, showTags, allRows, quiet };
   const jump = useRef<{ catalog: LibraryInfo; top: number } | null>(null);
   const last = useRef({ geometry, info, total });
   useLayoutEffect(() => {
@@ -307,6 +308,14 @@ export function useLibrary(
       await queue.flush();
       if (gen !== generation.current) return;
       const info = request<LibraryInfo>({ op: 'info', archive: q.view === 'archive' });
+      if (planning) {
+        const catalog = await info;
+        if(gen!==generation.current) return;
+        cache.current = new Map();
+        setPages(new Map()); setTotal(0); setInfo(catalog); setLoaded(true);
+        await open('');
+        return;
+      }
       if(q.view==='templates') {
         const [catalog,list]=await Promise.all([info,request<Template[]>({op:'templates'})]);
         if(gen!==generation.current)return;
@@ -338,7 +347,7 @@ export function useLibrary(
       const note = first.items[i - first.offset];
       const position = dest.position ?? { row: Math.max(0, i - 1), inset: 0 };
       const top = position.row || position.inset
-        ? cardLayout(cache.current, tagIndex(catalog), scroll.current.rowHeight, scroll.current.showTags, scroll.current.allRows)
+        ? cardLayout(cache.current, tagIndex(catalog), scroll.current.rowHeight, scroll.current.showTags, scroll.current.allRows, scroll.current.quiet)
             .restore(position, page.total)
         : 0;
       jump.current = { catalog, top };
@@ -355,11 +364,11 @@ export function useLibrary(
     return () => {
       generation.current++;
     };
-  }, [q, version, queue, open]);
+  }, [q, version, queue, open, planning]);
   const start = Math.max(0, geometry.at(offset, total) - 6);
   const end = Math.min(total, geometry.at(offset + height, total) + 1 + 6);
   useEffect(() => {
-    if(q.view==='templates') return;
+    if(planning || q.view==='templates') return;
     const gen = generation.current;
     for (let i = Math.floor(start / PAGE) * PAGE; i < end; i += PAGE) {
       if (pages.has(i) || pending.current.has(i)) continue;
@@ -373,7 +382,7 @@ export function useLibrary(
           if (gen === generation.current) pending.current.delete(i);
         });
     }
-  }, [start, end, q, pages]);
+  }, [start, end, q, pages, planning]);
   const rows = Array.from({ length: Math.max(0, end - start) }, (_, i) => ({
     note: at(i + start),
     top: geometry.top(i + start),

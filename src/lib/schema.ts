@@ -1,3 +1,5 @@
+import { Plugin } from '@tiptap/pm/state';
+import { dayKey, planLabel } from './planner';
 import { isMath, mathBlock, mathInline, validLatex } from './math-nodes';
 import { diagram, fileLink } from './extra-nodes';
 import { validScene } from './diagram';
@@ -8,6 +10,34 @@ import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import { TableKit } from '@tiptap/extension-table';
+
+const ScheduledItem = TaskItem.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      plan: {
+        default: null, keepOnSplit: false,
+        parseHTML: () => null,
+        renderHTML: attrs => attrs.plan ? { 'data-plan': planLabel(attrs.plan, dayKey()) } : {},
+      },
+      finished: { default: null, keepOnSplit: false, rendered: false },
+    };
+  },
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), new Plugin({
+      appendTransaction(transactions, _before, state) {
+        if (!transactions.some(tr => tr.docChanged)) return null;
+        const tr = state.tr;
+        state.doc.descendants((node,pos) => {
+          if (node.type.name !== 'taskItem' || !node.attrs.plan) return;
+          if (!!node.attrs.checked !== !!node.attrs.finished)
+            tr.setNodeAttribute(pos,'finished',node.attrs.checked ? dayKey() : null);
+        });
+        return tr.docChanged ? tr : null;
+      },
+    })];
+  },
+});
 
 // Shared by RichEditor and backup validation so their schemas cannot drift.
 // Placeholder is added by the UI and does not affect document structure.
@@ -26,7 +56,7 @@ export function richContentExtensions() {
     mathBlock,
     mathInline,
     TaskList.configure(),
-    TaskItem.configure({ nested: true }),
+    ScheduledItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: true, lastColumnResizable: false } }),
   ];
 }

@@ -26,11 +26,14 @@ export function exchange<T = string | null>(request: Request) {
 export const queryPage = (q: NoteQuery, offset = 0, locate?: string, after?: NoteSummary) =>
   request<NotePage>({ op: 'page', ...q, offset, locate, after });
 export const queryIds = (q: NoteQuery) => request<string[]>({ op: 'page', ...q, idsOnly: true });
-export const getNote = async (id: string) => {
-  const data = await request<OpenNote>({ op: 'get', id });
+export async function getNote(id: string): Promise<OpenNote>;
+export async function getNote(id: string, optional: true): Promise<OpenNote | null>;
+export async function getNote(id: string, optional = false) {
+  const data = await request<OpenNote | null>({ op: 'get', id, optional });
+  if (!data) return null;
   validateRichDocument(data.note.content);
   return data;
-};
+}
 export async function addStarter() {
   const { starterPack } = await import('./starter');
   const { icons, items, note } = starterPack(await request<LibraryInfo>({ op: 'info' }));
@@ -42,9 +45,7 @@ export async function addStarter() {
 export let initial: Record<string, any> | null = null;
 export async function preferences() {
   initial = await request({ op: 'prefs' });
-  if (!native && localStorage.getItem('notes.demo.v3') === null) {
-    const { icons } = await addStarter();
-    initial = { ...initial, starterAdded: true, folderIcons: { ...icons, ...initial?.folderIcons } };
-  }
+  if (!native && !initial && localStorage.getItem('notes.demo.v3') === null)
+    initial = { startHere:true, tagsOpen:false };
   return initial;
 }

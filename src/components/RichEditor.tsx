@@ -1,3 +1,4 @@
+import { SchedulePicker } from './Planner';
 import { FindBar, FindMarks, type FindRequest } from './FindBar';
 import { useWritingTools, type WritingTools } from './WritingTools';
 import { TitleInput } from './TitleInput';
@@ -120,6 +121,7 @@ export function RichEditor({
       bullet: instance?.isActive('bulletList') ?? false,
       ordered: instance?.isActive('orderedList') ?? false,
       task: instance?.isActive('taskList') ?? false,
+      plan: instance?.getAttributes('taskItem').plan as string | undefined,
       quote: instance?.isActive('blockquote') ?? false,
       code: instance?.isActive('codeBlock') ?? false,
       table: instance?.isActive('table') ?? false,
@@ -369,6 +371,21 @@ export function RichEditor({
     <section className={`rich-editor${!editable ? ' is-readonly' : ''}`} aria-label={t('Note editor', 'Trình soạn thảo ghi chú')}>
       {toolbar}
       {editor && find?.id===noteId && <FindBar editor={editor} initial={find} close={closeFind}/>}
+      {editor && editable && tools.noteActions && selection?.task && <div className="editor-plan">
+        <ListTodo size={16}/>{t('Checklist item','Dòng checklist')}
+        <SchedulePicker plan={selection.plan ?? ''} choose={plan=>{
+          const { $from } = editor.state.selection;
+          for(let depth=$from.depth;depth>0;depth--) {
+            if($from.node(depth).type.name!=='taskItem') continue;
+            const pos=$from.before(depth);
+            const tr=editor.state.tr.setNodeAttribute(pos,'plan',plan);
+            if(!plan) tr.setNodeAttribute(pos,'finished',null);
+            editor.view.dispatch(tr);
+            editor.commands.focus();
+            break;
+          }
+        }}/>
+      </div>}
       {writing.controls}
       {editor && math && <Suspense fallback={null}>
         <MathDialog editor={editor} request={math} onClose={() => setMath(undefined)} />
@@ -377,7 +394,11 @@ export function RichEditor({
         <div className="editor-page">
           {title !== undefined && (
             <TitleInput title={title} editable={editable} onChange={onTitleChange}
-              scrollRef={pageScrollRef} enter={() => editor?.chain().focus('start').run()} />
+              scrollRef={pageScrollRef} enter={() => {
+                if (!editor || editor.isDestroyed) return;
+                editor.commands.focus('start');
+                editor.view.focus();
+              }} />
           )}
           {(meta || tags) && <div className="editor-meta">{meta}{tags}</div>}
           {writing.backlinks}

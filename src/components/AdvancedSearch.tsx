@@ -74,9 +74,13 @@ export default function AdvancedSearch({
           <option value="body">{t('Body only', 'Chỉ nội dung')}</option>
         </select>
       </label>
-      {!!workspace.tags?.length && (
-        <div role="group" aria-label={t('Match all tags', 'Có đủ các thẻ')}>
-          <TagSections sections={groupTags(workspace.tags, workspace.tagGroups)}>
+      {(['static','dynamic','temporal'] as const).map(category=>{
+        const sections=groupTags(workspace.tags,workspace.tagGroups).filter(s=>s.kind===category&&s.tags[0].id!=='builtin:draft');
+        if(!sections.length)return null;
+        const title=category==='static'?t('Tags','Thẻ'):category==='dynamic'?t('Status','Trạng thái'):t('Time','Thời gian');
+        return <div key={category} role="group" aria-label={title}>
+          <strong>{title}</strong>
+          <TagSections sections={sections}>
             {(tag, kind) => (
               <button
                 key={tag.id}
@@ -91,7 +95,7 @@ export default function AdvancedSearch({
             )}
           </TagSections>
         </div>
-      )}
+      })}
       {(draft.deadline || workspace.tagGroups?.some((g) => g.kind === 'temporal')) && (
         <label>
           {t('Deadline', 'Hạn')}

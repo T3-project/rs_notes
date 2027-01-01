@@ -20,11 +20,11 @@ const lib: LibraryInfo = {
 };
 const parse = (s: string) => parseCommand(s, lib, []);
 test('command filters intersect across clauses, union values and respect tag kind', () => {
-  expect(parse('note folder:Work,"Học, đọc" type:dynamic tag:Doing,Review tag:Doing')).toMatchObject({
+  expect(parse('note folder:Work,"Học, đọc" status:Doing,Review status:Doing')).toMatchObject({
     op: 'notes',
     filters: { folders: [['w', 'h']], tagSets: [['d', 'r'], ['d']] },
   });
-  expect(parse('find note tag:Doing type:static')).toMatchObject({ filters: { tagSets: [[]] } });
+  expect(()=>parse('find note tag:Doing')).toThrow();
   expect(parse('find tag name:sach')).toMatchObject({ items: [{ id: 's' }] });
   expect(parse('find folder name:"hoc, doc"')).toMatchObject({ items: [{ id: 'h' }] });
   expect(parse('find note title:"a, b" text:"c d" deadline:soon')).toMatchObject({
@@ -39,7 +39,7 @@ test('suggestions quote names, invalid syntax cannot execute', () => {
     filters: { deadlineSets: [['overdue', 'soon'], ['open']] },
   });
   expect(parse('create folder "Docs, 2028" desc:"Mô tả"')).toMatchObject({ name: 'Docs, 2028', desc: 'Mô tả' });
-  expect(parse('create tag "Done" group:Work type:dynamic')).toMatchObject({ type: 'dynamic' });
+  expect(()=>parse('create tag "Done" group:Work type:dynamic')).toThrow();
   for (const s of [
     'find note wrong:x',
     'create folder "Test"desc:"bad"',

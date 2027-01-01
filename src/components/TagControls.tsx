@@ -13,7 +13,7 @@ export function GroupFields({ policy, members, draft }: {
   members: Tag[];
   draft: Tag;
 }) {
-  const [kind, setKind] = useState<TagKind>(policy?.kind ?? 'static');
+  const kind=policy?.kind??'static';
   const [cycle,setCycle]=useState(!!policy?.cycle);
   const current = members.findIndex((tag) => tag.id === draft.id);
   const [position, setPosition] = useState(current < 0 ? members.length : current);
@@ -21,14 +21,7 @@ export function GroupFields({ policy, members, draft }: {
   order.splice(position, 0, draft);
   return (
     <div className="tag-policy">
-      <label className="tag-group-picker">
-        {t('Group type', 'Loại nhóm')}
-        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as TagKind)}>
-          <option value="static">{t('Static', 'Static · Phân loại')}</option>
-          <option value="dynamic">{t('Dynamic', 'Dynamic · Trạng thái')}</option>
-          <option value="temporal">{t('Temporal', 'Temporal · Thời gian')}</option>
-        </select>
-      </label>
+      <input type="hidden" name="kind" value={kind}/>
       <small>
         {kind === 'dynamic'
           ? t('One state per note in this group.', 'Mỗi ghi chú chỉ có một trạng thái trong nhóm này.')

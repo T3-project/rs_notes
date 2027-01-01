@@ -28,27 +28,27 @@ function guide(folders: Folder[]): JSONContent {
     { type: 'bulletList', content: folders.map(f => ({
       type: 'listItem', content: [{ type: 'paragraph', content: [text(f.name, true), text(' — ' + f.description)] }],
     })) },
-    heading(t('Try the three tag rows above', 'Thử ba dòng thẻ ở trên')),
+    heading(t('Choose a status, time and labels', 'Chọn trạng thái, thời gian và thẻ')),
     paragraph(t(
-      'Every new note starts with No deadline, Todo and Draft. Try /start, /milestone First draft and /stop to time your work. Use /next to advance a state.',
-      'Ghi chú mới có Vô thời hạn, Todo và Draft. Thử /start, /milestone Bản nháp đầu và /stop để theo dõi thời gian. Dùng /next để chuyển bước.',
+      'Use Status and Time directly on the note. Try /start, /milestone First draft and /stop to time your work. Use /next to advance a state.',
+      'Chọn Trạng thái và Thời gian ngay trên ghi chú. Thử /start, /milestone Bản nháp đầu và /stop để theo dõi thời gian. Dùng /next để chuyển bước.',
     )),
     paragraph(t(
-      'Temporal · Click Review to choose a date or a duration like 2h or 3d. Choose a completion state or mark it complete manually. There is no date set on this guide yet.',
-      'Temporal · Bấm Review để chọn ngày giờ hoặc khoảng thời gian như 2h hay 3d. Chọn trạng thái hoàn thành hoặc tự đánh dấu xong. Ghi chú hướng dẫn này chưa đặt hạn.',
+      'Time · Click Review to choose a date or a duration like 2h or 3d. Choose a completion state or mark it complete manually. There is no date set on this guide yet.',
+      'Thời gian · Bấm Review để chọn ngày giờ hoặc khoảng thời gian như 2h hay 3d. Chọn trạng thái hoàn thành hoặc tự đánh dấu xong. Ghi chú hướng dẫn này chưa đặt hạn.',
     )),
     paragraph(t(
-      'Dynamic · Click the arrow beside Ready to advance to In Progress. Click the name to choose another state. Each group has one state per note and stops at its last step.',
-      'Dynamic · Bấm mũi tên cạnh Ready để sang In Progress. Bấm tên thẻ để chọn trạng thái khác. Mỗi nhóm chỉ có một trạng thái trên mỗi ghi chú và dừng ở bước cuối.',
+      'Status · Click the arrow beside Ready to advance to In Progress. Click the name to choose another state. Each group has one state per note and stops at its last step.',
+      'Trạng thái · Bấm mũi tên cạnh Ready để sang In Progress. Bấm tên thẻ để chọn trạng thái khác. Mỗi nhóm chỉ có một trạng thái trên mỗi ghi chú và dừng ở bước cuối.',
     )),
     paragraph(t(
-      'Static · Use the tag button to add labels such as Guide and Technology together. Right-click a tag to replace or remove it. In the Tags panel, click a tag to filter the current list.',
-      'Static · Dùng nút gắn thẻ để thêm nhiều nhãn như Guide và Technology. Nhấp phải vào thẻ để đổi hoặc gỡ. Bấm thẻ ở cột Thẻ để lọc danh sách đang xem.',
+      'Tags · Use the tag button to add labels such as Guide and Technology together. Right-click a tag to replace or remove it. In the Tags panel, click a tag to filter the current list.',
+      'Thẻ · Dùng nút gắn thẻ để thêm nhiều nhãn như Guide và Technology. Nhấp phải vào thẻ để đổi hoặc gỡ. Bấm thẻ ở cột Thẻ để lọc danh sách đang xem.',
     )),
     heading(t('Find and connect ideas', 'Tìm và liên kết ý tưởng')),
     paragraph(t(
-      'Press Ctrl+F to find text here or Ctrl+Shift+F for all active notes. Ctrl+P opens recent notes and finds titles. In Ctrl+Shift+P, try note type:dynamic or create folder "Reading". Tab completes a suggestion and Enter runs it.',
-      'Ctrl+F tìm trong bài, Ctrl+Shift+F tìm nội dung mọi ghi chú đang dùng. Ctrl+P mở bài gần đây và tìm tiêu đề. Bấm Ctrl+Shift+P rồi thử note type:dynamic hoặc create folder "Đọc sách". Tab điền gợi ý, Enter thực thi.',
+      'Press Ctrl+F to find text here or Ctrl+Shift+F for all active notes. Ctrl+P opens recent notes and finds titles. In Ctrl+Shift+P, try note deadline:soon or create folder "Reading". Tab completes a suggestion and Enter runs it.',
+      'Ctrl+F tìm trong bài, Ctrl+Shift+F tìm nội dung mọi ghi chú đang dùng. Ctrl+P mở bài gần đây và tìm tiêu đề. Bấm Ctrl+Shift+P rồi thử note deadline:soon hoặc create folder "Đọc sách". Tab điền gợi ý, Enter thực thi.',
     )),
     paragraph(t(
       'Type / at the start of a paragraph for quick inserts such as /check, /h2, /table 4x3 or /math. Press Ctrl+Enter to insert a formula. Type [[ to link a note. Select text to format it.',

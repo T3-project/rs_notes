@@ -1096,3 +1096,55 @@ fn two_windows_cannot_count_the_same_sprint_twice() -> Result<()> {
         Ok(())
     })
 }
+
+#[test]
+fn planned_items_follow_notes_and_survive_transfer() -> Result<()> {
+    let mut c = db();
+    let id = uuid();
+    let mut n = note(&id);
+    assert!(command(&mut c, json!({"op":"get","id":id,"optional":true}))?.is_null());
+    let overview = json!({"op":"overview","from":"2027-01-01","until":"2027-01-02"});
+    n["content"] = json!({"type":"doc","content":[{"type":"taskList","content":[
+        {"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph"},
+        {"type":"taskList","content":[{"type":"taskItem","attrs":{"plan":"day:2027-01-01","checked":false},
+        "content":[{"type":"paragraph","content":[{"type":"text","text":"Thử nghiệm"}]}]}]}]}]}]});
+    command(&mut c, json!({"op":"create","note":n}))?;
+    let rows = command(&mut c, overview.clone())?;
+    assert_eq!(rows["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["scheduled"], json!([id]));
+    assert_eq!(rows["projects"], json!([{"id":"quicknotes","total":1,"done":0}]));
+    assert_eq!(rows["tasks"][0]["label"], "Thử nghiệm");
+    assert_eq!(rows["tasks"][0]["ordinal"], 1);
+    assert_eq!(rows["tasks"][0]["revision"], 1);
+    let dir = tempfile::tempdir()?;
+    c.execute("UPDATE planned_items SET label='broken'", [])?;
+    assert!(transfer::export(&c, &dir.path().join("invalid.notesbackup"), None).is_err());
+    command(&mut c, json!({"op":"rebuild"}))?;
+    let selection = dir.path().join("plan.notes");
+    let backup = dir.path().join("plan.notesbackup");
+    transfer::export(&c, &selection, Some(std::slice::from_ref(&id)))?;
+    transfer::export(&c, &backup, None)?;
+    command(&mut c, json!({"op":"archive","ids":[id]}))?;
+    let hidden = command(&mut c, overview.clone())?;
+    assert_eq!(hidden["tasks"], json!([]));
+    assert_eq!(hidden["scheduled"], json!([]));
+    assert_eq!(hidden["projects"], json!([]));
+    transfer::receive(&mut c, &backup, Some(&dir.path().join("before.notesbackup")))?;
+    assert_eq!(command(&mut c, overview.clone())?["tasks"], rows["tasks"]);
+    transfer::receive(&mut c, &selection, None)?;
+    assert_eq!(command(&mut c, overview.clone())?["tasks"].as_array().unwrap().len(), 2);
+    n["revision"] = json!(1);
+    n["content"]["content"][0]["content"][0]["content"][1]["content"][0]["attrs"] =
+        json!({"checked":true,"plan":"day:2027-01-01","finished":"2027-01-02"});
+    command(&mut c, json!({"op":"save","note":n}))?;
+    let finished = command(&mut c, overview.clone())?;
+    assert_eq!(finished["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(finished["projects"][0]["done"], 1);
+    assert!(finished["scheduled"].as_array().unwrap().contains(&json!(id)));
+    assert!(command(&mut c, json!({"op":"save","note":n})).is_err());
+    n["revision"] = json!(2);
+    n["content"]["content"][0]["content"][0]["content"][1]["content"][0]["attrs"]["plan"] = json!("day:2027-02-30");
+    assert!(command(&mut c, json!({"op":"save","note":n})).is_err());
+    assert_eq!(query::get(&c, &id)?.revision, 2);
+    Ok(())
+}

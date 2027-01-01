@@ -16,26 +16,40 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 
 ## Sử dụng
 
-- Thư viện mới có bảy thư mục, thẻ mẫu và một ghi chú hướng dẫn trong **QuickNotes**. Với thư viện cũ, chọn **Trợ giúp → Thêm thư mục, thẻ và hướng dẫn mẫu** một lần nếu muốn dùng bộ mẫu. Các thư mục trùng tên được dùng lại. Nhóm và thẻ mẫu trùng tên được thêm hậu tố để giữ nguyên dữ liệu cũ.
+### Bắt đầu với Hôm nay
+
+- **Ghi nhanh** mở hộp nhập ngay tại chỗ. Dòng đầu làm tiêu đề. Chọn thư mục và thẻ tùy ý rồi nhấn **Ctrl+Enter**. **Ctrl+Alt+N** dùng thư mục đang lọc trong kế hoạch, mặc định là QuickNotes. Trong tab **Tài liệu** hoặc **Quyết định**, nếu có thẻ tương ứng, hộp nhập chọn sẵn thẻ đó. Bấm vào thẻ để bỏ chọn. Cứ viết ý tưởng trước, có thể sắp xếp sau. Mỗi ghi chú ở một thư mục. Ví dụ, đặt bài “Họp thiết kế” trong thư mục **Notes**, rồi gắn thẻ **họp** để tìm cùng các biên bản của dự án khác. Không cần tạo thêm thẻ Notes cho bài đó.
+- **Hôm nay** tổng hợp việc và ghi chú của mọi thư mục. Chọn **Ngày mai**, **Tuần này**, **Tháng này** hoặc dùng hai mũi tên để xem kỳ khác. Tuần bắt đầu từ thứ Hai. Lọc theo thư mục để xem riêng một dự án. **Mở Hôm nay khi khởi động** bật sẵn cho thư viện mới. Thư viện cũ có thể bật tại cuối trang.
+- Nhập việc ở đầu danh sách để thêm một dòng vào ghi chú kế hoạch của kỳ đó trong thư mục được chọn, mặc định là QuickNotes. Khi đang viết ghi chú bất kỳ, gõ `/check` ở đầu đoạn, chọn dòng cần theo dõi rồi dùng **Lên lịch cho việc này**. Các dòng khác vẫn là checklist bình thường. Chọn tuần hay tháng nếu chưa chốt ngày. Khi đã rõ, đổi lịch ngay trong danh sách. Việc vẫn thuộc bài gốc.
+- **Việc dự định làm** và **Hạn của ghi chú** độc lập. Dời lịch của một dòng không đổi hạn của bài. Đánh dấu xong trong Hôm nay cũng cập nhật ô tương ứng trong bài. Việc chưa xong từ kỳ trước ở mục **Còn dở từ trước** cho đến khi được xử lý.
+- **Còn dở** bao gồm cả những việc từ kỳ trước. Bấm sao để chọn tối đa ba ưu tiên cho mỗi ngày trên tất cả thư mục. Việc từ kỳ trước có thể được ưu tiên hôm nay mà vẫn giữ lịch gốc. Việc hoàn thành vẫn được tính trong ba ưu tiên. Bấm ô **Ưu tiên** để lọc, bấm lại để xem tất cả.
+- Trong **Tiếp tục công việc**, mở lại ghi chú gần đây. Bấm tên việc trong kế hoạch để đến dòng checklist tương ứng. **Trở về kế hoạch** đưa ông về đúng kỳ, bộ lọc và vị trí cuộn. **Alt+←** quay lại từng bước nếu ông đã mở thêm liên kết.
+- Cuối ngày chọn **Xem lại ngày**, xem việc đã làm, dời việc còn dở rồi viết nhật ký, nhập việc ngày mai và chọn tối đa ba ưu tiên bằng ☆. **Hoàn tất ngày** ghi thêm phần vừa viết, số liệu và ưu tiên ngày mai, giữ nguyên phần nhật ký trước đó. Đánh dấu **Kèm danh sách việc và ghi chú** để lưu cả chi tiết. Bản nháp tổng kết chỉ được giữ trong cửa sổ đang mở. Mỗi ngày dùng lại cùng một bài trong Journal hoặc Nhật ký nếu có thư mục này, mặc định ở QuickNotes. Danh sách ghi chú lấy theo ngày tạo và lần sửa gần nhất, không phải lịch sử từng phiên bản.
+- Thư viện mới chỉ có **QuickNotes** và thu gọn phần thẻ. Notes ẩn các nhãn mặc định chưa dùng. Chọn **Trợ giúp → Thêm thư mục, thẻ và hướng dẫn mẫu** một lần nếu muốn thử bộ mẫu nâng cao. Thư mục trùng tên được dùng lại. Nhóm và thẻ mẫu trùng tên được thêm hậu tố để giữ nguyên dữ liệu cũ.
+
+### Thư mục và thẻ
+
 - Chọn **Xem → Bố cục các cột** để đặt thư mục và danh sách cùng bên trái hoặc phải, cột thẻ ở phía đối diện. Bấm nút trên cùng của cột thư mục để thu về dải biểu tượng hoặc mở rộng. Bấm **Thư mục** để ẩn hoặc hiện riêng danh sách thư mục. Cả hai chuyển động đều theo cài đặt giảm chuyển động của hệ thống. Khi cửa sổ hẹp, dùng **Chọn thư mục** để truy cập cả thư mục lẫn thẻ.
-- Chọn thư mục để xem danh sách của thư mục đó. Nhấp phải thư mục đích rồi chọn **Chuyển ghi chú đã chọn vào đây** để chuyển cả nhóm. Ba nút trên cột thẻ lọc lần lượt theo thời gian, trạng thái và thẻ tĩnh. Bấm lại nút đang chọn để xem tất cả.
+- **Tổng quan dự án** mở kế hoạch tuần của thư mục. Thanh trên cùng tính theo kỳ đang xem. Thanh trong dự án tính trên toàn bộ việc đã lên lịch, kể cả việc từng hoàn thành trong các kỳ khác. Dùng các tab để tìm bài gần đây, bài ghim, tài liệu và quyết định.
+- Trong QuickNotes, chọn **Dọn hộp thư đến** để chuyển, lưu trữ, thêm việc hoặc tạm bỏ qua từng bài. Bài có ít nhất một việc đã lên lịch được đưa vào tab **Đã lên lịch**, kể cả khi việc đã xong. **Để sau** chỉ bỏ qua trong lần dọn này. Khi xem một ngày cụ thể, ô ngày dùng đúng ngày đó.
+- Chọn thư mục để xem danh sách của thư mục đó. Nhấp phải thư mục đích rồi chọn **Chuyển ghi chú đã chọn vào đây** để chuyển cả nhóm.
 
 - Nút **Ghi chú mới** và **Ctrl+N** tạo ghi chú trong thư mục đang mở. Ở các màn hình khác, bài mới thuộc QuickNotes. Nếu ghi chú đang chọn trong thư mục đích còn trống, con trỏ quay về tiêu đề của bài đó. QuickNotes luôn có sẵn và được bảo vệ.
 - Chọn biểu tượng khi tạo thư mục hoặc mở menu **… → Đổi biểu tượng** cạnh tên thư mục, kể cả QuickNotes. Khi chỉ hiện biểu tượng, rê chuột để xem tên hoặc nhấp phải để mở menu thư mục. Chọn **Mặc định** để trở về biểu tượng ban đầu.
 - Nhập **Mô tả** khi tạo thẻ hoặc thư mục, hoặc dùng **… → Sửa thẻ** hay **Sửa thư mục** (kể cả QuickNotes). Trỏ chuột vào thẻ hoặc thư mục để đọc nội dung đã viết. Nhấn **Esc** để ẩn nhãn. Xóa nội dung rồi lưu để tắt nhãn cho mục đó.
-- Dùng nút ở thanh trạng thái ngay dưới cột thẻ để ẩn hoặc hiện cột. Nút nằm cùng bên với cột, kể cả sau khi đổi bố cục. Kéo thẻ vào vùng soạn thảo hoặc thả lên một bài trong danh sách để gắn riêng cho bài đó. Nhấn **Esc** để hủy kéo. Thẻ thời gian mới gắn bằng cách kéo sẽ chưa có hạn, bấm thẻ để đặt hạn hoặc đếm xuôi.
+- Dùng nút ở thanh trạng thái ngay dưới cột thẻ để ẩn hoặc hiện cột. Nút nằm cùng bên với cột, kể cả sau khi đổi bố cục. Kéo thẻ vào vùng soạn thảo hoặc thả lên một bài trong danh sách để gắn riêng cho bài đó. Nhấn **Esc** để hủy kéo.
 - Chọn một hoặc nhiều thẻ ở thanh bên để xem các bài có đủ các thẻ đó. Chọn lại để bỏ lọc. Bài mới nhận các thẻ đang lọc. Mỗi thẻ có biểu tượng riêng theo màu, với 7 màu và 3 sắc độ nhạt, chuẩn, đậm.
 - Khi tạo hoặc **Sửa thẻ**, chọn **Nhóm thẻ** có sẵn hoặc **+ Nhóm mới…**. Chọn **Chưa có nhóm** để gỡ thẻ khỏi nhóm. Bấm tên nhóm ở thanh bên để thu gọn hoặc mở lại. Nhóm tự biến mất khi không còn thẻ nào.
-- Mỗi ghi chú có ít nhất một thẻ mỗi loại. Ghi chú mới bắt đầu với **Vô thời hạn**, **Todo → Done** và **Draft**. Gắn thẻ riêng cùng loại sẽ thay thẻ mặc định chưa dùng. Gỡ thẻ cuối cùng sẽ khôi phục mặc định. Các thẻ hệ thống được bảo vệ và có nhóm riêng, kể cả khi trùng tên với thẻ của ông.
-- Chọn **Loại nhóm** trong cửa sổ tạo hoặc sửa thẻ. Loại áp dụng cho tất cả thẻ trong nhóm. Thẻ cũ và thẻ chưa có nhóm mặc định là **Static**.
-  - **Static · Phân loại** cho phép gắn nhiều thẻ cùng nhóm. Bấm tên thẻ để thay nhanh bằng thẻ cùng nhóm, chọn **Nhóm khác** hoặc **Thẻ mới…**.
-  - **Dynamic · Trạng thái** cho phép chọn một trạng thái mỗi nhóm. Bấm tên để chọn thủ công, bấm mũi tên để sang bước kế tiếp. Khi bật lặp, chọn điểm quay lại. **Sprint Count** chỉ tăng khi dùng mũi tên hoặc `/next` để đi từ bước cuối về điểm đó. Chọn thủ công không cộng vòng. Tắt đếm sẽ giữ số vòng đã có. Bấm phải thẻ để đặt lại sau khi xác nhận.
-  - **Temporal · Thời gian** có ba chế độ. Chọn **Vô thời hạn** để bỏ hạn hoặc **Thời hạn** để nhập ngày giờ địa phương hay thời lượng như `30m`, `2h`, `3d`, `1w`. Đổi giữa ngày giờ và đếm ngược vẫn giữ nguyên hạn.
+- Gắn thẻ để phân loại. Dùng **Trạng thái** và **Thời gian** ngay trên ghi chú để theo dõi tiến độ và thời hạn.
+
+  - **Thẻ** cho phép gắn nhiều thẻ cùng nhóm. Bấm tên thẻ để thay nhanh bằng thẻ cùng nhóm, chọn **Nhóm khác** hoặc **Thẻ mới…**.
+  - **Trạng thái** cho phép chọn một trạng thái mỗi nhóm. Bấm tên để chọn thủ công, bấm mũi tên để sang bước kế tiếp. Khi bật lặp, chọn điểm quay lại. **Sprint Count** chỉ tăng khi dùng mũi tên hoặc `/next` để đi từ bước cuối về điểm đó. Chọn thủ công không cộng vòng. Tắt đếm sẽ giữ số vòng đã có. Bấm phải thẻ để đặt lại sau khi xác nhận.
+  - **Thời gian** có ba chế độ. Chọn **Vô thời hạn** để bỏ hạn hoặc **Thời hạn** để nhập ngày giờ địa phương hay thời lượng như `30m`, `2h`, `3d`, `1w`. Đổi giữa ngày giờ và đếm ngược vẫn giữ nguyên hạn.
   - Chọn **Đếm xuôi → Bắt đầu**. Dùng **Ghi mốc** để lưu thời gian và tên tùy chọn, sau đó có thể đổi tên hoặc xóa mốc. Đồng hồ tính cả thời gian đóng ứng dụng. Bấm **Dừng** trước khi đổi chế độ hay gỡ thẻ. Bắt đầu lại sẽ tạo phiên mới. Lịch sử thuộc về cặp ghi chú và thẻ, gỡ thẻ sẽ xóa lịch sử của thẻ đó.
-- Để dừng đếm ngược, đánh dấu **Đã hoàn thành** hoặc chọn một trạng thái Dynamic ở **Hoàn thành khi**. Chuyển khỏi trạng thái đó sẽ mở lại việc với hạn ban đầu. Mở **Ctrl+Shift+P → Tìm kiếm nâng cao** để lọc hạn chưa hoàn thành, đến hạn trong 24 giờ, quá hạn hoặc đã hoàn thành. Có thể lọc riêng ghi chú vô thời hạn, đang đếm xuôi và đã dừng.
-- Nhấn chuột phải trên thẻ để gỡ khỏi ghi chú. Gỡ thẻ thời gian cũng xóa hạn tương ứng. Khi xuất `.notes`, các trạng thái và mô tả trong nhóm Dynamic được dùng sẽ đi kèm để bên nhận tiếp tục đổi trạng thái.
+- Để dừng đếm ngược, đánh dấu **Đã hoàn thành** hoặc chọn một trạng thái ở **Hoàn thành khi**. Chuyển khỏi trạng thái đó sẽ mở lại việc với hạn ban đầu. Mở **Ctrl+Shift+P → Tìm kiếm nâng cao** để lọc hạn chưa hoàn thành, đến hạn trong 24 giờ, quá hạn hoặc đã hoàn thành. Có thể lọc riêng ghi chú vô thời hạn, đang đếm xuôi và đã dừng.
+- Nhấn chuột phải trên thẻ để gỡ khỏi ghi chú. Gỡ mốc thời gian cũng xóa hạn tương ứng. Khi xuất `.notes`, các trạng thái và mô tả trong nhóm trạng thái được dùng sẽ đi kèm để bên nhận tiếp tục đổi trạng thái.
 - Nhấn **Ctrl** khi chọn từng bài, **Shift** để chọn một khoảng hoặc **Ctrl+A** khi danh sách được lấy nét. Kéo một bài hoặc cả nhóm vào **Kho lưu trữ**. Bấm **Hoàn tác** ở thanh trạng thái trong 8 giây để đưa bài về thư mục cũ. Khi chuyển bài sang thư mục khác, thông báo trong 8 giây cho phép hoàn tác hoặc mở thư mục đích.
-- Danh sách hiện biểu tượng thư mục trước tiêu đề. Các thẻ nằm trên một dòng dưới thời gian. Bấm **+N** để xem đủ thẻ. Bật **Tách dòng theo loại thẻ** nếu muốn chia thành các dòng Temporal, Dynamic và Static. Trong **Cài đặt → Ghi chú → Danh sách ghi chú**, chọn thông tin muốn hiện. Bật **Danh sách gọn** trong menu dấu ba chấm để ẩn biểu tượng thư mục và các thẻ.
+- Bật **Tách dòng thời gian, trạng thái và thẻ** trong cài đặt danh sách để xem từng phần trên một dòng riêng.
 - Dùng nút **…** hoặc nhấn chuột phải để ghim, nhân bản, gắn thẻ, xuất, lưu trữ hoặc xóa. Tìm kiếm hỗ trợ tiếng Việt không dấu. Trong Kho lưu trữ, có thể đọc trực tiếp, tìm theo tiêu đề và lọc theo thẻ hoặc thư mục. Lấy bài ra trước khi chỉnh sửa.
 - Nhập `[[` trong nội dung để tạo liên kết. Chèn ảnh PNG, JPEG, GIF hoặc WebP tối đa 12 MiB bằng nút ảnh, dán hoặc kéo vào trình soạn thảo.
 - **Xóa vĩnh viễn** cần xác nhận. Không có thùng rác. Nếu chưa chắc có còn cần nội dung, hãy lưu trữ bài.
@@ -45,10 +59,10 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 - Dùng các nút bảng, ảnh, tệp, toán học, sơ đồ, liên kết ghi chú, liên kết web và đường phân cách trực tiếp trên thanh công cụ. Nút bảng có lưới chọn kích thước. Trong bảng, dùng menu ngữ cảnh để sửa hàng và cột.
 - Gõ `/` ở đầu đoạn hoặc sau khoảng trắng để tìm lệnh bằng tiếng Việt có dấu, không dấu hoặc tiếng Anh. Dùng ↑ ↓ để chọn, **Tab** để hoàn thiện, **Enter** để chạy và **Esc** để giữ nguyên chữ đã gõ. Lệnh đổi kiểu đoạn như `/h2`, `/check`, `/list` và `/code` chỉ dùng ở đầu đoạn.
 - Thử `/bang 4x3`, `/anh`, `/tep`, `/sodo`, `/link`, `/date`, `/time`. Để cập nhật ghi chú đang mở, dùng `/tag Linux`, `/status`, `/next`, `/due 3d`, `/start`, `/milestone Hoàn thành UI` và `/stop`. Chọn thẻ đích khi có nhiều lựa chọn.
-- Bấm nút thẻ ở hàng thời gian để tìm theo tên hoặc nhóm, có thể gõ không dấu. Lọc theo loại, gắn liên tiếp nhiều thẻ Static, đổi trạng thái Dynamic hoặc chọn hạn Temporal. Với nhiều bài, dấu trừ và tỉ lệ cho biết thẻ chỉ gắn trên một phần.
+- Dùng nút gắn thẻ để tìm theo tên hoặc nhóm, kể cả khi gõ không dấu. Có thể gắn nhiều thẻ liên tiếp.
 - Ô trên cùng hiện kết quả ngay trong cột danh sách. Bấm **Tìm kiếm nâng cao** để chọn bộ lọc ngay tại đó. Kính lúp trong cột thẻ tìm theo tên thẻ hoặc nhóm. Tìm toàn thư viện bỏ qua Kho lưu trữ và mẫu. Dùng ↑ ↓ để chọn, Enter mở, Esc đóng. Trong bảng lệnh, Tab điền gợi ý. Có thể bỏ `find`. Dấu phẩy là “hoặc”, các điều kiện cách nhau bằng khoảng trắng là “và”. Đặt tên chứa khoảng trắng hoặc dấu phẩy trong ngoặc kép.
-- Ví dụ lọc theo một trong hai thư mục và một trong hai trạng thái bằng `note folder:Work,Home type:dynamic tag:Doing,Review`. Để yêu cầu đủ hai thẻ, dùng `note tag:Work tag:Important`. Thử `find note deadline:overdue,soon`, `find tag type:dynamic name:Doing,Done` và `find folder name:"Dự án"`.
-- Lệnh tạo chỉ ghi khi thực thi. Thử `create folder "Dự án" desc:"Công việc năm nay"`, `create tag "Đang làm" group:Workflow type:dynamic` hoặc `create note folder:"Dự án" template:"Họp tuần"`.
+- Ví dụ lọc theo một trong hai thư mục và một trong hai trạng thái bằng `note folder:Work,Home status:Doing,Review`. Để yêu cầu đủ hai thẻ, dùng `note tag:Work tag:Important`. Thử `find note deadline:overdue,soon`, `find tag name:Guide` và `find folder name:"Dự án"`.
+- Lệnh tạo chỉ ghi khi thực thi. Thử `create folder "Dự án" desc:"Công việc năm nay"`, `create tag "Họp" group:"Công việc"` hoặc `create note folder:"Dự án" template:"Họp tuần"`.
 
 ### Writing and search shortcuts
 
@@ -60,7 +74,7 @@ Xem [quy trình CI và nền tảng đã kiểm thử](docs/CI_CD.md), [phát h�
 | Ctrl+Shift+P | Preview commands, use advanced search or revisit recent commands. |
 | / and [[ | Use / after a space to insert content or update this note. Use /check or /h2 at paragraph start. Type [[ to link notes. |
 
-Global searches skip templates and archived notes. In the command palette use Tab to complete, Enter to run and Esc to dismiss. Commas mean OR, separate conditions mean AND. Quote spaces and literal commas. Try `note folder:Work,Home tag:Review`, `find tag type:dynamic` or `create folder "Reading list" desc:"For later"`.
+Global searches skip templates and archived notes. In the command palette use Tab to complete, Enter to run and Esc to dismiss. Commas mean OR, separate conditions mean AND. Quote spaces and literal commas. Try `note folder:Work,Home tag:Review`, `find tag name:Guide` or `create folder "Reading list" desc:"For later"`.
 
 Use the tag button next to the time to search by name or group. Drag notes to **Template note** to convert them in place. Undo within eight seconds or convert them back later. In a folder, open the arrow beside **New note** to use a template there. From **Template note**, choose **Use template** and a destination. The new note keeps tags and starts unpinned without deadlines. Use local `{{date}}` (DD/MM/YYYY), `{{time}}` and `{{cursor}}`. Append a signed offset such as `+1d`, `-1w`, `+2m` or `+3y` directly to the date. Month and year offsets clamp to the last valid day.
 
@@ -104,7 +118,7 @@ Use the tag button next to the time to search by name or group. Drag notes to **
 
 ## Lưu trữ và chia sẻ
 
-Mọi ghi chú, ảnh, chỉ mục và tùy chọn desktop nằm trong một thư viện SQLite. Trên Linux, đường dẫn mặc định là `~/.local/share/Notes/library.sqlite3`. Cài đặt hiển thị dung lượng và có lệnh **Tối ưu dung lượng**. Trước khi nâng cấp cấu trúc theo dõi tiến độ, Notes tự tạo bản sao `before-workspace-*.notesbackup`. Các bài cũ, kể cả trong Kho lưu trữ, chỉ được bổ sung loại thẻ còn thiếu. Xuất `.notes` hoặc sao lưu thư viện để giữ lịch sử phiên và số vòng. Nhân bản và tạo từ mẫu bắt đầu lại từ 0, không chạy tiếp đồng hồ của bản gốc.
+Mọi ghi chú, ảnh, chỉ mục và tùy chọn desktop nằm trong một thư viện SQLite. Trên Linux, đường dẫn mặc định là `~/.local/share/Notes/library.sqlite3`. Cài đặt hiển thị dung lượng và có lệnh **Tối ưu dung lượng**. Trước khi nâng cấp cấu trúc theo dõi tiến độ, Notes tự tạo bản sao `before-workspace-*.notesbackup`. Xuất `.notes` hoặc sao lưu thư viện để giữ lịch sử phiên và số vòng. Nhân bản và tạo từ mẫu bắt đầu lại từ 0, không chạy tiếp đồng hồ của bản gốc.
 
 | Định dạng | Cách dùng |
 | --- | --- |

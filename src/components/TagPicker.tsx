@@ -21,7 +21,6 @@ export function TagPicker({
   create: (name: string) => void;
 }) {
   const [q, search] = useState('');
-  const [kind, choose] = useState('');
   const [folded, fold] = useState<string[]>([]);
   const term = normalizeSearch(q);
   const groups = new Map<string, { tag: Tag; kind: (typeof sections)[number]['kind']; n: number }[]>();
@@ -34,7 +33,6 @@ export function TagPicker({
   groups.set(assigned, []);
   groups.set(last, []);
   for (const section of sections) {
-    if (kind && section.kind !== kind) continue;
     for (const tag of section.tags) {
       if (term && !normalizeSearch(section.name + ' ' + tag.name).includes(term)) continue;
       const n = count(tag.id);
@@ -67,13 +65,6 @@ export function TagPicker({
           e.target.parentElement!.querySelector('.picker-body')!.scrollTop = 0;
         }}
       />
-      <div className="tag-types">
-        {['', 'temporal', 'dynamic', 'static'].map((key, i) => (
-          <button key={key} aria-pressed={kind === key} onClick={() => choose(key)}>
-            {[t('All', 'Tất cả'), t('Time', 'Thời gian'), t('State', 'Trạng thái'), t('Static', 'Phân loại')][i]}
-          </button>
-        ))}
-      </div>
       <div className="picker-body">
         {empty && (
           <div className="menu-heading" role="status">

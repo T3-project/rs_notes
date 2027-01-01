@@ -72,7 +72,7 @@ test('left click offers same-group replacements, skips assigned tags and preserv
   const chips = editor.locator('[data-hint-tag]:not([data-hint-tag^="builtin:"])');
   for (const name of ['Todo','High']) {
     await page.locator('.editor-meta').getByLabel('Assign tags').click();
-    await expect(page.locator('.action-menu .tag-group-heading').filter({hasNotText:'Notes ·'})).toHaveText(['Assigned','Priority','Status','Ungrouped']);
+    await expect(page.locator('.action-menu .tag-group-heading').filter({hasNotText:'Notes ·'})).toHaveText([...(name==='High'?['Assigned']:[]),'Priority','Status','Ungrouped']);
     await menuItem(page, name).click();
     await expect(chips.last()).toHaveText(name);
     await page.keyboard.press('Escape');
@@ -120,22 +120,26 @@ test('empty and cancelled group names create no tags or orphan groups', async ({
   await menuItem(page, 'Delete tag').click();
   await page.getByRole('button',{name:'Delete tag',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.tag-list .folder-row')).toHaveCount(4);
-  await expect(page.locator('.tag-list .tag-group-heading')).toHaveCount(3);
+  await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
+  await expect(page.locator('.tag-list .tag-group-heading')).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel('Note title')).toBeVisible();
-  await expect(page.locator('.tag-list .folder-row')).toHaveCount(4);
+  await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
   await page.getByRole('button',{name:'Add tag',exact:true}).click();
   await expect(groupPicker(page).locator('option')).toHaveText(['Ungrouped','+ New group…']);
 });
 
-async function typedGroup(page: Page, name: string, group: string, kind: 'dynamic' | 'temporal') {
-  await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+async function newState(page:Page,name:string,first=false){
+  await page.locator('.note-options button').first().click();
+  await menuItem(page,'New status').click();
   await page.getByLabel('Tag name').fill(name);
-  await groupPicker(page).selectOption({ label: '+ New group…' });
-  await page.getByLabel('Group name').fill(group);
-  await page.getByLabel('Group type').selectOption(kind);
+  if(first)await page.getByLabel('Group name').fill('Progress');
+  else await groupPicker(page).selectOption({label:'Progress'});
   await saveTag(page);
+}
+async function state(page:Page,name:string){
+  await page.locator('.note-options button').first().click();
+  await menuItem(page,name).click();
 }
 
 async function assign(page: Page, name: string) {
@@ -144,24 +148,23 @@ async function assign(page: Page, name: string) {
 }
 
 test('dynamic state order, exclusive assignment and cycling work in both views', async ({ page }) => {
-  await typedGroup(page, 'Draft', 'Progress', 'dynamic');
-  await addTag(page, 'Done', 'Progress');
-  await addTag(page, 'Doing', 'Progress');
-  const list = page.locator('.tag-list');
-  await list.getByText('Doing', { exact: true }).click({ button: 'right' });
+  await newState(page,'Draft',true);
+  await newState(page,'Done');
+  await newState(page,'Doing');
+  await page.locator('.note-tags').getByText('Doing',{exact:true}).click({button:'right'});
   await menuItem(page, 'Edit tag').click();
   await page.getByLabel('State position').selectOption({ label: '2' });
   await page.getByLabel('Repeat after the last state').check();
   await saveTag(page);
-  await expect(list.locator('.folder-row .nav-item:not([data-hint-tag^="builtin:"]) span')).toHaveText(['Draft', 'Doing', 'Done']);
-  await assign(page, 'Draft');
+  await expect(page.locator('.tag-list .folder-row')).toHaveCount(0);
+  await state(page,'Draft');
   const editor = page.locator('.note-tags');
   await editor.getByRole('button', { name: 'Next state · Doing' }).click();
   await expect(editor.locator('[data-hint-tag]:not([data-hint-tag^="builtin:"])')).toHaveText(['Doing']);
   await page.locator('.card-tags').filter({hasText:'Doing'}).getByRole('button', { name: 'Next state · Done' }).click();
   await editor.getByRole('button', { name: 'Next state · Draft' }).click();
   await expect(editor.locator('[data-hint-tag]:not([data-hint-tag^="builtin:"])')).toHaveText(['Draft']);
-  await assign(page, 'Done');
+  await state(page,'Done');
   await expect(editor.locator('[data-hint-tag]:not([data-hint-tag^="builtin:"])')).toHaveText(['Done']);
   await page.reload();
   await editor.getByText('Done', { exact: true }).click();
@@ -170,17 +173,20 @@ test('dynamic state order, exclusive assignment and cycling work in both views',
 });
 
 test('countdown follows a linked state, persists and can switch to an absolute date', async ({ page }) => {
-  await typedGroup(page, 'Doing', 'Progress', 'dynamic');
-  await addTag(page, 'Done', 'Progress');
-  await page.locator('.tag-list').getByText('Doing',{exact:true}).click({button:'right'});
+  await newState(page,'Doing',true);
+  await newState(page,'Done');
+  await state(page,'Doing');
+  await page.locator('.note-tags').getByText('Doing',{exact:true}).click({button:'right'});
   await menuItem(page,'Edit tag').click();
   await page.getByLabel('Repeat after the last state').check();
   await page.getByLabel('Sprint Count · Count repeats').check();
-  await expect(page.getByLabel('Restart at')).toHaveValue(await page.locator('.tag-list [data-hint-tag]').filter({hasText:'Doing'}).getAttribute('data-hint-tag') ?? '');
+  await expect(page.getByLabel('Restart at')).toHaveValue(await page.locator('.note-tags [data-hint-tag]').filter({hasText:'Doing'}).getAttribute('data-hint-tag') ?? '');
   await saveTag(page);
-  await typedGroup(page, 'Due', 'Time', 'temporal');
-  await assign(page, 'Doing');
-  await assign(page, 'Due');
+  await page.locator('.note-options button').last().click();
+  await menuItem(page,'New timer').click();
+  await page.getByLabel('Tag name').fill('Due');
+  await page.getByLabel('Group name').fill('Time');
+  await page.getByRole('dialog').getByRole('button',{name:'Save'}).click();
   await page.getByRole('button', { name: 'Duration', exact: true }).click();
   await page.getByLabel('Duration from now').fill('2h');
   await page.getByLabel('Complete when').selectOption({ label: 'Progress · Done' });
@@ -207,16 +213,15 @@ test('countdown follows a linked state, persists and can switch to an absolute d
   await expect(editor).toContainText('Due · Overdue');
 });
 
-test('switching a legacy group with conflicting tags preserves the note', async ({ page }) => {
+test('classification groups keep multiple labels and have no type selector', async ({ page }) => {
   await addTag(page, 'Alpha', 'Status', true);
   await addTag(page, 'Beta', 'Status');
   await assign(page, 'Alpha');
   await assign(page, 'Beta');
   await page.locator('.tag-list').getByText('Alpha').click({ button: 'right' });
   await menuItem(page, 'Edit tag').click();
-  await page.getByLabel('Group type').selectOption('dynamic');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('.toast')).toContainText('Keep just one tag');
+  await expect(page.getByLabel('Group type')).toHaveCount(0);
+  await saveTag(page);
   await page.reload();
   await expect(page.locator('.note-tags [data-hint-tag]:not([data-hint-tag^="builtin:"])')).toHaveText(['Alpha', 'Beta']);
 });
@@ -225,12 +230,10 @@ test('inline temporal creation is atomic and dates can be marked complete manual
   const editor = page.locator('.note-tags');
   const dialog = page.getByRole('dialog');
   for (const cancel of [true, false]) {
-    await page.locator('.editor-meta').getByLabel('Assign tags').click();
-    await menuItem(page, 'New tag…').click();
+    await page.locator('.note-options button').last().click();
+    await menuItem(page,'New timer').click();
     await page.getByLabel('Tag name').fill('Publish');
-    await groupPicker(page).selectOption({ label: '+ New group…' });
     await page.getByLabel('Group name').fill('Dates');
-    await page.getByLabel('Group type').selectOption('temporal');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog.getByLabel('Due date and time')).toBeVisible();
     if (cancel) {

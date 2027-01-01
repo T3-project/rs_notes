@@ -31,6 +31,14 @@ Kết nối SQLite nằm trong `Library` với khóa tuần tự. IPC truy vấn
 4. Cập nhật nội dung và chỉ mục chung giao dịch. Thay đổi thư mục, ghim hay phân loại chỉ tác động metadata. Khi đưa vào kho, mã hóa lại và gỡ khỏi FTS. Khi lấy ra, dựng lại hàng FTS. Xóa thư mục chuyển bài trong kho về QuickNotes.
 5. `use-note-drag.ts` dùng Pointer Events và pointer capture, bắt đầu sau 6 px. Nhận diện đích và tự cuộn tại chỗ. Khi thả, cùng một lệnh `move` xử lý cả menu và kéo. Giao dịch trả ID, nguồn và số lần di chuyển sau ghi. Trong 8 giây, `undo` chỉ trả lại các bài chưa chuyển tiếp và còn thư mục nguồn.
 
+## Kế hoạch và nhật ký
+
+- Trên dòng checklist được chọn, Tiptap lưu `plan` gồm kỳ và ngày đầu kỳ theo lịch địa phương, `checked` và ngày hoàn thành `finished`. Khi lưu bài, Rust lập lại chỉ mục `planned_items` trong cùng giao dịch. Các bản cũ chưa có dòng được lên lịch nên chỉ cần tạo bảng trống khi nâng cấp. Notes sao lưu tự động trước khi thêm bảng. Khi xuất và nhập, dùng phiên bản hỗ trợ bảng mới.
+- Lệnh `overview` lấy khoảng ngày từ đầu kỳ đến trước đầu kỳ kế tiếp, trả về việc, hạn của bài và ghi chú tạo mới hoặc sửa lần cuối trong kỳ. Loại mẫu và bài đã lưu trữ. Khi đổi lịch hoặc đánh dấu xong từ tổng quan, kiểm tra phiên bản và thứ tự dòng tính cả checklist lồng nhau rồi lưu qua lệnh ghi chú hiện có. Hạn của ghi chú được quản lý độc lập.
+- Tiến độ theo kỳ và bản tổng kết dùng chung `periodTasks`. Đếm mỗi dòng một lần, kể cả việc từ kỳ trước. Tiến độ toàn dự án lấy tổng và số hoàn thành từ `planned_items` của các bài chưa lưu trữ, không giới hạn theo kỳ. Tập mã bài QuickNotes có lịch cũng lấy từ chỉ mục này, không dựa vào tiêu đề hay trạng thái tạm của giao diện. Trước khi thêm việc từ hộp thư, đọc lại bài, kiểm tra phiên bản và duyệt cả checklist lồng nhau.
+- Tùy chọn `reading` lưu tối đa 12 mã bài gần đây. Khi mở bài từ kế hoạch, giữ màn hình ẩn để phục hồi kỳ, thư mục, tab và vị trí cuộn. `priorities` lưu tối đa ba khóa mỗi ngày, dựa trên mã bài, thứ tự dòng và dấu vân tay nhãn. Nếu sửa tên hoặc sắp xếp lại checklist, có thể phải chọn lại sao. Nội dung tổng kết chỉ ghi vào nhật ký khi bấm Hoàn tất ngày.
+- Nhật ký có mã ổn định theo ngày. Danh sách thêm nhanh có mã theo thư mục và kỳ. Ghi chú tạo từ mẫu bỏ lịch cũ. Sao lưu toàn thư viện giữ các mã này, nhập bản sao qua `.notes` tạo mã mới.
+
 ## Bộ nhớ giao diện
 
 - SQLite đặt mục tiêu bộ đệm trang 3 MiB cho kết nối chính. Giới hạn này không bao gồm bộ nhớ của truy vấn, ảnh hay bộ đệm tệp của hệ điều hành.

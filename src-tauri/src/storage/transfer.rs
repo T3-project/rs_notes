@@ -259,6 +259,10 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
             expected.execute_batch(workspace::TEMPLATE_META)?;
         }
     }
+    let has_plans = planner::exists(c)?;
+    if has_plans {
+        expected.execute_batch(planner::SCHEMA)?;
+    }
     let schema = |db: &Connection| -> Result<Vec<String>> {
         let mut stmt=db.prepare("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY name")?;
         let rows = stmt.query_map([], |r| r.get(0))?;
@@ -306,6 +310,9 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
         }
         let mut d = Derived::default();
         derive(&n.content, &mut d, 0)?;
+        if has_plans {
+            d.tasks.verify(c, &id)?;
+        }
         for k in d.assets {
             if !c
                 .prepare_cached("SELECT 1 FROM note_assets WHERE note=? AND asset=?")?

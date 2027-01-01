@@ -106,7 +106,7 @@ test('the icon rail expands and all panels hide in focus mode with reduced motio
   await expect(list).toHaveCSS('margin-left', '0px');
 });
 
-test('large libraries keep one row of default tags and selection across unmounted rows', async ({ page }) => {
+test('large libraries hide unused defaults and keep selection across unmounted rows', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByLabel('Note title')).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('notes.demo.v3'))).toBeTruthy();
@@ -122,7 +122,8 @@ test('large libraries keep one row of default tags and selection across unmounte
   const list = page.locator('.notes-scroll');
   await expect(list).toHaveAttribute('data-count', '500');
   await expect(list.locator('.card-folder svg').first()).toBeVisible();
-  await expect(list.locator('.note-group').first()).toHaveCSS('height', '78px');
+  await expect(list.locator('.card-tags')).toHaveCount(0);
+  await expect(list.locator('.note-group').first()).toHaveCSS('height', '52px');
   expect(await list.locator('.note-row').count()).toBeLessThan(100);
   await list.locator('.note-card').first().click();
   await list.evaluate(el => { el.scrollTop = el.scrollHeight; });

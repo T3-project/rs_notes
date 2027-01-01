@@ -18,8 +18,9 @@ test.beforeEach(async({page})=>{
 });
 
 test('new note defaults, clock, milestone editing and persistence',async({page})=>{
-  await expect(tags(page)).toHaveText(['No deadline','Todo','Draft']);
-  await clock(page).click();
+  await expect(tags(page)).toHaveCount(0);
+  await page.locator('.note-options button').last().click();
+  await page.getByRole('menuitem',{name:'Deadline or timer'}).click();
   await panel(page).getByText('Count up').click();
   await panel(page).getByRole('button',{name:'Start',exact:true}).click();
   await expect(clock(page)).toHaveText(/\d\d:\d\d:\d\d/);
@@ -52,7 +53,7 @@ test('slash timer, state and deadline commands consume only successful input',as
   await slash(page,'/due 3d');
   await expect(clock(page)).toContainText('3d left');
   await slash(page,'/next');
-  await expect(tags(page)).toHaveText(['3d left','Done','Draft']);
+  await expect(tags(page)).toHaveText(['3d left','Done']);
   for(const literal of ['https://example.org/math','/home/me','a/b','word /h2','/due 0d']) {
     await body(page).fill(literal);
     await expect(page.locator('.slash')).toHaveCount(0);
@@ -153,10 +154,10 @@ test('Vietnamese tag and status commands replace only the matching defaults',asy
   await body(page).click();
   await slash(page,'Text /thẻ Linux');
   await expect(body(page)).toHaveText('Text ');
-  await expect(tags(page)).toHaveText(['No deadline','Todo','Linux']);
+  await expect(tags(page)).toHaveText(['Linux']);
   await slash(page,'/status');
   await page.locator('.slash').getByText(/Done/).click();
-  await expect(tags(page)).toHaveText(['No deadline','Done','Linux']);
+  await expect(tags(page)).toHaveText(['Done','Linux']);
 });
 
 test('slash keyboard navigation, completion and escape preserve text',async({page})=>{

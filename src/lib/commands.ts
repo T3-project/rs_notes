@@ -2,7 +2,7 @@ import type { LibraryInfo, Tag, Folder } from '../types';
 import { t } from './i18n';
 import type { Filters } from './model';
 import { normalizeSearch as fold } from './model';
-import { policyFor } from './tag-groups';
+import { builtin, policyFor } from './tag-groups';
 import type { Template } from './workspace';
 
 export type Command =
@@ -14,20 +14,21 @@ export type Command =
       entity: string;
       name: string;
       desc?: string;
-      type?: string;
+
       group?: string;
       folder?: Folder;
       template?: Template;
     };
 export const fields: Record<string, string[]> = {
-  'find note': ['folder', 'tag', 'type', 'group', 'title', 'text', 'deadline'],
-  'find tag': ['name', 'type', 'group'],
+  'find note': ['folder', 'tag', 'status', 'group', 'title', 'text', 'deadline'],
+  'find tag': ['name', 'group'],
   'find folder': ['name'],
   'create note': ['title', 'folder', 'template'],
   'create folder': ['name', 'desc'],
-  'create tag': ['name', 'group', 'type', 'desc'],
+  'create tag': ['name', 'group', 'desc'],
 };
-const types = ['temporal', 'dynamic', 'static'];
+const classificationTags=(lib:LibraryInfo)=>lib.tags.filter(tag=>!builtin(tag.id)&&(policyFor(lib.tagGroups,tag.id)?.kind??'static')==='static');
+const states=(lib:LibraryInfo)=>lib.tags.filter(tag=>policyFor(lib.tagGroups,tag.id)?.kind==='dynamic');
 const deadlines = ['open', 'soon', 'overdue', 'completed', 'unlimited', 'running', 'stopped'];
 const eq = (a: string, b: string) => a.normalize().toLowerCase() === b.normalize().toLowerCase();
 function resolve<T extends { name: string }>(list: T[], value: string) {
@@ -78,36 +79,34 @@ export function parseCommand(raw: string, lib: LibraryInfo, templates: Template[
     }
     if (create && (values.length !== 1 || clauses[field]))
       throw Error(t('Choose one value', 'Chọn một giá trị') + ' · ' + field);
-    if (field === 'type' || field === 'deadline') {
-      const opts = field === 'type' ? types : deadlines;
+    if (field === 'deadline') {
+      const opts = deadlines;
       for (const v of values) if (!opts.includes(v)) throw Error(field + ' · ' + opts.join(', '));
     }
     (clauses[field] ??= []).push(values);
   }
   const first = (key: string) => clauses[key]?.[0]?.[0];
   if (create) {
-    const group = first('group')?.trim(),
-      type = first('type');
-    const prior = group && lib.tags.find((x) => eq(x.group ?? '', group));
-    if (prior && type && (policyFor(lib.tagGroups, prior.id)?.kind ?? 'static') !== type)
-      throw Error(t('Group already has another type', 'Nhóm đã có loại khác'));
+    const group = first('group')?.trim();
+    if(group && lib.tagGroups?.some(g=>eq(g.key,group)&&g.kind!=='static'))
+      throw Error(t('Choose another group name','Hãy chọn tên nhóm khác'));
     return {
       op: 'create',
       entity,
       name: (first('name') ?? first('title') ?? '').trim(),
       desc: first('desc'),
       group,
-      type,
+
       folder: first('folder') ? resolve(lib.folders, first('folder')) : undefined,
       template: first('template') ? resolve(templates, first('template')) : undefined,
     };
   }
   const matches = (key: string, name: string) =>
     (clauses[key] ?? []).every((row) => row.some((s) => fold(name).includes(fold(s))));
-  const tags = lib.tags.filter(
+  const tags = classificationTags(lib).filter(
     (tag) =>
       matches('group', tag.group ?? '') &&
-      matches('type', policyFor(lib.tagGroups, tag.id)?.kind ?? 'static') &&
+
       matches('name', tag.name)
   );
   if (entity === 'tag') return { op: 'tags', items: tags };
@@ -117,11 +116,12 @@ export function parseCommand(raw: string, lib: LibraryInfo, templates: Template[
   if (clauses.tag)
     filters.tagSets = clauses.tag.map((set) =>
       set
-        .map((name) => resolve(tags.some(tag=>fold(tag.name)===fold(name)) ? tags : lib.tags, name))
+        .map((name) => resolve(tags.some(tag=>fold(tag.name)===fold(name)) ? tags : classificationTags(lib), name))
         .filter((tag) => tags.includes(tag))
         .map((tag) => tag.id)
     );
-  else if (clauses.group || clauses.type) filters.tagSets = [tags.map((tag) => tag.id)];
+  else if (clauses.group) filters.tagSets = [tags.map((tag) => tag.id)];
+  if(clauses.status) (filters.tagSets??=[]).push(...clauses.status.map(set=>set.map(name=>resolve(states(lib),name).id)));
   if (clauses.deadline) {
     if (clauses.deadline.flat().length === 1) filters.deadline = first('deadline') as Filters['deadline'];
     else filters.deadlineSets = clauses.deadline as Filters['deadlineSets'];
@@ -152,15 +152,15 @@ export function complete(raw: string, lib: LibraryInfo, templates: Template[]) {
       .filter((x, i) => fold(x.value + ' ' + vi[i]).includes(fold(raw)));
   }
   const values: Record<string, string[]> = {
-    tag: lib.tags.map((x) => x.name),
+    tag: classificationTags(lib).map((x) => x.name),
     folder: lib.folders.map((x) => x.name),
     template: templates.map((x) => x.name),
-    group: [...new Set(lib.tags.flatMap((x) => (x.group ? [x.group] : [])))],
-    type: types,
+    group: [...new Set(classificationTags(lib).flatMap((x) => (x.group ? [x.group] : [])))],
+    status: states(lib).map(x=>x.name),
     deadline: deadlines,
     name:
       key === 'find tag'
-        ? lib.tags.map((x) => x.name)
+        ? classificationTags(lib).map((x) => x.name)
         : key === 'find folder'
           ? lib.folders.map((x) => x.name)
           : [],

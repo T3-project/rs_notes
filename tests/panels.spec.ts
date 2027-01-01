@@ -150,11 +150,11 @@ test('quick layout action and overflow tag actions on a narrow card', async ({ p
     await page.getByLabel('Tag name').fill(label);
     await button(page,'Save').click();
   }
-  await expect(card.locator('.tag-overflow')).toHaveText('+4');
+  await expect(card.locator('.tag-overflow')).toHaveText('+2');
   await card.locator('.tag-overflow').click();
   await menu(page,'Gamma').click();
   await menu(page,'Remove from note').click();
-  await expect(card.locator('.tag-overflow')).toHaveText('+3');
+  await expect(card.locator('.tag-overflow')).toHaveText('+1');
   await page.setViewportSize({width:1260,height:820});
   await expect(page.locator('.tag-list').getByText('Gamma')).toBeVisible();
 });
@@ -209,24 +209,26 @@ test('drag a tag to the editor or one card, without filtering or changing notes'
   const original=await title.innerText();
   await body.fill('Uncommitted text');
   await source.dragTo(body);
-  await expect(page.locator('.note-tags [data-hint-tag]')).toHaveText(['No deadline','Todo','Linux']);
+  await expect(page.locator('.note-tags [data-hint-tag]')).toHaveText(['Linux']);
   await expect(source).toHaveAttribute('aria-pressed','false');
   await expect(body).toHaveText('Uncommitted text');
   const other=page.locator('.note-group').filter({has:page.locator('.note-card:not([aria-current=true])')}).first();
-  const done=page.locator('.tags-panel [data-hint-tag="builtin:done"]').first();
-  await done.dragTo(other.locator('.note-card'));
-  await expect(other.locator('[data-hint-tag="builtin:done"]')).toBeVisible();
+  await source.dragTo(other.locator('.note-card'));
+  await expect(other.locator('.card-tag')).toContainText('Linux');
   await expect(title).toHaveText(original);
-  await expect(page.locator('.note-tags')).toContainText('Todo');
+  await expect(page.locator('.note-tags')).toContainText('Linux');
   await expect(page.locator('.note-card')).toHaveCount(4);
   await source.click();
-  await expect(page.locator('.note-card')).toHaveCount(1);
+  await expect(page.locator('.note-card')).toHaveCount(2);
   await expect(body).toHaveText('Uncommitted text');
 });
 
 test('Escape cancels a panel tag drag without assigning it', async ({page})=>{
   await page.goto('/');
-  const done=page.locator('.tags-panel .nav-item[data-hint-tag="builtin:done"]');
+  await button(page,'Add tag').click();
+  await page.getByLabel('Tag name').fill('Done');
+  await button(page,'Save').click();
+  const done=page.locator('.tags-panel .nav-item').filter({hasText:'Done'});
   await done.hover();
   await page.mouse.down();
   await page.locator('.editor-panel').hover();
@@ -235,26 +237,25 @@ test('Escape cancels a panel tag drag without assigning it', async ({page})=>{
   await page.mouse.up();
   await expect(page.locator('.drag-note,.drop-active')).toHaveCount(0);
   await expect(done).toHaveAttribute('aria-pressed','false');
-  await expect(page.locator('.note-tags')).toContainText('Todo');
+  await expect(page.locator('.note-tags')).not.toContainText('Done');
 });
 
-test('dropping a time tag keeps its clock and archived notes reject tags', async ({page})=>{
+test('applying a label keeps its clock and archived notes reject tags', async ({page})=>{
   await page.goto('/');
   await page.evaluate(()=>{
     const key='notes.demo.v3';
     const db=JSON.parse(localStorage.getItem(key)!);
-    db.tags.push({id:'time1',name:'Timer',color:1,group:'Time'});
+    db.tags.push({id:'label',name:'Docs',color:1},{id:'time1',name:'Timer',color:1,group:'Time'});
     db.tagGroups=[{key:'time',kind:'temporal',cycle:false,order:['time1']}];
     db.notes.at(-1).archivedAt=new Date().toISOString();
     localStorage.setItem(key,JSON.stringify(db));
   });
   await page.reload();
-  const timer=page.locator('.tags-panel .nav-item[data-hint-tag="time1"]');
+  const timer=page.locator('.tags-panel .nav-item[data-hint-tag="label"]');
   const editor=page.locator('.editor-panel');
-  await timer.dragTo(editor);
+  await page.locator('.note-options button').last().click();
+  await page.getByRole('menuitem',{name:'Timer',exact:true}).click();
   const chip=editor.locator('.note-tags [data-hint-tag="time1"]');
-  await expect(chip).toHaveText('Timer');
-  await chip.click();
   await page.locator('.time-panel').getByText('Count up').click();
   await page.locator('.time-panel').getByRole('button',{name:'Start',exact:true}).click();
   await expect(chip).toContainText(/Timer · \d\d:/);
@@ -264,5 +265,5 @@ test('dropping a time tag keeps its clock and archived notes reject tags', async
   await expect(page.locator('.note-card')).toHaveCount(1);
   await expect(page.locator('[data-tag-target]')).toHaveCount(0);
   await timer.dragTo(page.locator('.note-card'));
-  await expect(editor.locator('.note-tags')).not.toContainText('Timer');
+  await expect(editor.locator('.note-tags')).not.toContainText('Docs');
 });

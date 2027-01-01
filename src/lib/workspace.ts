@@ -96,6 +96,8 @@ export function fromTemplate(item: Draft, tags: string[], date = new Date()) {
       return [n];
     }
     pos++;
+    if (n.type === 'taskItem' && n.attrs?.plan)
+      n.attrs = { ...n.attrs, plan:null, finished:null, checked:false };
     const content = n.content && joinVariables(n.content).flatMap(visit);
     pos++;
     return [{ ...n, content }];

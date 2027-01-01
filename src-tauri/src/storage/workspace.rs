@@ -32,6 +32,7 @@ pub(super) fn upgrade(c: &Connection) -> Result<()> {
     tx.execute_batch(SCHEMA)?;
     tx.execute_batch(TEMPLATE_META)?;
     progress::install(&tx)?;
+    tx.execute_batch(planner::SCHEMA)?;
     tx.commit()?;
     Ok(())
 }

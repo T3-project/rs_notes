@@ -153,12 +153,13 @@ test('tag assignment, batch selection, edit, filters and deletion retain notes',
   await button(page, 'Green').click();
   await button(page, 'Save').click();
   await expect(page.getByText('Uncategorized')).toHaveCount(0);
-  await page.locator('.tag-list [data-hint-tag="builtin:draft"]').click();
+  await expect(page.locator('.tag-list [data-hint-tag="builtin:draft"]')).toHaveCount(0);
+  await page.locator('.tag-list').getByText('Xong').click();
   await expect(cards).toHaveCount(2);
   await page.locator('.tag-list').getByText('Xong').click({ button: 'right' });
   await action(page, 'Delete tag');
   await button(page, 'Delete tag').click();
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(4);
   await page.getByText('All notes', { exact: true }).first().click();
   await expect(cards).toHaveCount(4);
 });

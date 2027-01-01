@@ -1,3 +1,6 @@
+import {Capture} from './components/Workflow';
+import Planner from './components/Planner';
+import { CalendarDays } from 'lucide-react';
 import { InlinePanel } from './components/InlinePanel';
 import { SlidersHorizontal } from 'lucide-react';
 import type { Editor } from '@tiptap/core';
@@ -57,6 +60,7 @@ import {
 } from 'react';
 import {
   List,
+  ArrowLeft,
   ArrowLeftRight,
   Columns3,
   PanelRight, PanelRightOpen, PanelRightClose, PanelLeftOpen, PanelLeftClose,
@@ -116,7 +120,7 @@ import { installSmoothScroll } from './lib/smooth-scroll';
 
 import { addStarter, initial, native, request, exchange, queryIds, QUICK, getNote } from './lib/storage';
 import { normalizeSearch, newNote, creationTime, type Filters, type SortOrder } from './lib/model';
-import { tagRows, type ListPosition } from './lib/card-layout';
+import { visibleTags, tagRows, type ListPosition } from './lib/card-layout';
 import { useLibrary } from './lib/use-library';
 import { useNoteDrag, useTagDrag } from './lib/use-note-drag';
 import type { NoteSummary as Note, Folder as FolderData, Tag, Deadline, View, BatchOperation, Move } from './types';
@@ -137,6 +141,7 @@ type Visit = {
 };
 type TagDraft = { type: 'tag'; kind?: import('./types').TagKind; draft: Tag; newGroup?: string; targets?: Set<string>; replace?: string };
 type Modal =
+  | {type:'capture';destination:string;tagIds?:string[]}
   | { type: 'search' }
   | { type: 'palette'; mode:'quick'|'command'; draft?:string }
   | { type: 'deleteTemplate'; item: Template }
@@ -338,6 +343,7 @@ function NotesWorkspace({
   const [busyPeer, setBusyPeer] = useState(false);
   const activeEditor = useRef<Editor | null>(null);
   const [statsEditor, setStatsEditor] = useState<Editor | null>(null);
+  const plannerTask=useRef<{id:string;ordinal:number;revision:number}|null>(null);
   const pendingCursor = useRef<{ id: string; pos?: number } | null>(null);
   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
   const [tagsOpen, setTagsOpen] = useState(preferences.tagsOpen);
@@ -354,6 +360,14 @@ function NotesWorkspace({
   const [popup, setPopup] = useState<Popup | null>(null);
   const closePopup = useCallback(() => setPopup(null), []);
   const [notesScroller, setNotesScroller] = useState<HTMLDivElement | null>(null);
+  const [reviewDrafts,setReviewDrafts]=useState<Record<string,string>>({});
+  const [reading,setReading]=useState<string[]>(initial?.reading??[]);
+  const [plannerDepth,setPlannerDepth]=useState<number>();
+  const [project,setProject]=useState('');
+  const [priorities,setPriorities]=useState<Record<string,string[]>>(initial?.priorities??{});
+  const [startHere, setStartHere] = useState(initial?.startHere === true);
+  const [plannerKey, resetPlanner] = useState(0);
+  const [planning, setPlanning] = useState(startHere && !startup.toString());
   const [view, setView] = useState<View>(initialView as View);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('created');
@@ -551,6 +565,7 @@ function NotesWorkspace({
     return ()=>clearTimeout(timer);
   },[searchText,searchComposing]);
   const searching=!!session && !!phrase;
+  const quietTags = true;
   const showTags = !searching && display.details && display.tags;
   const rowHeight = searching?98:36 + (display.date ? 16 : 0);
   const criteria = useMemo(() => searching
@@ -584,11 +599,13 @@ function NotesWorkspace({
     reload,
     loaded,
     open,
-  } = useLibrary(criteria, notesScroller, viewport.height, rowHeight, showTags, display.allRows, onWindowError);
+  } = useLibrary(criteria, notesScroller, viewport.height, rowHeight, showTags, display.allRows, onWindowError, planning, quietTags);
   const templateView=view==='templates' && !session && modal?.type !== 'search';
   const [templateQuery,filterTemplates]=useState('');
   const selected = current?.template ? undefined : current;
   useEffect(()=>{
+    if(selected && !selected.archivedAt && !planning && !detached)
+      setReading(ids=>ids[0]===selected.id?ids:[selected.id,...ids.filter(id=>id!==selected.id)].slice(0,12));
     if(selected && !selected.archivedAt) recent.current=[selected.id,...recent.current.filter(id=>id!==selected.id)].slice(0,40);
     setFind(undefined);
     if(restoreScroll.current?.id===current?.id && restoreScroll.current){
@@ -694,7 +711,7 @@ function NotesWorkspace({
       accent,
       folders: foldersOpen,
       tagsOpen,
-      starterAdded,
+      starterAdded, startHere, priorities, reading,
       folderIcons,
       panelOrder,
       columnWidths,
@@ -728,7 +745,7 @@ function NotesWorkspace({
     void prefsWrite.current.catch(report);
   }, [
     fonts,
-    starterAdded,
+    starterAdded, startHere, priorities, reading,
     started,
     language,
     theme,
@@ -802,6 +819,9 @@ function NotesWorkspace({
       if (value.fonts) setFonts(readFonts(value.fonts));
       if (value.columnWidths) setColumnWidths(normalizeColumnWidths(value.columnWidths));
       if (value.panelOrder) setPanelOrder(readPanelOrder(value.panelOrder));
+      if (Array.isArray(value.reading)) setReading(value.reading);
+      if ('priorities' in value) setPriorities(value.priorities);
+      if ('startHere' in value) setStartHere(value.startHere);
       if (value.starterAdded) setStarterAdded(true);
       if (value.folderIcons) setFolderIcons(readFolderIcons(value.folderIcons));
       if (value.zoom) setZoom(value.zoom);
@@ -886,6 +906,7 @@ function NotesWorkspace({
     }
   }
   function changeView(next: View, options: Filters = { tags: [] }, term = '') {
+    setPlanning(false);
     filterTemplates('');
     searchSession(undefined);
     setSearchComposing(false); setSearchText(''); setPhrase(''); setFind(undefined);
@@ -898,6 +919,16 @@ function NotesWorkspace({
     setMenu(null);
     reveal();
   }
+  const showToday = () => openProject('');
+  const openProject = (id:string) => void run(async () => {
+    setProject(id);
+    setPlannerDepth(undefined);
+    resetPlanner(key=>key+1);
+    changeView('all');
+    setFocus(false);
+    setListRequested(false);
+    setPlanning(true);
+  });
   function toggleTag(id: string) {
     changeView(templateView ? 'all' : view, { ...filters, tags: toggleFilter(filters.tags, workspace.tagGroups, id) }, query);
   }
@@ -994,7 +1025,7 @@ function NotesWorkspace({
     list: listPosition(),
     page: document.querySelector('.editor-page-scroll')?.scrollTop ?? 0,
   });
-  const navigate = (id: string, dest?: Visit) =>
+  const navigate = (id: string, dest?: Visit, taskRow?:import('./lib/planner').Planned) =>
     void run(async () => {
       if (native && (await task<boolean>('focusExisting', { id }))) return;
       if (templates.some(item=>item.id===id)) {
@@ -1004,7 +1035,11 @@ function NotesWorkspace({
       const { note } = await getNote(id).catch(() => {
         throw Error(t('Note not found', 'Không tìm thấy ghi chú'));
       });
-      if (!dest && current) {
+      if(planning && !dest) {
+        setPlannerDepth(history.current.back.length);
+        plannerTask.current=taskRow??null;
+      }
+      else if (!dest && current) {
         history.current.back.push(visit());
         history.current.forward = [];
       }
@@ -1017,7 +1052,19 @@ function NotesWorkspace({
       setListRequested(false);
       reveal(id, 0, dest?.list);
     });
+  const returnToPlanner = () => void run(async()=>{
+    if(plannerDepth===undefined)return;
+    history.current.back.splice(plannerDepth);
+    history.current.forward=[];
+    changeView('all');
+    setFocus(false);
+    setListRequested(false);
+    setPlanning(true);
+    setPlannerDepth(undefined);
+  });
   const travel = (direction: 'back' | 'forward') => {
+    if(direction==='back' && plannerDepth!==undefined && history.current.back.length<=plannerDepth)
+      return returnToPlanner();
     const dest = history.current[direction].pop();
     if (dest) {
       history.current[direction === 'back' ? 'forward' : 'back'].push(visit());
@@ -1112,6 +1159,7 @@ function NotesWorkspace({
       return;
     }
     if(!session){
+      setPlanning(false);
       clearSelection();
       searchSession({...visit(),id:current?.id??'',focus,listOnly});
       setSearchText(term);
@@ -1140,6 +1188,12 @@ function NotesWorkspace({
       document.querySelector<HTMLButtonElement>('[data-menu="' + event.key.toLowerCase() + '"]')?.click();
       return;
     }
+    if(mod&&event.altKey&&event.key.toLowerCase()==='n'){
+      event.preventDefault();
+      if(planning) document.querySelector<HTMLButtonElement>('.planner .capture-button')?.click();
+      else setModal({type:'capture',destination:QUICK});
+      return;
+    }
     if (mod && !event.altKey) {
       const k = event.key.toLowerCase();
       if (k === 'n' && event.shiftKey) {
@@ -1160,6 +1214,7 @@ function NotesWorkspace({
     }
     if (!mod) {
       if (event.key === 'Escape') {
+        if(planning){changeView('all');return;}
         if(find){setFind(undefined);return;}
         if(session){closeSearch();return;}
         setMenu(null);
@@ -1272,11 +1327,13 @@ function NotesWorkspace({
     setFocus(false);
   };
   const advancedSearch = () => {
+    setPlanning(false);
     setMenu(null);
     setModal({ type: 'search' });
   };
   const commonActions: Action[] = [
     { label: t('New note', 'Ghi chú mới'), run: createNote },
+    { label:t('Quick note','Ghi nhanh'),run:()=>setModal({type:'capture',destination:QUICK}) },
     { label: t('Add folder', 'Thêm thư mục'), run: addFolder },
     {
       label: t('Advanced search', 'Tìm kiếm nâng cao'),
@@ -1324,11 +1381,10 @@ function NotesWorkspace({
     if(cmd.entity==='tag'){
       const key=groupKey(group);
       const policy=workspace.tagGroups?.find(p=>p.key===key);
-      const kind=(cmd.type??policy?.kind??'static') as import('./types').TagKind;
       const draft={id:'',name,description:desc,group:groupName(group),...defaultTagColor(tags.length)};
-      if(!name || name.length>64 || tags.some(tag=>!builtin(tag.id) && groupKey(tag.name)===groupKey(name)) || (!key && kind!=='static'))
-        return setModal({type:'tag',draft,kind,newGroup:group&&!tagGroups.some(g=>groupKey(g.name)===key)?group:kind!=='static'&&!key?'':undefined});
-      return mutate({op:'tag',...draft,id,description:desc??'',policy:{...policy,key,kind,cycle:kind==='dynamic' && !!policy?.cycle,order:[...(policy?.order??[]),id]}});
+      if(!name || name.length>64 || tags.some(tag=>!builtin(tag.id) && groupKey(tag.name)===groupKey(name)))
+        return setModal({type:'tag',draft,kind:'static',newGroup:group&&!tagGroups.some(g=>groupKey(g.name)===key)?group:undefined});
+      return mutate({op:'tag',...draft,id,description:desc??'',policy:{...policy,key,kind:'static',cycle:false,order:[...(policy?.order??[]),id]}});
     }
     const dest=cmd.folder?.id??currentFolder;
     if(cmd.template)return useTemplate(cmd.template,dest,name);
@@ -1449,15 +1505,16 @@ function NotesWorkspace({
   ];
   const tags = workspace.tags;
   const tagSections = useMemo(() => groupTags(tags, workspace.tagGroups), [tags, workspace.tagGroups, language]);
+  const labelsOnly=tagSections.filter(s=>s.kind==='static'&&!builtin(s.tags[0].id));
   const tagGroups = tagSections.filter(section => section.name && !builtin(section.tags[0].id));
   const groupName = (name?: string | null) =>
     tagGroups.find((section) => groupKey(section.name) === groupKey(name))?.name ?? name?.trim().normalize();
   const tagDraft = modal?.type === 'tag' ? modal : modal?.type === 'deadline' ? modal.previous : undefined;
   const draftGroup = tagDraft ? groupKey(tagDraft.newGroup ?? tagDraft.draft.group) : '';
   const draftMembers = tagGroups.find((section) => groupKey(section.name) === draftGroup)?.tags ?? [];
-  const editTag = (tag?: Tag, targets?: Set<string>, replace?: string, name = '') => {
+  const editTag = (tag?: Tag, targets?: Set<string>, replace?: string, name = '', kind=tagIndex.get(tag?.id??replace??'')?.kind??'static') => {
     setModal({
-      type: 'tag',
+      type: 'tag',kind,newGroup:kind!=='static'&&!tag&&(!replace||builtin(replace))?'':undefined,
       draft: tag
         ? { ...tag, group: groupName(tag.group) }
         : {
@@ -1517,6 +1574,7 @@ function NotesWorkspace({
   const replacements = (tag: Tag, note: Note, includeAssigned = false): Action[] => {
     const keys = new Set([note.id]);
     const choice = (other: Tag): Action | undefined => {
+      if(tagIndex.get(other.id)?.kind!==tagIndex.get(tag.id)?.kind||other.id==='builtin:draft')return;
       const checked = note.tagIds.includes(other.id);
       if (other.id === tag.id || (checked && !includeAssigned)) return;
       if(builtin(other.id) && !builtin(tag.id)) return;
@@ -1573,7 +1631,7 @@ function NotesWorkspace({
     pickTags(targets);
   };
   const pickerKeys = popup?.targets;
-  const picker = pickerKeys && <TagPicker sections={tagSections} recent={recentTags.current} total={pickerKeys.size}
+  const picker = pickerKeys && <TagPicker sections={labelsOnly} recent={recentTags.current} total={pickerKeys.size}
     count={id => pickerKeys.size === 1
       ? Number((current && pickerKeys.has(current.id) ? current : notes.find(n=>pickerKeys.has(n.id)))?.tagIds.includes(id) ?? false)
       : tagged(id)}
@@ -1590,7 +1648,7 @@ function NotesWorkspace({
     <InlinePanel floating={!pickerKeys} anchor={popup?.trigger} close={closePanel}
       back={deadline?.previous ? () => setModal(deadline.previous!) : pickerKeys ? () => setModal(null) : undefined}
       title={deadline ? t('Time', 'Thời gian') + (builtin(deadline.tag.id) ? '' : ' · ' + deadline.tag.name)
-        : tagDraft?.draft.id ? t('Edit tag', 'Sửa thẻ') : t('New tag', 'Thẻ mới')}>
+        : tagDraft?.kind==='dynamic'?t('Status','Trạng thái'):tagDraft?.kind==='temporal'?t('Time','Thời gian'):tagDraft?.draft.id ? t('Edit tag', 'Sửa thẻ') : t('New tag', 'Thẻ mới')}>
       {tagDraft && (
             <form hidden={!!deadline}
               onChange={()=>setFieldError(undefined)}
@@ -1608,6 +1666,9 @@ function NotesWorkspace({
                 if (tagDraft.newGroup !== undefined && !group) {
                   setFieldError({ field: 'group', message: t('Enter a group name', 'Nhập tên nhóm') });
                   return;
+                }
+                if(tagGroups.some(s=>groupKey(s.name)===groupKey(group)&&s.kind!==(tagDraft.kind??'static'))){
+                  setFieldError({field:'group',message:t('Choose another group name','Hãy chọn tên nhóm khác')});return;
                 }
                 const tag = { ...tagDraft.draft, id: tagDraft.draft.id || crypto.randomUUID(), name, group };
                 const policy = readPolicy(event.currentTarget, groupKey(group), draftMembers, tag.id);
@@ -1637,6 +1698,7 @@ function NotesWorkspace({
                 value={tagDraft.draft.name}
                 onChange={(e) => setModal({ ...tagDraft, draft: { ...tagDraft.draft, name: e.target.value } })}
               />
+              {!tagDraft.draft.id && tagDraft.kind==='static' && <small>{t('Use tags such as “meeting” across several folders.','Dùng thẻ như “họp” để tìm bài ở nhiều thư mục.')}</small>}
               {fieldError?.field === 'tag' && <small role="alert" id="field-error">{fieldError.message}</small>}
               <label className="tag-group-picker">
                 {t('Tag group', 'Nhóm thẻ')}
@@ -1651,8 +1713,8 @@ function NotesWorkspace({
                     });
                   }}
                 >
-                  <option value="group:">{t('Ungrouped', 'Chưa có nhóm')}</option>
-                  {tagGroups.map(({ name }) => (
+                  {(!tagDraft.kind||tagDraft.kind==='static')&&<option value="group:">{t('Ungrouped', 'Chưa có nhóm')}</option>}
+                  {tagGroups.filter(s=>s.kind===(tagDraft.kind??"static")).map(({ name }) => (
                     <option key={name} value={'group:' + name}>
                       {name}
                     </option>
@@ -1747,7 +1809,7 @@ function NotesWorkspace({
     },
   });
   const cardDetails = (note: Note) => {
-    const grouped = tagRows(note.tagIds, tagIndex);
+    const grouped = tagRows(visibleTags(note,quietTags), tagIndex);
     // Keep user labels and active clocks visible before unused defaults in compact summaries.
     const fallback=(tag:Tag)=>Number(builtin(tag.id) && !note.timers?.[tag.id] && !note.deadlines?.[tag.id] && tag.id!=='builtin:done');
     const lines = display.allRows || !grouped.length ? grouped :
@@ -1889,10 +1951,12 @@ function NotesWorkspace({
 
   const installStarter = () => void run(async () => {
     const { icons, note } = await addStarter();
+    setTagsOpen(true);
+    if (browseFolders) setCompactTagsOpen(true);
     setFolderIcons(previous => ({ ...icons, ...previous }));
     setStarterAdded(true);
     setStarted(true);
-    changeView(`folder:${QUICK}`);
+    changeView('all');
     setListRequested(false);
     reveal(note.id);
   });
@@ -1921,7 +1985,9 @@ function NotesWorkspace({
             <img width="72" src="/icon.svg" alt="" />
             <h1>Notes</h1>
             {languagePicker}
-            <Button variant="primary" onClick={installStarter} disabled={operationBusy}>
+            <Button variant="primary" onClick={()=>{
+              setStarted(true); setStartHere(true); setPlanning(true); setTagsOpen(false);
+            }} disabled={operationBusy}>
               {t('Start a new library', 'Tạo thư viện mới')}
             </Button>
             <Button onClick={() => setModal({ type: 'restore' })}>
@@ -1974,6 +2040,7 @@ function NotesWorkspace({
                 </div>
               ) : (
                 <>
+                  {!modal.id && <small>{t('Each note has one folder. Try one per project.','Mỗi ghi chú ở một thư mục. Thử đặt tên thư mục theo dự án.')}</small>}
                   <label className="input-label" htmlFor="folder-name">
                     {t('Folder name', 'Tên thư mục')}
                   </label>
@@ -1981,7 +2048,7 @@ function NotesWorkspace({
                     className="dialog-input"
                     id="folder-name"
                     disabled={modal.id === QUICK}
-                    placeholder={t('Things to do', 'Ví dụ: Những điều muốn làm')}
+                    placeholder={t('Project name', 'Tên dự án')}
                     value={modal.name}
                     onChange={(e) => {setFieldError(undefined); setModal({ ...modal, name: e.target.value });}}
                     aria-invalid={!!fieldError} aria-describedby={fieldError ? 'field-error' : undefined}
@@ -2106,6 +2173,9 @@ function NotesWorkspace({
           aria-label={t('Browse folders', 'Chọn thư mục')}
           onKeyDown={menuKeys}
         >
+          <button role="menuitem" onClick={showToday}>
+            <CalendarDays size={16}/> {t('Today','Hôm nay')}
+          </button>
           <button role="menuitem" onClick={() => changeView('all')}>
             <FileText size={16} />
             {t('All notes', 'Tất cả ghi chú')}
@@ -2136,7 +2206,7 @@ function NotesWorkspace({
             </button>
           ))}
           <hr />
-          <TagSections sections={tagSections}>
+          <TagSections sections={labelsOnly}>
             {(tag) => (
               <button
                 key={tag.id}
@@ -2289,6 +2359,7 @@ function NotesWorkspace({
       {
         label: t('View', 'Xem'),
         children: [
+          { label:t('Today','Hôm nay'), icon:CalendarDays, run:showToday },
           {
             label: t('Folders', 'Thư mục'),
             checked: showFolders,
@@ -2379,6 +2450,8 @@ function NotesWorkspace({
         inert={operationBusy || busyPeer}
         aria-busy={operationBusy}
         data-detached={detached}
+        data-planning={planning}
+        data-show-results={temporaryList}
         onContextMenu={(event) => {
           if (
             modal ||
@@ -2450,6 +2523,7 @@ function NotesWorkspace({
             field={searchRef}
             query={query}
             apply={(term, id) => {
+              setPlanning(false);
               if (!id && term) setFocus(false);
               if (session) { searchSession(undefined); setPhrase(''); setSearchText(''); setFind(undefined); }
               setListRequested(narrow && !id && !!term);
@@ -2459,7 +2533,7 @@ function NotesWorkspace({
             }}
           />}
           <div className="document-actions">
-            {!showNotes && settingsButton}
+            {(!showNotes || planning) && settingsButton}
             <span className="app-brand">Notes</span>
             <WindowControls side="right" />
           </div>
@@ -2487,6 +2561,11 @@ function NotesWorkspace({
               </IconButton>
             </div>
             <nav className="folder-navigation">
+              <button className="nav-item" aria-current={planning?'page':undefined}
+                aria-label={t('Today','Hôm nay')} onClick={showToday}
+                data-hint-text={!showFolders?t('Today','Hôm nay'):undefined}>
+                <CalendarDays size={18}/><span>{t('Today','Hôm nay')}</span>
+              </button>
               <button
                 className="nav-item"
                 data-hint-text={!showFolders ? t('All notes', 'Tất cả ghi chú') : undefined}
@@ -2496,7 +2575,7 @@ function NotesWorkspace({
                     ...commonActions,
                   ])
                 }
-                aria-current={view === 'all' && !filters.tags.length ? 'page' : undefined}
+                aria-current={!planning && view === 'all' && !filters.tags.length ? 'page' : undefined}
                 onClick={() => changeView('all')}
               >
                 <FileText size={18} />
@@ -2738,6 +2817,9 @@ function NotesWorkspace({
                           {sort === 'title' && <Check size={16} />}
                         </button>
                         <hr />
+                        <button role="menuitem" onClick={showToday}>
+                          <CalendarDays size={16}/> {t('Today','Hôm nay')}
+                        </button>
                         <button role="menuitem" onClick={() => changeView('all')}>
                           <FileText size={16} />
                           {t('All notes', 'Tất cả ghi chú')}
@@ -2800,7 +2882,8 @@ function NotesWorkspace({
                 </Suspense>
               </InlinePanel>
             )}
-            <div className="search-results" ref={setMatchHost}/>
+            {folder && <button className="folder-overview" onClick={()=>openProject(folder.id)}>{folder.id===QUICK?t('Process inbox','Dọn hộp thư đến'):t('Project overview','Tổng quan dự án')}</button>}
+            <div className="search-results"  ref={setMatchHost}/>
             {!session && (hasAdvancedFilters || filters.tags.length > 0) && (
               <div className="filter-strip">
                 {filters.expression ? <button className="query-chip" title={filters.expression}
@@ -2936,6 +3019,12 @@ function NotesWorkspace({
           )}
         </section>
 
+        {loaded && (planning||plannerDepth!==undefined) && <Planner active={planning} recent={reading} drafts={reviewDrafts} remember={(key,value)=>setReviewDrafts(old=>({...old,[key]:value}))} reset={plannerKey} folders={workspace.folders} refresh={()=>reload()} run={run}
+          project={project} priorities={priorities} tags={labelsOnly.flatMap(section=>section.tags)} prioritize={(date,keys,today)=>setPriorities(old=>
+            Object.fromEntries(Object.entries({...old,[date]:keys}).filter(([day,values])=>day>=today&&values.length))
+          )}
+          capture={(destination,tagIds)=>setModal({type:'capture',destination,tagIds})} startHere={startHere} setStart={setStartHere}
+          open={(id,row)=>navigate(id,undefined,row)}/>}
         <main
           className="editor-panel"
           data-tag-target={current && !current.archivedAt && !listOnly ? current.id : undefined}
@@ -2943,6 +3032,9 @@ function NotesWorkspace({
           {...panels.attributes('editor')}
           style={{ order: panels.order('editor') }}
         >
+          {plannerDepth!==undefined && !planning && <button className="return-planner" onClick={returnToPlanner}>
+            <ArrowLeft size={16}/>{t('Back to planner','Trở về kế hoạch')}<kbd>Alt + ←</kbd>
+          </button>}
           {saveStatus === 'error' && (
             <div className="error-banner" role="alert">
               <CircleAlert size={17} />
@@ -2979,6 +3071,18 @@ function NotesWorkspace({
                 onReady={(editor) => {
                   activeEditor.current = editor;
                   setStatsEditor(editor);
+                  const target=plannerTask.current;
+                  if(editor && target?.id===current.id){
+                    plannerTask.current=null;
+                    if(current.revision===target.revision){
+                      let ordinal=0;
+                      editor.state.doc.descendants((node,pos)=>{
+                        if(node.type.name==='taskItem' && ordinal++===target.ordinal){
+                          editor.commands.focus(pos+2);
+                        }
+                      });
+                    }
+                  }
                   if (editor && pendingCursor.current?.id === current.id) {
                     const { pos } = pendingCursor.current;
                     pendingCursor.current = null;
@@ -2992,7 +3096,15 @@ function NotesWorkspace({
                 editable={!current.archivedAt}
                 tags={selected && (
                   <div className="note-tags">
-                    {tagRows(current.tagIds, tagIndex).map(({ kind, tags }) => (
+                    {!current.archivedAt && <div className="note-options">{(['dynamic','temporal'] as const).map(kind=>{
+                      const label=kind==='dynamic'?t('Status','Trạng thái'):t('Time','Thời gian');
+                      const targets=ids.has(current.id)?ids:new Set([current.id]);
+                      return <button key={kind} onClick={e=>openActions(e,label,[
+                        ...groupedActions(tag=>({...tagMenuItem(tag),label:tag.id==='builtin:time'?t('Deadline or timer','Đặt hạn hoặc bấm giờ'):tag.name,checked:current.tagIds.includes(tag.id),run:()=>changeTags(targets,undefined,tag.id)}),tagSections.filter(s=>s.kind===kind)),
+                        {label:kind==='dynamic'?t('New status','Trạng thái mới'):t('New timer','Mốc thời gian mới'),run:()=>editTag(undefined,targets,undefined,'',kind)}
+                      ])}>{label} ▾</button>
+                    })}</div>}
+                    {tagRows(visibleTags(current,quietTags), tagIndex).map(({ kind, tags }) => (
                       <div key={kind} className="editor-tag-row" data-kind={kind} role="group" aria-label={kind}>
                         {tags.map(tag => tagButton(tag, selected))}
                       </div>
@@ -3016,7 +3128,7 @@ function NotesWorkspace({
                     const needle=normalizeSearch(arg);
                     const label=(tag:Tag)=>[tag.group,tag.name].filter(Boolean).join(' · ');
                     if(name==='tag'||name==='status') return tags.filter(tag=>
-                      (name==='tag'||tagIndex.get(tag.id)?.kind==='dynamic') &&
+                      (name==='tag'?tagIndex.get(tag.id)?.kind==='static'&&!builtin(tag.id):tagIndex.get(tag.id)?.kind==='dynamic') &&
                       normalizeSearch(label(tag)).includes(needle) && !current.tagIds.includes(tag.id)
                     ).map(tag=>actions(label(tag),'assign',{add:tag.id}));
                     const items=current.tagIds.flatMap(id=>tagIndex.get(id)??[]);
@@ -3152,7 +3264,7 @@ function NotesWorkspace({
           }}
         >
           <div className="panel-surface tags-surface">
-            <TagBrowser sections={tagSections} filters={filters.tags}
+            <TagBrowser sections={labelsOnly} filters={filters.tags}
               add={<IconButton label={t('Add tag', 'Thêm thẻ')} onClick={() => editTag()}>
                 <Plus size={17} />
               </IconButton>}
@@ -3197,6 +3309,9 @@ function NotesWorkspace({
           />
         </aside>
 
+        {modal?.type==='capture' && <Dialog title={t('Quick note','Ghi nhanh')} onClose={()=>setModal(null)}>
+          <Capture tags={labelsOnly.flatMap(section=>section.tags)} initialTags={modal.tagIds??[]} folders={workspace.folders} destination={modal.destination} save={work=>void run(async()=>{await work();setModal(null);reload(true)})}/>
+        </Dialog>}
         {modal?.type==='palette' && <Palette mode={modal.mode} initial={modal.draft} lib={workspace} templates={templates}
           recent={recent.current} close={()=>setModal(null)} execute={execute} flush={()=>queue.flush()}
           advanced={advancedSearch} open={id=>{setModal(null);navigate(id);}}/>}
@@ -3471,7 +3586,7 @@ function NotesWorkspace({
                         date: t('Time', 'Thời gian'),
                         folder: t('Folder icon', 'Biểu tượng thư mục'),
                         tags: t('Tags', 'Thẻ'),
-                        allRows: t('Separate tag rows', 'Tách dòng theo loại thẻ'),
+                        allRows: t('Separate tag rows', 'Tách dòng thời gian, trạng thái và thẻ'),
                       }).map(([key, label]) => (
                         <label key={key}>
                           <input
@@ -3659,7 +3774,7 @@ function NotesWorkspace({
       </span>
           {notification}
           {statsEditor && !focus && <DocumentStats editor={statsEditor} />}
-          {layout.notesVisible && !focus && !detached && (
+          {layout.notesVisible && !focus && !detached && !planning && (
             <button type="button" className="tags-toggle" data-edge={panels.tagsRight ? 'right' : 'left'}
               aria-expanded={layout.tagsVisible} aria-controls="tags-panel"
               aria-label={tagToggleLabel} data-hint-text={tagToggleLabel}
