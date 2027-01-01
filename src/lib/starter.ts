@@ -3,7 +3,7 @@ import type { FolderIconId } from '../components/FolderIcon';
 import type { Folder, LibraryInfo, Tag, TagGroup, TagKind } from '../types';
 import { t } from './i18n';
 import { newNote } from './model';
-import { groupKey } from './tag-groups';
+import { builtin, groupKey } from './tag-groups';
 
 type FolderItem = Folder & { op: 'folder' };
 type TagItem = Tag & { op: 'tag'; policy?: TagGroup };
@@ -30,6 +30,10 @@ function guide(folders: Folder[]): JSONContent {
     })) },
     heading(t('Try the three tag rows above', 'Thử ba dòng thẻ ở trên')),
     paragraph(t(
+      'Every new note starts with No deadline, Todo and Draft. Try /start, /milestone First draft and /stop to time your work. Use /next to advance a state.',
+      'Ghi chú mới có Vô thời hạn, Todo và Draft. Thử /start, /milestone Bản nháp đầu và /stop để theo dõi thời gian. Dùng /next để chuyển bước.',
+    )),
+    paragraph(t(
       'Temporal · Click Review to choose a date or a duration like 2h or 3d. Choose a completion state or mark it complete manually. There is no date set on this guide yet.',
       'Temporal · Bấm Review để chọn ngày giờ hoặc khoảng thời gian như 2h hay 3d. Chọn trạng thái hoàn thành hoặc tự đánh dấu xong. Ghi chú hướng dẫn này chưa đặt hạn.',
     )),
@@ -47,8 +51,8 @@ function guide(folders: Folder[]): JSONContent {
       'Ctrl+F tìm trong bài, Ctrl+Shift+F tìm nội dung mọi ghi chú đang dùng. Ctrl+P mở bài gần đây và tìm tiêu đề. Bấm Ctrl+Shift+P rồi thử note type:dynamic hoặc create folder "Đọc sách". Tab điền gợi ý, Enter thực thi.',
     )),
     paragraph(t(
-      'Type / at the start of a paragraph for quick inserts such as /check, /h2, /table or /math. Type [[ to link a note. Select text to format it.',
-      'Gõ / ở đầu đoạn để chèn nhanh bằng /check, /h2, /bang hoặc /math. Gõ [[ để liên kết ghi chú. Chọn văn bản rồi dùng thanh công cụ để định dạng.',
+      'Type / at the start of a paragraph for quick inserts such as /check, /h2, /table 4x3 or /math. Press Ctrl+Enter to insert a formula. Type [[ to link a note. Select text to format it.',
+      'Gõ / ở đầu đoạn để chèn nhanh bằng /check, /h2, /bang 4x3 hoặc /math. Nhấn Ctrl+Enter để chèn công thức. Gõ [[ để liên kết ghi chú. Chọn văn bản rồi dùng thanh công cụ để định dạng.',
     )),
     heading(t('Organize and reuse', 'Sắp xếp và dùng lại')),
     paragraph(t(
@@ -66,7 +70,7 @@ function guide(folders: Folder[]): JSONContent {
 // policy, state order, descriptions or custom icons.
 export function starterPack(info: Pick<LibraryInfo, 'folders' | 'tags'>) {
   const definitions: [string, FolderIconId, string][] = [
-    ['QuickNotes', 'inbox', t('Quick capture and unsorted notes', 'Ghi nhanh, chưa phân loại')],
+    ['QuickNotes', 'inbox', t('Quick capture', 'Ghi nhanh')],
     ['Home', 'home', t('Dashboard and map of content (MOC)', 'Trang tổng quan và mục lục (MOC)')],
     ['Projects', 'rocket', t('Projects with a finish line', 'Các dự án có điểm kết thúc')],
     ['Areas', 'sprout', t('Work, health, finances and life', 'Công việc, sức khỏe, tài chính, cuộc sống')],
@@ -84,7 +88,7 @@ export function starterPack(info: Pick<LibraryInfo, 'folders' | 'tags'>) {
     return { id, name, description };
   });
 
-  const usedNames = new Set(info.tags.map(tag => groupKey(tag.name)));
+  const usedNames = new Set(info.tags.filter(tag=>!builtin(tag.id)).map(tag => groupKey(tag.name)));
   const usedGroups = new Set(info.tags.map(tag => groupKey(tag.group)));
   const ids = new Map<string, string>();
   function fresh(name: string, used: Set<string>, suffix: string) {

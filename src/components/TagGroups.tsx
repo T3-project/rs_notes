@@ -5,7 +5,7 @@ import type { Tag, TagGroup, TagKind } from '../types';
 import { t } from '../lib/i18n';
 
 import { tagSwatch } from '../lib/palette';
-import { groupKey } from '../lib/tag-groups';
+import { builtin, groupKey } from '../lib/tag-groups';
 
 export const tagIcons = { static: TagIcon, temporal: CalendarClock, dynamic: CircleDot };
 export function KindIcon({ kind = 'static', tag, size = 16 }: { kind?: TagKind; tag: Tag; size?: number }) {
@@ -32,6 +32,7 @@ export function groupTags(tags: Tag[], policies?: TagGroup[]) {
   }
   const sections = [...groups.values()];
   if (ungrouped.length) sections.push({ name: '', tags: ungrouped });
+  sections.sort((a,b)=>Number(builtin(a.tags[0].id))-Number(builtin(b.tags[0].id)));
   return sections.map(({ name, tags }) => ({
     name,
     kind: policies?.find(group => group.key === groupKey(name))?.kind ?? 'static',
@@ -69,11 +70,10 @@ export function TagSections({ sections, children, filters }: {
   });
 }
 
-export function TagBrowser({ sections, filters, uncategorized, add, children }: {
+export function TagBrowser({ sections, filters, add, children }: {
   add: ReactNode;
   sections: ReturnType<typeof groupTags>;
   filters: string[];
-  uncategorized: ReactNode;
   children: (tag: Tag, kind: TagKind) => ReactNode;
 }) {
   const [kind, choose] = useState<TagKind>();
@@ -117,7 +117,6 @@ export function TagBrowser({ sections, filters, uncategorized, add, children }: 
       <button aria-label={t('Close search','Đóng tìm kiếm')} onClick={()=>search(undefined)}><X size={15}/></button>
     </div>}
     <nav className="folder-navigation tag-list">
-      {!kind && !term && uncategorized}
       {term && !shown.length && <p role="status">{t('No matching tags','Không tìm thấy thẻ')}</p>}
       {!term && kind && !shown.length && <p>{t('No tags of this type', 'Chưa có thẻ loại này')}</p>}
       <TagSections sections={shown} filters={term ? undefined : filters}>{children}</TagSections>

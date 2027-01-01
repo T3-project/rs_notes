@@ -46,7 +46,7 @@ export interface Filters {
   deadlineSets?: NonNullable<Filters['deadline']>[][];
   expression?: string;
   tags: string[];
-  deadline?: 'open' | 'soon' | 'overdue' | 'completed';
+  deadline?: 'open' | 'soon' | 'overdue' | 'completed' | 'unlimited' | 'running' | 'stopped';
   field?: 'both' | 'title' | 'body';
   pinned?: boolean;
   folder?: string;

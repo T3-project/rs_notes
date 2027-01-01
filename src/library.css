@@ -241,3 +241,37 @@
 }
 .deadline-choice button[aria-pressed=true] { color: var(--accent); background: var(--raised); }
 .deadline-form .dialog-actions { margin-top: 4px; }
+
+.time-panel { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.time-panel small { color:var(--muted); }
+.time-panel .timer-readout { font-size:26px; text-align:center; font-weight:550; letter-spacing:.04em; }
+.time-panel summary { cursor:pointer; color:var(--muted); padding-block:6px; }
+.time-panel, .card-tag, .note-tags { font-variant-numeric:tabular-nums; }
+.milestone { display:flex; align-items:center; flex-wrap:wrap; gap:6px; border-top:1px solid var(--border); padding-block:6px; }
+.milestone span { flex:1; overflow-wrap:anywhere; }
+.milestone button { color:var(--accent); padding:4px; }
+.milestone button:hover { background:var(--hover); }
+
+.workspace-status .tags-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 24px;
+  color: var(--p-icon);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tags-toggle[data-edge=left] { order: -1; }
+.workspace-status:not(:has(.document-stats)) .tags-toggle[data-edge=right] { margin-left: auto; }
+.workspace-status .tags-toggle:hover { background: var(--hover); color: var(--text); }
+.workspace-status .tags-toggle:focus-visible { outline: 2px solid var(--focus); }
+.tags-panel .nav-item[data-hint-tag] { cursor: grab; touch-action: pan-y; }
+.tags-panel .nav-item[data-hint-tag]:active { cursor: grabbing; }
+.editor-panel.drop-active > .rich-editor, .note-group.drop-active {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: var(--panel-radius);
+}
+.note-group.drop-active .note-card { background: var(--accent-soft); }

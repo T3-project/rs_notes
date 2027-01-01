@@ -2,9 +2,8 @@ import { test, expect, type Page } from './vietnamese';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const formula = async (page: Page) => {
-  await button(page, 'Chèn nhanh').click();
-  await page.getByRole('menuitem', {name: 'Toán học'}).click();
-  await button(page, 'Công thức').click();
+  await button(page, 'Toán học').click();
+  await expect(page.locator('.math-widget textarea')).toBeFocused();
 };
 
 test.beforeEach(async ({ page }) => {
@@ -18,14 +17,13 @@ test.beforeEach(async ({ page }) => {
 test('symbols replace a selection and leave the caret ready for typing', async ({ page }) => {
   await page.keyboard.type('aX');
   await page.keyboard.press('Shift+ArrowLeft');
-  await button(page, 'Chèn nhanh').click();
-  await page.getByRole('menuitem', {name: 'Toán học'}).click();
+  await button(page, 'Toán học').click();
+  await button(page, 'Ký tự').click();
   await button(page, 'So sánh').click();
   await button(page, '≤').click();
   await page.keyboard.type('b');
   await expect(page.locator('.moc-document')).toHaveText('a≤b');
-  await button(page, 'Chèn nhanh').click();
-  await page.getByRole('menuitem', {name: 'Toán học'}).click();
+  await button(page, 'Toán học').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.math-dialog')).toHaveCount(0);
   await expect(page.locator('.moc-document')).toBeFocused();

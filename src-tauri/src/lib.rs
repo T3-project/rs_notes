@@ -47,6 +47,7 @@ async fn library(
         if !matches!(
             op.as_str(),
             "info"
+                | "history"
                 | "selection"
                 | "titles"
                 | "page"

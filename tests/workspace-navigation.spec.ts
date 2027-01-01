@@ -69,7 +69,7 @@ test('card tooltip keeps selection and drag working and keeps custom description
   await expect(archive).toContainText('1');
   await archive.click();
   await expect(cards(page)).toHaveCount(1);
-  await page.locator('.card-tag').hover();
+  await page.locator('.card-tag[data-hint-tag="blue"]').hover();
   await expect(tip).toHaveText('Second round');
   await page.locator('.editor-location').hover();
   await expect(tip).toHaveText('Other projects');
@@ -193,7 +193,7 @@ test('custom tag descriptions can be edited and removed without changing the gro
   await dialog.getByLabel('Description').fill('Xin ý kiến từ nhóm');
   await save.click();
   await expect(dialog).toHaveCount(0);
-  await tag(page,'Draft').hover();
+  await tag(page,'Draft').and(page.locator(':not([data-hint-tag^="builtin:"])')).hover();
   await expect(tip).toHaveText('Xin ý kiến từ nhóm');
   await chip.click({button:'right'});
   await page.getByRole('menuitem', {name:'Edit tag'}).click();
@@ -205,7 +205,7 @@ test('custom tag descriptions can be edited and removed without changing the gro
   await chip.hover();
   await page.waitForTimeout(550);
   await expect(tip).toHaveCount(0);
-  await expect(editor.locator('[data-hint-tag]')).toHaveText(['Alpha','Bravo','Draft']);
+  await expect(editor.locator('[data-hint-tag]:not([data-hint-tag^="builtin:"])')).toHaveText(['Alpha','Bravo','Draft']);
 });
 
 for (const count of [149,150,151,1000]) test('link reveals its current folder and target among '+count, async ({page})=>{
@@ -349,7 +349,7 @@ test('folder icon precedes title and tags follow time on a narrow card even with
   await page.reload();
   const row = page.locator('.note-group').first();
   await expect(row.locator('.card-folder svg')).toBeVisible();
-  await expect(row.locator('.tag-overflow')).toHaveText('+1');
+  await expect(row.locator('.tag-overflow')).toHaveText('+3');
   await expect(row.locator('.note-card')).toHaveAccessibleDescription('Dự án có tên thư mục rất dài');
   const shortTag = page.locator('.note-group').nth(2).locator('.card-tag');
   await expect(shortTag).toHaveText('Bravo');
@@ -394,7 +394,7 @@ test('seven tag colors in three shades retain the selection and fallback after r
   await expect(tag(page,'Gray sample')).toBeVisible();
   await page.reload();
   const data = await page.evaluate(() => JSON.parse(localStorage.getItem('notes.demo.v3')!));
-  expect(data.tags[2]).toMatchObject({name:'Gray sample', shade:23, color:5});
+  expect(data.tags.find((tag:{name:string})=>tag.name==='Gray sample')).toMatchObject({name:'Gray sample', shade:23, color:5});
   await tag(page,'Gray sample').click({button:'right'});
   await page.getByRole('menuitem', { name: 'Edit tag' }).click();
   await expect(page.locator('.tag-colors [aria-pressed=true]')).toHaveAccessibleName('Dark Gray');

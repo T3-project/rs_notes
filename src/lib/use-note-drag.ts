@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { NoteSummary } from '../types';
+import type { NoteSummary, Tag } from '../types';
 import type { SaveQueue } from './save-queue';
 import { t } from './i18n';
 
@@ -10,14 +10,49 @@ export function useNoteDrag(
   template: (ids: Set<string>) => void,
   archive: (ids: Set<string>) => void
 ) {
+  const start = usePanelDrag(queue);
+  return (e: React.PointerEvent<HTMLElement>, note: NoteSummary) => {
+    if (note.archivedAt) return;
+    const keys = ids.has(note.id) ? ids : new Set([note.id]);
+    start(e, {
+      label: keys.size === 1 ? note.title || t('New note', 'Ghi chú mới') : keys.size + t(' notes', ' ghi chú'),
+      scroll: '.folder-items,.browse-dropdown',
+      target: '[data-folder-target], [data-archive-target], [data-template-target]',
+      accepts: el => keys.size !== 1 || el.folderTarget !== note.folderId,
+      drop(target) {
+        if (target.templateTarget !== undefined) template(keys);
+        else if (target.archiveTarget !== undefined) archive(keys);
+        else if (target.folderTarget) move(keys, target.folderTarget);
+      },
+    });
+  };
+}
+
+export function useTagDrag(queue: SaveQueue, assign: (id: string, tag: string) => void) {
+  const start = usePanelDrag(queue);
+  return (e: React.PointerEvent<HTMLElement>, tag: Tag) => start(e, {
+    label: tag.name,
+    scroll: '.notes-scroll',
+    target: '[data-tag-target]',
+    drop: target => { if (target.tagTarget) assign(target.tagTarget, tag.id); },
+  });
+}
+
+type DragOptions = {
+  label: string;
+  scroll: string;
+  target: string;
+  accepts?: (target: DOMStringMap) => boolean;
+  drop: (target: DOMStringMap) => void;
+};
+
+function usePanelDrag(queue: SaveQueue) {
   const cancel = useRef<() => void>(() => {});
   useEffect(() => () => cancel.current(), []);
-  return (e: React.PointerEvent<HTMLElement>, note: NoteSummary) => {
-    if (!e.isPrimary || e.button || note.archivedAt) return;
+  return (e: React.PointerEvent<HTMLElement>, options: DragOptions) => {
+    if (!e.isPrimary || e.button) return;
     cancel.current();
-    const button = e.currentTarget,
-      pointer = e.pointerId;
-    const keys = ids.has(note.id) ? ids : new Set([note.id]);
+    const button = e.currentTarget, pointer = e.pointerId;
     let x = e.clientX,
       y = e.clientY,
       frame = 0;
@@ -25,15 +60,18 @@ export function useNoteDrag(
       over: HTMLElement | null = null;
     const paint = () => {
       const el = document.elementFromPoint(x, y);
-      const box = el?.closest<HTMLElement>('.folder-items,.browse-dropdown');
+      const box = el?.closest<HTMLElement>(options.scroll);
       if (box) {
         const rect = box.getBoundingClientRect();
         box.scrollTop += y < rect.top + 30 ? -8 : y > rect.bottom - 30 ? 8 : 0;
       }
-      over?.classList.remove('drop-active');
-      over = el?.closest<HTMLElement>('[data-folder-target], [data-archive-target], [data-template-target]') ?? null;
-      if (keys.size === 1 && over?.dataset.folderTarget === note.folderId) over = null;
-      over?.classList.add('drop-active');
+      let next = el?.closest<HTMLElement>(options.target) ?? null;
+      if (next && options.accepts && !options.accepts(next.dataset)) next = null;
+      if (over !== next) {
+        over?.classList.remove('drop-active');
+        over = next;
+        over?.classList.add('drop-active');
+      }
       ghost!.classList.toggle('invalid', !over);
       ghost!.style.transform = 'translate(' + (x + 14) + 'px,' + (y + 14) + 'px)';
     };
@@ -49,8 +87,7 @@ export function useNoteDrag(
       queue.dragging = true;
       ghost = document.createElement('div');
       ghost.className = 'drag-note';
-      ghost.textContent =
-        keys.size === 1 ? note.title || t('New note', 'Ghi chú mới') : keys.size + t(' notes', ' ghi chú');
+      ghost.textContent = options.label;
       document.body.append(ghost);
       loop();
     };
@@ -92,9 +129,7 @@ export function useNoteDrag(
       }
       const target = over?.dataset;
       stop();
-      if (target?.templateTarget !== undefined) template(keys);
-      else if (target?.archiveTarget !== undefined) archive(keys);
-      else if (target?.folderTarget) move(keys, target.folderTarget);
+      if (target) options.drop(target);
     }
     cancel.current = stop;
     button.setPointerCapture(pointer);

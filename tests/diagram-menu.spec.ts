@@ -26,8 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.keyboard.press('Control+n');
   await page.locator('.editor-title').fill('Sơ đồ có menu');
   await page.locator('.moc-document').click();
-  await page.getByRole('button', { name: 'Chèn nhanh' }).click();
-  await page.getByRole('menuitem', { name: 'Sơ đồ' }).click();
+  await page.locator('.editor-toolbar').getByRole('button', { name: 'Sơ đồ',exact:true }).click();
   await expect(page.locator('.diagram-tools')).toBeVisible();
 });
 

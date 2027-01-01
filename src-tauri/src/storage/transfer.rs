@@ -38,10 +38,18 @@ fn copy_tags(
     let mut mapping = HashMap::new();
     let local = groups::members(tx)?;
     let typed = groups::exists(src)?;
+    let tracking = progress::exists(src)?;
     let mut query =
         String::from("SELECT tag FROM note_tags WHERE note IN (SELECT value FROM json_each(?1))");
     if typed {
         query.push_str(" UNION SELECT finish_tag FROM note_deadlines WHERE finish_tag IS NOT NULL AND note IN (SELECT value FROM json_each(?1))");
+    }
+    // A detached workflow can still have a saved counter for this note.
+    if tracking {
+        query.push_str(
+            " UNION SELECT tag FROM group_members JOIN note_sprints USING(group_key)
+                        WHERE note IN (SELECT value FROM json_each(?1))",
+        );
     }
     let mut stmt = src.prepare(&format!(
         "SELECT id FROM tags WHERE id IN ({query}) ORDER BY rowid"
@@ -65,6 +73,14 @@ fn copy_tags(
         }
     }
     for tag in &needed {
+        if matches!(
+            tag.as_str(),
+            "builtin:time" | "builtin:todo" | "builtin:done" | "builtin:draft"
+        ) && tracking
+        {
+            mapping.insert(tag.clone(), tag.clone());
+            continue;
+        }
         let (label, color, shade): (String, i32, Option<i32>) =
             src.query_row("SELECT name,color,shade FROM tags WHERE id=?", [tag], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -109,6 +125,9 @@ fn copy_tags(
                 .find(|p| p.key == name)
                 .cloned()
                 .map(|mut p| {
+                    p.cycle_start_tag_id = p
+                        .cycle_start_tag_id
+                        .and_then(|id| mapping.get(&id).cloned());
                     p.order = p
                         .order
                         .iter()
@@ -138,6 +157,7 @@ fn copy_selection(
     }
     for id in ids {
         let mut n = query::get(src, id)?;
+        let snapshot = progress::snapshot(src, &n)?;
         let name: String =
             src.query_row("SELECT name FROM folders WHERE id=?", [&n.folder_id], |r| {
                 r.get(0)
@@ -205,7 +225,9 @@ fn copy_selection(
             }
         }
         save(&tx, &n, true)?;
+        progress::restore(&tx, &n, &snapshot, Some(&tag_map))?;
     }
+    progress::repair(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -226,6 +248,10 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     if typed {
         expected.execute_batch(groups::SCHEMA)?;
     }
+    let tracking = progress::exists(c)?;
+    if tracking {
+        expected.execute_batch(progress::SCHEMA)?;
+    }
     let upgraded = workspace::exists(c)?;
     if upgraded {
         expected.execute_batch(workspace::SCHEMA)?;
@@ -240,6 +266,9 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
     };
     if schema(c)? != schema(&expected)? {
         return Err("Unexpected schema".into());
+    }
+    if tracking {
+        progress::verify_archive(c)?;
     }
     if typed {
         if details {
@@ -257,7 +286,10 @@ fn verify(c: &Connection, kind: &str) -> Result<()> {
         let mut groups =
             c.prepare("SELECT DISTINCT group_name FROM tag_details WHERE group_name IS NOT NULL")?;
         for name in groups.query_map([], |r| r.get::<_, String>(0))? {
-            named(&name?, false)?;
+            let name = name?;
+            if !tracking || !matches!(name.as_str(), "\u{1}time" | "\u{1}state" | "\u{1}category") {
+                named(&name, false)?;
+            }
         }
         let mut descriptions = c.prepare("SELECT description FROM tag_details UNION ALL SELECT description FROM folder_descriptions")?;
         for text in descriptions.query_map([], |r| r.get::<_, String>(0))? {

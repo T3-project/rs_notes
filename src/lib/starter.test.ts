@@ -24,7 +24,7 @@ test('the starter catalog has complete, non-cycling states and one valid guide',
   expect(tagGroups.filter(g => g.kind === 'temporal').flatMap(g => names(g.order))).toEqual([
     'Start', 'Due', 'Deadline', 'Review', 'Revisit', 'Follow-up', 'Revision', 'Practice', 'Remind', 'Expiry',
   ]);
-  const index = tagIndex({ folders, tags, tagGroups, live: 1, pinned: 0, archived: 0, untagged: 0 });
+  const index = tagIndex({ folders, tags, tagGroups, live: 1, pinned: 0, archived: 0 });
   expect(tagRows([...note.tagIds].reverse(), index).map(row => row.kind)).toEqual(['temporal', 'dynamic', 'static']);
   const page = { offset: 100, total: 600, items: [note, { ...note, tagIds: [] }, { ...note, tagIds: [note.tagIds[1]] }] };
   const layout = cardLayout(new Map([[100, page]]), index, 64, true);

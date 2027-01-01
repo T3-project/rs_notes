@@ -61,19 +61,23 @@ export interface ColumnLayout extends Required<ColumnWidths> {
 export function fitColumnWidths(
   containerWidth: number,
   preferred: ColumnWidths,
-  { foldersOpen, focus }: { foldersOpen: boolean; focus: boolean },
+  { foldersOpen, focus, tagsOpen, innerWidth }: {
+    foldersOpen: boolean; focus: boolean; tagsOpen?: boolean; innerWidth?: number;
+  },
 ): ColumnLayout {
   const availableWidth = Number.isFinite(containerWidth) ? Math.max(0, Math.floor(containerWidth)) : 0;
   const desired = { ...automaticWidths(availableWidth), ...normalizeColumnWidths(preferred) };
   const notesVisible = !focus && availableWidth >= LIST_BREAKPOINT;
-  const tagsVisible = notesVisible && availableWidth >= FOLDERS_BREAKPOINT;
-  const foldersFull = tagsVisible && foldersOpen;
+  const wide = availableWidth >= FOLDERS_BREAKPOINT;
+  const tagsVisible = notesVisible && (tagsOpen ?? wide);
+  const foldersFull = notesVisible && wide && foldersOpen;
   let folderWidth = !notesVisible ? 0 : foldersFull ? desired.folderWidth : RAIL_WIDTH;
   let tagsWidth = tagsVisible ? desired.tagsWidth : 0;
   let notesWidth = notesVisible ? desired.notesWidth : 0;
 
   // Shrink overflow temporarily. A resize on one divider never moves another one.
-  const room = availableWidth - EDITOR_MIN;
+  // Window breakpoints include the frame, but columns must fit its inner surface.
+  const room = Math.min(availableWidth, innerWidth ?? availableWidth) - EDITOR_MIN;
   const excess = () => Math.max(0, folderWidth + notesWidth + tagsWidth - room);
   if (tagsVisible) tagsWidth -= Math.min(excess(), tagsWidth - FOLDER_MIN);
   if (foldersFull) folderWidth -= Math.min(excess(), folderWidth - FOLDER_MIN);

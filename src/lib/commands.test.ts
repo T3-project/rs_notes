@@ -17,7 +17,6 @@ const lib: LibraryInfo = {
   live: 1,
   archived: 0,
   pinned: 0,
-  untagged: 0,
 };
 const parse = (s: string) => parseCommand(s, lib, []);
 test('command filters intersect across clauses, union values and respect tag kind', () => {

@@ -12,7 +12,12 @@ pub(super) struct Deadline {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct Policy {
+    #[serde(default)]
+    pub cycle_start_tag_id: Option<String>,
+    #[serde(default)]
+    pub count_sprints: bool,
     #[serde(default)]
     pub key: String,
     pub kind: String,
@@ -30,7 +35,9 @@ pub(super) fn exists(c: &Connection) -> Result<bool> {
 }
 
 pub(super) fn policies(c: &Connection) -> Result<Vec<Policy>> {
-    let mut stmt = c.prepare("SELECT group_key,kind,cycle FROM tag_groups ORDER BY group_key")?;
+    let mut stmt=c.prepare(if progress::exists(c)? {
+        "SELECT group_key,kind,cycle,restart,coalesce(count_sprints,0) FROM tag_groups LEFT JOIN cycle_options USING(group_key) ORDER BY group_key LIKE char(1)||'%',group_key"
+    } else {"SELECT group_key,kind,cycle,NULL,0 FROM tag_groups ORDER BY group_key"})?;
     let mut members =
         c.prepare("SELECT tag FROM group_members WHERE group_key=? ORDER BY position")?;
     let mut rows = stmt.query([])?;
@@ -44,6 +51,8 @@ pub(super) fn policies(c: &Connection) -> Result<Vec<Policy>> {
             key: name,
             kind: row.get(1)?,
             cycle: row.get(2)?,
+            cycle_start_tag_id: row.get(3)?,
+            count_sprints: row.get(4)?,
             order,
         });
     }
@@ -94,6 +103,12 @@ pub(super) fn configure(
                     "INSERT INTO tag_groups VALUES(?,?,?)",
                     params![group, policy.kind, policy.cycle],
                 )?;
+                if policy.kind == "dynamic" {
+                    c.execute(
+                        "INSERT OR REPLACE INTO cycle_options VALUES(?,?,?)",
+                        params![group, policy.cycle_start_tag_id, policy.count_sprints],
+                    )?;
+                }
                 let actual = members(c)?.remove(&group).ok_or("Missing tag group")?;
                 let mut remaining = actual.iter().collect::<HashSet<_>>();
                 let ordered = policy
@@ -143,7 +158,7 @@ fn validate(c: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn is_kind(c: &Connection, tag: &str, kind: &str) -> Result<bool> {
+pub(super) fn is_kind(c: &Connection, tag: &str, kind: &str) -> Result<bool> {
     Ok(c.prepare_cached(
         "SELECT 1 FROM group_members JOIN tag_groups USING(group_key) WHERE tag=? AND kind=?",
     )?
@@ -154,6 +169,7 @@ fn set(c: &Connection, note: &str, tag: &str, d: &Deadline) -> Result<()> {
     if !is_kind(c, tag, "temporal")? {
         return Err("Expected a temporal tag".into());
     }
+    progress::hide(c, note, tag)?;
     if let Some(finish) = &d.finish_tag {
         if !is_kind(c, finish, "dynamic")? {
             return Err("Expected a dynamic state".into());
@@ -202,6 +218,9 @@ pub(super) fn assign(c: &Connection, note: &str, r: &Value) -> Result<()> {
         .query_row(params![note, remove], |r| r.get(0))
         .optional()?;
     if remove != add {
+        if let Some(tag) = remove {
+            progress::hide(c, note, tag)?;
+        }
         c.prepare_cached("DELETE FROM note_tags WHERE note=? AND tag=?")?
             .execute(params![note, remove])?;
     }
@@ -222,14 +241,26 @@ pub(super) fn assign(c: &Connection, note: &str, r: &Value) -> Result<()> {
         }
         c.prepare_cached("INSERT OR IGNORE INTO note_tags VALUES(?1,?2,coalesce(?3,(SELECT coalesce(max(position),-1)+1 FROM note_tags WHERE note=?1)))")?
             .execute(params![note,tag,pos])?;
+        if r["startTimer"] == true {
+            progress::timer(c, note, &json!({"tag":tag,"action":"start"}))?;
+        }
+        if r["unlimited"] == true {
+            progress::hide(c, note, tag)?;
+            c.execute(
+                "DELETE FROM note_deadlines WHERE note=? AND tag=?",
+                params![note, tag],
+            )?;
+        }
         if let Some(value) = r.get("deadline") {
             set(c, note, tag, &serde_json::from_value(value.clone())?)?;
         }
     }
+    progress::normalize(c, Some(note))?;
     sync(c, note)
 }
 
 pub(super) fn load(c: &Connection, notes: &mut [Note]) -> Result<()> {
+    progress::load(c, notes)?;
     let mut by_id: HashMap<_, _> = notes
         .iter_mut()
         .filter(|n| !n.tag_ids.is_empty())

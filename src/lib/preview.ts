@@ -1,11 +1,11 @@
 // Isolated browser demo. Desktop always uses Rust and never reads browser notes.
 import type { Draft } from './workspace';
-import type { NoteDocument, Folder, Tag, Move, TagGroup, Deadline } from '../types';
+import type { NoteDocument, Session, Folder, Tag, Move, TagGroup, Deadline } from '../types';
 import { type Filters, normalizeSearch as fold } from './model';
 import { docToPlainText } from './export';
-import { assignTag, groupKey, matchesDeadline, policyFor } from './tag-groups';
+import { builtin, systemGroups, systemTags, normalizeTags, nextState, assignTag, groupKey, matchesDeadline, policyFor } from './tag-groups';
 import { QUICK } from './storage';
-type Demo = NoteDocument & { moves?: number };
+type Demo = NoteDocument & { moves?: number; history?:Session[] };
 const key = 'notes.demo.v3';
 const decode = () =>
   JSON.parse(localStorage.getItem(key) || 'null') ?? {
@@ -13,15 +13,23 @@ const decode = () =>
     tags: [],
     notes: [],
   };
-const db: { folders: Folder[]; tags: Tag[]; tagGroups: TagGroup[]; notes: Demo[]; templates: (Draft & {source?:Pick<Demo,'createdAt'|'updatedAt'|'pinned'|'deadlines'>})[]; prefs?: unknown } = decode();
+const db: { folders: Folder[]; tags: Tag[]; tagGroups: TagGroup[]; notes: Demo[]; templates: (Draft & {source?:Pick<Demo,'createdAt'|'updatedAt'|'pinned'|'deadlines'|'sprints'|'history'|'timers'>})[]; prefs?: unknown } = decode();
 db.tags ??= [];
 db.tagGroups ??= [];
 db.templates ??= [];
+db.tags=[...db.tags.filter(t=>!builtin(t.id)),...systemTags];
+db.tagGroups=[...db.tagGroups.filter(g=>!g.key.startsWith('\x01')),...systemGroups];
+function normalize(n:Demo) {
+  n.history=n.history?.filter(s=>n.tagIds.includes(s.tag) && policyFor(db.tagGroups,s.tag)?.kind==='temporal');
+  n.timers=Object.fromEntries((n.history??[]).filter(s=>s.current).map(s=>[s.tag,{started:s.started,ended:s.ended}]));
+  normalizeTags(n,db.tagGroups,n.history?.map(s=>s.tag));
+}
 for (const n of db.notes) {
   n.tagIds ??= [];
   n.revision ??= 1;
+  normalize(n);
 }
-function summary({ content, ...meta }: Demo) {
+function summary({ content, history:_history, ...meta }: Demo) {
   return { ...meta, preview: docToPlainText(content).replace(/\s+/g, ' ').slice(0, 160) };
 }
 function configure(tags: Tag[], tag: Tag, policy?: TagGroup) {
@@ -33,13 +41,14 @@ function configure(tags: Tag[], tag: Tag, policy?: TagGroup) {
   if (key && next && next.kind !== 'static') {
     const actual = tags.filter((t) => groupKey(t.group) === key).map((t) => t.id);
     const order = [...new Set([...next.order.filter((id) => actual.includes(id)), ...actual])];
-    groups.push({ key, kind: next.kind, cycle: next.kind === 'dynamic' && next.cycle, order });
+    groups.push({ ...next, key, kind: next.kind, cycle: next.kind === 'dynamic' && next.cycle, order });
   }
   for (const item of db.templates) {
     if (groups.some(g=>g.kind==='dynamic' && item.tagIds?.filter(id=>g.order.includes(id)).length!>1))
       throw Error('Multiple states in one group');
   }
   for (const n of db.notes) {
+    if (n.history?.some(s=>policyFor(groups,s.tag)?.kind!=='temporal')) throw Error('A timer still uses this group');
     if (groups.some((g) => g.kind === 'dynamic' && n.tagIds.filter((id) => g.order.includes(id)).length > 1))
       throw Error('Multiple states in one group');
     for (const [id, d] of Object.entries(n.deadlines ?? {})) {
@@ -67,8 +76,8 @@ export function preview(r: Record<string, any>): unknown {
   switch (r.op) {
     case 'toTemplate': {
       if(rows.length!==ids.size||rows.some(n=>n.archivedAt)) throw Error('Note unavailable');
-      const copies=rows.map(({id,title,folderId,content,tagIds,revision,createdAt,updatedAt,pinned,deadlines})=>({
-        id,folderId,content,title,tagIds,revision:revision+1,source:{createdAt,updatedAt,pinned,deadlines},
+      const copies=rows.map(({id,title,folderId,content,tagIds,revision,createdAt,updatedAt,pinned,deadlines,timers,history,sprints})=>({
+        id,folderId,content,title,tagIds,revision:revision+1,source:{createdAt,updatedAt,pinned,deadlines,timers,history,sprints},
         name:Array.from(title.trim().replace(/\s+/g,' ')).slice(0,64).join('').trim()||r.untitled,
       }));
       db.templates=db.templates.concat(copies);
@@ -86,9 +95,10 @@ export function preview(r: Record<string, any>): unknown {
           if(!tagIds.includes(tag)||policyFor(db.tagGroups,tag)?.kind!=='temporal') delete deadlines[tag];
           if(d.finishTag&&policyFor(db.tagGroups,d.finishTag)?.kind!=='dynamic') d.finishTag=null;
         }
-        const n={id,title,content,folderId,tagIds,preview:'',archivedAt:null,revision:revision+1,deadlines,
+        const n={id,title,content,folderId,tagIds,history:source?.history,sprints:source?.sprints,preview:'',archivedAt:null,revision:revision+1,deadlines,
           createdAt:source?.createdAt??now,updatedAt:r.undo?source?.updatedAt??now:now,pinned:!!source?.pinned};
         syncDeadlines(n);
+        normalize(n);
         return n;
       });
       db.notes=db.notes.concat(restored);
@@ -130,9 +140,8 @@ export function preview(r: Record<string, any>): unknown {
         live: live.length,
         archived: db.notes.length - live.length,
         pinned: live.filter((n) => n.pinned).length,
-        untagged: live.filter((n) => !n.tagIds.length).length,
         folders: db.folders.map((f) => ({ ...f, count: scope.filter((n) => n.folderId === f.id).length })),
-        tags: db.tags.map((t) => ({ ...t, count: scope.filter((n) => n.tagIds.includes(t.id)).length })),
+        tags: db.tags.slice().sort((a,b)=>Number(builtin(a.id))-Number(builtin(b.id))).map((t) => ({ ...t, count: scope.filter((n) => n.tagIds.includes(t.id)).length })),
       };
     }
     case 'selection': {
@@ -167,13 +176,12 @@ export function preview(r: Record<string, any>): unknown {
       const words = fold(r.query || '').split(/\s+/);
       const now = Date.now();
       const all = db.notes.filter((n) => {
-        if (!matchesDeadline(n, f.deadline, now) ||
+        if (!matchesDeadline(n, f.deadline, now,db.tagGroups) ||
             f.deadlineSets?.some((set:NonNullable<Filters['deadline']>[]) =>
-              !set.some(condition => matchesDeadline(n,condition,now)))) return false;
+              !set.some(condition => matchesDeadline(n,condition,now,db.tagGroups)))) return false;
         if (
           !!n.archivedAt !== arch ||
-          ((v === 'pinned' || f.pinned) && !n.pinned) ||
-          (v === 'untagged' && n.tagIds.length)
+          ((v === 'pinned' || f.pinned) && !n.pinned)
         )
           return false;
         if ((v?.startsWith('folder:') && v.slice(7) !== n.folderId) || (f.folder && f.folder !== n.folderId))
@@ -213,9 +221,11 @@ export function preview(r: Record<string, any>): unknown {
         offset,
       };
     }
-    case 'get':
+    case 'get': {
       if (!find(id)) throw Error('Missing note');
-      return { note: structuredClone(find(id)), dimensions: {} };
+      const {history:_history,...note}=find(id);
+      return {note:structuredClone(note),dimensions:{}};
+    }
     case 'starter': {
       const pack = r as ReturnType<typeof import('./starter').starterPack>;
       const folders = db.folders.slice();
@@ -234,6 +244,7 @@ export function preview(r: Record<string, any>): unknown {
         }
       }
       Object.assign(db, { folders, tags, tagGroups: groups, notes: [...db.notes, pack.note] });
+      normalize(pack.note);
       break;
     }
     case 'create':
@@ -243,6 +254,7 @@ export function preview(r: Record<string, any>): unknown {
           throw Error('Multiple states in one group');
         const note = { ...structuredClone(n), revision: 1 };
         syncDeadlines(note);
+        normalize(note);
         return note;
       }));
       result = 1;
@@ -278,6 +290,8 @@ export function preview(r: Record<string, any>): unknown {
       }
       break;
     case 'removeTag':
+      if(builtin(id)) throw Error('Protected tag');
+      if(db.notes.some(n=>n.timers?.[id]?.ended===null)) throw Error('Stop the timer first');
       db.tags = db.tags.filter((t) => t.id !== id);
       db.tagGroups = db.tagGroups.map((g) => ({ ...g, order: g.order.filter((t) => t !== id) }))
         .filter((g) => g.order.length);
@@ -290,7 +304,12 @@ export function preview(r: Record<string, any>): unknown {
       break;
     case 'tag':
     case 'assign':
+      if(rows.some(n=>!n.archivedAt && (
+        (r.remove && r.remove!==r.add && n.timers?.[r.remove]?.ended===null) ||
+        ((r.deadline||r.unlimited||r.startTimer) && n.timers?.[r.add]?.ended===null)
+      ))) throw Error('Stop the timer first');
       if (r.op === 'tag') {
+        if(builtin(id)) throw Error('Protected tag');
         const prev = db.tags.find((t) => t.id === id);
         const tag = {
           id,
@@ -306,11 +325,63 @@ export function preview(r: Record<string, any>): unknown {
       }
       for (const n of rows) {
         if (n.archivedAt) continue;
+        if((r.deadline||r.unlimited) && r.add) {
+          if(n.deadlines) delete n.deadlines[r.add];
+          n.history?.filter(s=>s.tag===r.add).forEach(s=>s.current=false);
+        }
         n.tagIds = assignTag(n.tagIds, db.tagGroups, r.remove, r.add);
+        if(r.startTimer && r.add) {
+          (n.history??=[]).unshift({tag:r.add,started:Date.now(),ended:null,current:true,markers:[]});
+        }
         if (r.deadline && r.add) {
           n.deadlines = { ...n.deadlines, [r.add]: structuredClone(r.deadline as Deadline) };
         }
         syncDeadlines(n);
+      }
+      break;
+    case 'history':
+      return structuredClone((find(id).history??[]).filter(s=>s.tag===r.tag));
+    case 'timer':
+    case 'advance':
+    case 'resetSprints':
+      for(const n of rows) {
+        const g=policyFor(db.tagGroups,r.tag);
+        if(n.archivedAt || !n.tagIds.includes(r.tag) || !g) throw Error('Tag changed');
+        if(r.op!=='timer') {
+          n.sprints??={};
+          if(r.op==='resetSprints') { delete n.sprints[g.key]; continue; }
+          const next=nextState(g,r.tag);
+          if(!next) throw Error('State changed');
+          if(g.countSprints && g.order.at(-1)===r.tag) n.sprints[g.key]=(n.sprints[g.key]??0)+1;
+          n.tagIds=assignTag(n.tagIds,db.tagGroups,r.tag,next);
+          syncDeadlines(n);
+          continue;
+        }
+        if(g.kind!=='temporal') throw Error('Expected time tag');
+        const history=n.history??=[];
+        const current=history.find(s=>s.tag===r.tag && s.current);
+        const now=Date.now();
+        if(r.action==='start') {
+          if(current?.ended===null) throw Error('Already running');
+          if(current) current.current=false;
+          if(n.deadlines) delete n.deadlines[r.tag];
+          history.unshift({tag:r.tag,started:Math.max(now,(history.find(s=>s.tag===r.tag)?.started??0)+1),ended:null,current:true,markers:[]});
+        } else {
+          const session=history.find(s=>s.tag===r.tag && s.started===r.started);
+          if(!session) throw Error('Timer changed');
+          const at=Math.max(session.started,now);
+          if(r.action==='stop' && session.ended===null) session.ended=at;
+          else if(r.action==='mark' && session.ended===null) {
+            if(r.name?.length>500) throw Error('Milestone too long');
+            session.markers.push({id:crypto.randomUUID(),at,name:r.name?.trim()??''});
+          }
+          else {
+            const index=session.markers.findIndex(m=>m.id===r.marker);
+            if(index<0) throw Error('Missing milestone');
+            if(r.action==='rename') session.markers[index].name=r.name.trim();
+            else session.markers.splice(index,1);
+          }
+        }
       }
       break;
     case 'move':
@@ -360,19 +431,32 @@ export function preview(r: Record<string, any>): unknown {
         );
         db.notes.push({
           ...n,
-          deadlines: structuredClone(n.deadlines),
+          deadlines: structuredClone(n.deadlines),history:[],timers:{},sprints:{},tagIds:[...n.tagIds],
           id,
           content,
           title: n.title + (r.suffix ?? ' (copy)'),
           pinned: false,
           createdAt: new Date().toISOString(),
         });
+        normalize(db.notes.at(-1)!);
       }
       break;
     }
     default:
       return null;
   }
+  if(r.op==='tag'||r.op==='removeTag') {
+    for(const group of db.tagGroups) {
+      if(group.order.length<2) group.cycle=false;
+      if(!group.order.slice(0,-1).includes(group.cycleStartTagId??'')) group.cycleStartTagId=null;
+    }
+    for(const n of db.notes) {
+      for(const key of Object.keys(n.sprints??{})) {
+        if(!db.tagGroups.some(g=>g.key===key && g.kind==='dynamic')) delete n.sprints![key];
+      }
+      normalize(n);
+    }
+  } else if(['assign','advance','timer'].includes(r.op)) rows.forEach(normalize);
   try {
     localStorage.setItem(key, JSON.stringify(db));
   } catch (error) {

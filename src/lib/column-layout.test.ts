@@ -56,6 +56,17 @@ describe('resizable columns', () => {
     expect(restored.notesVisible).toBe(true);
   });
 
+  it('toggles tags independently of folders and preserves room for the editor', () => {
+    const options = {foldersOpen: true, focus: false};
+    expect(fitColumnWidths(1260, {}, {...options, tagsOpen:false})).toMatchObject({
+      foldersFull:true, tagsWidth:0, tagsVisible:false,
+    });
+    const compact = fitColumnWidths(720, {tagsWidth:300}, {...options, tagsOpen:true, innerWidth:718});
+    expect(compact.tagsVisible).toBe(true);
+    expect(compact.folderWidth + compact.tagsWidth + compact.notesWidth).toBeLessThanOrEqual(718 - 280);
+    expect(fitColumnWidths(719, {}, {...options, tagsOpen:true}).tagsVisible).toBe(false);
+  });
+
   it('honors explicit folder and focus modes without changing stored widths', () => {
     expect(fitColumnWidths(1260, DEFAULT_COLUMN_WIDTHS, { foldersOpen: false, focus: false })).toMatchObject({
       foldersFull: false, folderWidth: 60, tagsVisible: true, notesVisible: true, notesWidth: 296,

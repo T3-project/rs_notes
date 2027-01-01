@@ -31,6 +31,7 @@ pub(super) fn upgrade(c: &Connection) -> Result<()> {
     tx.execute_batch(groups::SCHEMA)?;
     tx.execute_batch(SCHEMA)?;
     tx.execute_batch(TEMPLATE_META)?;
+    progress::install(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -171,7 +172,7 @@ pub(super) fn convert(c: &Connection, r: &Value, to_template: bool) -> Result<Va
             };
             let moves: i64 =
                 c.query_row("SELECT moves FROM notes WHERE id=?", [&id], |r| r.get(0))?;
-            let meta = json!({"created":n.created_at,"updated":n.updated_at,"pinned":n.pinned,"deadlines":n.deadlines,"moves":moves});
+            let meta = json!({"created":n.created_at,"updated":n.updated_at,"pinned":n.pinned,"deadlines":n.deadlines,"moves":moves,"progress":progress::snapshot(c,&n)?});
             c.execute("DELETE FROM notes WHERE id=?", [&id])?;
             save_template(
                 c,
@@ -220,6 +221,8 @@ pub(super) fn convert(c: &Connection, r: &Value, to_template: bool) -> Result<Va
                 title,
                 tag_ids: tags,
                 deadlines,
+                timers: HashMap::new(),
+                sprints: HashMap::new(),
                 created_at: meta["created"]
                     .as_str()
                     .map(String::from)
@@ -237,6 +240,7 @@ pub(super) fn convert(c: &Connection, r: &Value, to_template: bool) -> Result<Va
             };
             c.execute("DELETE FROM templates WHERE id=?", [&id])?;
             save(c, &note, true)?;
+            progress::restore(c, &note, &meta["progress"], None)?;
             c.execute(
                 "UPDATE notes SET revision=?,moves=? WHERE id=?",
                 params![revision + 1, meta["moves"].as_i64().unwrap_or(0) + 1, id],

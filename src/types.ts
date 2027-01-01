@@ -17,6 +17,8 @@ export interface TagGroup {
   key: string;
   kind: TagKind;
   cycle: boolean;
+  cycleStartTagId?: string | null;
+  countSprints?: boolean;
   order: string[];
 }
 export interface Deadline {
@@ -32,9 +34,13 @@ export interface LibraryInfo {
   live: number;
   pinned: number;
   archived: number;
-  untagged: number;
 }
+export interface Timer { started:number; ended:number|null }
+export interface Milestone { id:string; at:number; name:string }
+export interface Session extends Timer { tag:string; current:boolean; markers:Milestone[] }
 export interface NoteSummary {
+  timers?:Record<string,Timer>;
+  sprints?:Record<string,number>;
   id: string;
   folderId: string;
   title: string;
@@ -63,7 +69,7 @@ export interface OpenNote {
   note: NoteDocument;
   dimensions: Record<string, [number, number]>;
 }
-export type View = 'templates' | 'all' | 'pinned' | 'archive' | 'untagged' | `folder:${string}`;
+export type View = 'templates' | 'all' | 'pinned' | 'archive' | `folder:${string}`;
 export type SaveStatus = 'saved' | 'saving' | 'error';
 export interface NoteQuery {
   view: View;

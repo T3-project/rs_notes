@@ -1,11 +1,12 @@
 import { useEffect, useState, type CSSProperties, type MouseEventHandler } from 'react';
-import { CalendarClock, Check, ChevronRight, CircleDot, Timer } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, CircleDot, Infinity as Unlimited, Timer } from 'lucide-react';
 import { tagIcons } from './TagGroups';
 import { Button, Input } from '@pleiades/ui';
-import type { Deadline, Tag, TagGroup, TagKind } from '../types';
+import type { Session, Timer as Clock, Deadline, Tag, TagGroup, TagKind } from '../types';
 import { t } from '../lib/i18n';
 import { tagSwatch, tone } from '../lib/palette';
-import { deadlineLabel, durationMs, localDateTime } from '../lib/tag-groups';
+import { request } from '../lib/storage';
+import { elapsed, deadlineLabel, durationMs, localDateTime } from '../lib/tag-groups';
 
 export function GroupFields({ policy, members, draft }: {
   policy?: TagGroup;
@@ -13,6 +14,7 @@ export function GroupFields({ policy, members, draft }: {
   draft: Tag;
 }) {
   const [kind, setKind] = useState<TagKind>(policy?.kind ?? 'static');
+  const [cycle,setCycle]=useState(!!policy?.cycle);
   const current = members.findIndex((tag) => tag.id === draft.id);
   const [position, setPosition] = useState(current < 0 ? members.length : current);
   const order = members.filter((tag) => tag.id !== draft.id);
@@ -31,7 +33,7 @@ export function GroupFields({ policy, members, draft }: {
         {kind === 'dynamic'
           ? t('One state per note in this group.', 'Mỗi ghi chú chỉ có một trạng thái trong nhóm này.')
           : kind === 'temporal'
-            ? t('Set a date or countdown on each note.', 'Đặt hạn hoặc đếm ngược riêng cho từng ghi chú.')
+            ? t('Track elapsed time or set a deadline per note.', 'Đếm xuôi hoặc đặt hạn riêng cho từng ghi chú.')
             : t('Use several tags from this group together.', 'Có thể gắn nhiều thẻ của nhóm này cùng lúc.')}
       </small>
       {kind === 'dynamic' && (
@@ -54,9 +56,20 @@ export function GroupFields({ policy, members, draft }: {
             ))}
           </div>
           <label className="tag-check">
-            <input type="checkbox" name="cycle" defaultChecked={policy?.cycle} />
-            {t('Cycle back to the first state', 'Quay lại trạng thái đầu sau bước cuối')}
+            <input type="checkbox" name="cycle" checked={cycle} disabled={order.length<2} onChange={e=>setCycle(e.target.checked)} />
+            {t('Repeat after the last state', 'Lặp lại sau trạng thái cuối')}
           </label>
+          {cycle && order.length>1 && <>
+            <label className="tag-group-picker">{t('Restart at','Quay lại từ')}
+              <select name="restart" defaultValue={policy?.cycleStartTagId??order[0].id}>
+                {order.slice(0,-1).map(tag=><option key={tag.id} value={tag.id}>{tag.name || t('New state','Trạng thái mới')}</option>)}
+              </select>
+            </label>
+            <label className="tag-check">
+              <input name="countSprints" type="checkbox" defaultChecked={policy?.countSprints}/>
+              {t('Sprint Count · Count repeats','Sprint Count · Đếm số vòng lặp')}
+            </label>
+          </>}
         </>
       )}
       {members.length > 0 && (policy?.kind ?? 'static') !== kind && (
@@ -71,7 +84,9 @@ export function readPolicy(form: HTMLFormElement, key: string, members: Tag[], i
   const kind = (data.get('kind') ?? 'static') as TagKind;
   const order = members.map((t) => t.id).filter((other) => other !== id);
   order.splice(Number(data.get('position') ?? order.length), 0, id);
-  return { key, kind, order, cycle: kind === 'dynamic' && data.has('cycle') };
+  const cycle=kind==='dynamic' && order.length>1 && data.has('cycle');
+  return { key, kind, order, cycle, countSprints:cycle && data.has('countSprints'),
+    cycleStartTagId:cycle ? String(data.get('restart')||id) : null };
 }
 
 export function DeadlineForm({ value, states, save, count, cancel }: {
@@ -174,10 +189,80 @@ export function DeadlineForm({ value, states, save, count, cancel }: {
   );
 }
 
-export function TagChip({ tag, kind, deadline, onCard, archived, next, advance, click, context }: {
+export function TimePanel({value,states,count,cancel,save,tag,noteId,timer,attached,change}:{
+  value?:Deadline; states:Tag[]; count:number; cancel:()=>void; save:(d:Deadline)=>void;
+  tag:Tag; noteId:string; timer?:Clock; attached:boolean;
+  change:(action:string,options?:Record<string,unknown>)=>void;
+}) {
+  const [mode,setMode]=useState(timer?'timer': value || !attached?'deadline':'unlimited');
+  const [now,setNow]=useState(Date.now);
+  const [name,setName]=useState('');
+  const [log,setLog]=useState<Session[]>([]);
+  const [failure,setFailure]=useState('');
+  const [edit,setEdit]=useState<{id:string;name:string}>();
+  const running=timer?.ended===null;
+  useEffect(()=>{
+    if(!running) return;
+    const id=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(id);
+  },[running]);
+  useEffect(()=>{
+    if(!attached || count!==1 || mode!=='timer') return;
+    let active=true;
+    void request<Session[]>({op:'history',id:noteId,tag:tag.id})
+      .then(items=>{if(active)setLog(items)}).catch(e=>{if(active)setFailure(String(e))});
+    return ()=>{active=false};
+  },[noteId,tag.id,mode,count,attached]);
+  return <div className="time-panel">
+    <div className="deadline-choice">
+      {[
+        ['unlimited',t('No deadline','Vô thời hạn')],['timer',t('Count up','Đếm xuôi')],['deadline',t('Deadline','Thời hạn')]
+      ].map(([id,label])=><button type="button" key={id} aria-pressed={id===mode} disabled={(running && id!=='timer') || (id==='timer' && count!==1)}
+        onClick={()=>setMode(id)}>{label}</button>)}
+    </div>
+    {mode==='deadline' && <DeadlineForm {...{value,states,count,cancel,save}}/>}
+    {mode==='unlimited' && <>
+      <small>{t('No due date or overdue alerts.','Không đặt hạn hay báo quá hạn.')}</small>
+      <div className="dialog-actions"><Button onClick={cancel}>{t('Cancel','Hủy')}</Button>
+        <Button variant="primary" onClick={()=>change('unlimited')}>{t('Save','Lưu')}</Button></div>
+    </>}
+    {mode==='timer' && <>
+      <strong className="timer-readout">{timer?elapsed((timer.ended??now)-timer.started):'00:00:00'}</strong>
+      {timer && <small>{t('Started','Bắt đầu')} · {new Date(timer.started).toLocaleString()}</small>}
+      {value && <small>{t('Starting replaces this deadline.','Bắt đầu đếm sẽ thay hạn hiện tại.')}</small>}
+      {running ? <form onSubmit={e=>{e.preventDefault();change('mark',{started:timer.started,name})}}>
+        <Input className="dialog-input" aria-label={t('Milestone name','Tên mốc')} placeholder={t('Milestone name (optional)','Tên mốc (tùy chọn)')} value={name}
+          maxLength={500} onChange={e=>setName(e.target.value)}/>
+        <div className="dialog-actions">
+          <Button type="submit" variant="primary">{t('Add milestone','Ghi mốc')}</Button>
+          <Button type="button" onClick={()=>change('stop',{started:timer.started})}>{t('Stop','Dừng')}</Button>
+        </div>
+      </form> : <Button variant="primary" onClick={()=>change('start')}>{t('Start','Bắt đầu')}</Button>}
+      {failure && <small role="alert">{failure}</small>}
+      {log.map((session,i)=><details key={session.started} open={i===0}>
+        <summary>{new Date(session.started).toLocaleString()} · {elapsed((session.ended??now)-session.started)}</summary>
+        {session.markers.map(m=><div key={m.id} className="milestone">
+          <time title={new Date(m.at).toLocaleString()}>{elapsed(m.at-session.started)}</time>
+          {edit?.id===m.id ? <>
+            <Input className="dialog-input" aria-label={t('Milestone name','Tên mốc')} value={edit.name} maxLength={500} onChange={e=>setEdit({...edit,name:e.target.value})}/>
+            <button onClick={()=>change('rename',{started:session.started,marker:m.id,name:edit.name})}>{t('Save','Lưu')}</button>
+          </> : <>
+            <span>{m.name||t('Milestone','Mốc')}</span>
+            <button onClick={()=>setEdit(m)}>{t('Rename','Đổi tên')}</button>
+            <button onClick={()=>change('remove',{started:session.started,marker:m.id})}>{t('Delete','Xóa')}</button>
+          </>}
+        </div>)}
+      </details>)}
+    </>}
+  </div>;
+}
+
+export function TagChip({ tag, kind, timer, rounds, deadline, onCard, archived, next, advance, click, context }: {
   tag: Tag;
   kind?: TagKind;
   deadline?: Deadline;
+  timer?:Clock;
+  rounds?:number;
   onCard: boolean;
   archived: boolean;
   next?: Tag;
@@ -189,29 +274,34 @@ export function TagChip({ tag, kind, deadline, onCard, archived, next, advance, 
   const due = deadline?.dueAt;
   const completed = deadline?.completedAt != null;
   useEffect(() => {
+    if(timer?.ended===null) {
+      setNow(Date.now());
+      const interval=window.setInterval(()=>setNow(Date.now()),1000);
+      return ()=>clearInterval(interval);
+    }
     if (due == null || completed) return;
-    let timer: number;
+    let timeout: number;
     const tick = () => {
       const time = Date.now();
       setNow(time);
       const remaining = Math.abs(due - time);
-      timer = window.setTimeout(tick, remaining <= 60_000 ? 1000 : Math.min(60_000, remaining - 60_000));
+      timeout = window.setTimeout(tick, remaining <= 60_000 ? 1000 : Math.min(60_000, remaining - 60_000));
     };
     tick();
-    return () => window.clearTimeout(timer);
-  }, [due, completed]);
-  const Icon = completed ? Check : deadline?.mode === 'countdown' ? Timer : tagIcons[kind ?? 'static'];
+    return () => window.clearTimeout(timeout);
+  }, [due, completed,timer?.started,timer?.ended]);
+  const Icon = timer ? Timer : kind==='temporal' && !deadline ? Unlimited : completed ? Check : deadline?.mode === 'countdown' ? Timer : tagIcons[kind ?? 'static'];
   const color = completed ? tone(3) : due != null && due <= now ? tone(0)
     : due != null && due <= now + 86_400_000 ? tone(1) : tagSwatch(tag).tone;
   const style = { '--tag-color': color } as CSSProperties;
-  const label = deadline ? deadlineLabel(deadline, now) : '';
+  const label = timer ? (timer.ended===null?'':t('Stopped · ','Đã dừng · '))+elapsed((timer.ended??now)-timer.started) : deadline ? deadlineLabel(deadline, now) : '';
   const chip = (
     <button className={onCard ? 'card-tag' : undefined}
       data-hint-tag={tag.id} style={style} disabled={onCard && archived}
       aria-haspopup={archived ? undefined : kind === 'temporal' ? 'dialog' : 'menu'}
       onClick={click} onContextMenu={context}>
       <Icon size={onCard ? 12 : 14} aria-hidden="true" />
-      <span>{tag.name}{label && ' · ' + label}</span>
+      <span>{tag.id==='builtin:time' && label ? label : tag.name+(label?' · '+label:'')}{rounds!=null?' ↻ '+rounds:''}</span>
     </button>
   );
   if (!next || archived) return chip;

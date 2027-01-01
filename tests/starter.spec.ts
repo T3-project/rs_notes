@@ -26,7 +26,7 @@ test('new library summarizes tags on cards and filters the selected folder', asy
   const panel = page.locator('.tags-panel');
   await expect(panel.locator('input')).toHaveCount(0);
   await expect(card.locator('..')).toHaveCSS('height', '78px');
-  for (const [name, count] of [['Temporal', 10], ['Static', 9], ['Static', 50], ['Dynamic', 31]] as const) {
+  for (const [name, count] of [['Temporal', 11], ['Static', 10], ['Static', 54], ['Dynamic', 33]] as const) {
     await panel.getByRole('button', { name: name + ' tags', exact: true }).click();
     await expect(panel.locator('.folder-row')).toHaveCount(count);
   }

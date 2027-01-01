@@ -10,9 +10,10 @@ import { richContentExtensions } from '../lib/schema';
 import { installSmoothScroll } from '../lib/smooth-scroll';
 import { SmoothCaret } from './SmoothCaret';
 import {
-  Baseline, Highlighter, Strikethrough, Eraser, Plus, Heading3, Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
+  Baseline, Highlighter, Strikethrough, Eraser, Heading3, Bold, Check, ChevronDown, Code2, Heading1, Heading2, Italic,
   List, ListOrdered, ListTodo, Minus, MoreHorizontal, Quote, Redo2, Table2, Type, Underline, Undo2,
 } from 'lucide-react';
+import type { MathRequest } from '../lib/math-nodes';
 import './editor.css';
 
 const MathDialog = lazy(() => import('./MathDialog'));
@@ -69,7 +70,7 @@ export function RichEditor({
   const readyRef = useRef(onReady);
   changeRef.current = onChange;
   readyRef.current = onReady;
-  const [math, setMath] = useState(false);
+  const [math, setMath] = useState<MathRequest>();
   const [menu, setMenu] = useState<'format' | 'table' | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function RichEditor({
     if (editor && !editor.isDestroyed) editor.view.updateState(editor.state);
   }, [editor, language]);
 
-  const writing = useWritingTools(editor,tools,noteId);
+  const writing = useWritingTools(editor,tools,noteId,()=>setMenu('table'));
   const selection = useEditorState({
     editor,
     selector: ({ editor: instance }) => ({
@@ -156,12 +157,15 @@ export function RichEditor({
       // dimensions used by styles. Native page zoom has a scale close to one.
       const scaleX = popover.offsetWidth ? bounds.width / popover.offsetWidth : 1;
       if (scaleX <= 0) return;
-      popover.style.maxWidth = `${Math.max(0, (window.innerWidth - 24) / scaleX)}px`;
+      const clip=popover.closest('.rich-editor')!.getBoundingClientRect();
+      const left=Math.max(12,clip.left+4);
+      const right=Math.min(window.innerWidth-12,clip.right-4);
+      popover.style.maxWidth=Math.max(0,(right-left)/scaleX)+'px';
       // Zoom is uniform. Reuse the width scale so rounding offsetHeight does
       // not make the height cap oscillate between ResizeObserver callbacks.
-      popover.style.maxHeight = `${Math.max(0, (window.innerHeight - bounds.top - 12) / scaleX)}px`;
+      popover.style.maxHeight = `${Math.max(0, (Math.min(window.innerHeight-12,clip.bottom-4) - bounds.top) / scaleX)}px`;
       bounds = popover.getBoundingClientRect();
-      const shift = Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right));
+      const shift = Math.max(left - bounds.left, Math.min(0, right - bounds.right));
       popover.style.setProperty('--editor-menu-shift', `${shift / scaleX}px`);
     };
     const fitMenu = () => {
@@ -204,9 +208,9 @@ export function RichEditor({
   useEffect(() => {
     if (!editor) return;
     const dom = editor.view.dom;
-    const show = () => {
+    const show = (event: Event) => {
       setMenu(null);
-      setMath(true);
+      setMath((event as CustomEvent<MathRequest>).detail ?? {});
     };
     dom.addEventListener('notes:math', show);
     return () => dom.removeEventListener('notes:math', show);
@@ -293,6 +297,13 @@ export function RichEditor({
           <ToolButton label={t('Bold (Ctrl+B)', 'In đậm (Ctrl+B)')} active={selection?.bold} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBold().run())}><Bold size={17} /></ToolButton>
           <ToolButton label={t('Italic (Ctrl+I)', 'In nghiêng (Ctrl+I)')} active={selection?.italic} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleItalic().run())}><Italic size={17} /></ToolButton>
           <ToolButton label={t('Underline (Ctrl+U)', 'Gạch chân (Ctrl+U)')} active={selection?.underline} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}><Underline size={17} /></ToolButton>
+          <ToolButton label={t('Strikethrough','Gạch ngang')} active={selection?.strike} disabled={disabled} onClick={()=>run(e=>e.chain().focus().toggleStrike().run())}><Strikethrough size={17}/></ToolButton>
+          {(['ink','highlight'] as const).map((type,i)=>{
+            const label=i?t('Highlight','Màu nền'):t('Text color','Màu chữ');
+            return <button type="button" key={type} className="editor-tool" disabled={disabled} title={label} aria-label={label}
+              onMouseDown={e=>e.preventDefault()} onClick={e=>{setMenu(null);tools.menu(e,label,writing.colors(type))}}>
+              {i?<Highlighter size={16}/>:<Baseline size={16}/>}</button>;
+          })}
           </span>
         </div>
         <div className="editor-tools-group">
@@ -301,11 +312,14 @@ export function RichEditor({
           <ToolButton label={t('Bulleted list', 'Danh sách gạch đầu dòng')} active={selection?.bullet} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBulletList().run())}><List size={18} /></ToolButton>
           <ToolButton label={t('Numbered list', 'Danh sách đánh số')} active={selection?.ordered} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleOrderedList().run())}><ListOrdered size={18} /></ToolButton>
           </span>
+          <span className="editor-insert-secondary"><ToolButton label={t('Quote', 'Trích dẫn')} active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
+          <ToolButton label={t('Code block', 'Khối mã')} active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
+          </span>
         </div>
-        <div className="editor-tools-group">
+        <div className="editor-tools-group insertion-tools">
           <div className="editor-menu-anchor">
             <button
-              type="button" ref={tableTrigger} aria-label={t('Table', 'Bảng')} title={t('Table', 'Bảng')}
+              type="button" ref={tableTrigger} aria-label={t('Table', 'Bảng')} title={t('Table (/table)', 'Bảng (/bang)')}
               className={`editor-tool${selection?.table || menu === 'table' ? ' is-active' : ''}`}
               aria-haspopup="menu" aria-expanded={menu === 'table'} disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
@@ -335,13 +349,11 @@ export function RichEditor({
               </div>
             )}
           </div>
-          <span className="editor-insert-secondary"><ToolButton label={t('Quote', 'Trích dẫn')} active={selection?.quote} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleBlockquote().run())}><Quote size={17} /></ToolButton>
-          <ToolButton label={t('Code block', 'Khối mã')} active={selection?.code} disabled={disabled} onClick={() => run((e) => e.chain().focus().toggleCodeBlock().run())}><Code2 size={18} /></ToolButton>
-          </span>
+          {writing.insertions.filter(item=>item.keys !== 'table bang').map(({keys,icon:Icon,label,disabled:blocked,run:insert,shortcut})=>
+            <button type="button" key={keys} className="editor-tool" title={label+' ('+(shortcut ?? '/'+keys.split(' ')[0])+')'}
+              aria-label={label} disabled={disabled || blocked} onMouseDown={e=>e.preventDefault()}
+              onClick={()=>{setMenu(null);void insert()}}><Icon size={17}/></button>)}
         </div>
-        <button className="editor-tool quick-insert" aria-label={t('Quick insert','Chèn nhanh')} title={t('Quick insert (/)','Chèn nhanh (/)')} disabled={disabled}
-          onMouseDown={e=>e.preventDefault()} aria-haspopup="menu" onClick={e=>{setMenu(null);tools.menu(e,t('Insert','Chèn'),writing.insertions);}}>
-          <Plus size={16}/><span>{t('Insert','Chèn')}</span></button>
         <div className="editor-tools-group editor-history-tools">
           <ToolButton label={t('Undo (Ctrl+Z)', 'Hoàn tác (Ctrl+Z)')} disabled={disabled || !selection?.canUndo} onClick={() => run((e) => e.chain().focus().undo().run())}><Undo2 size={17} /></ToolButton>
           <ToolButton label={t('Redo (Ctrl+Shift+Z)', 'Làm lại (Ctrl+Shift+Z)')} disabled={disabled || !selection?.canRedo} onClick={() => run((e) => e.chain().focus().redo().run())}><Redo2 size={17} /></ToolButton>
@@ -359,7 +371,7 @@ export function RichEditor({
       {editor && find?.id===noteId && <FindBar editor={editor} initial={find} close={closeFind}/>}
       {writing.controls}
       {editor && math && <Suspense fallback={null}>
-        <MathDialog editor={editor} onClose={() => setMath(false)} />
+        <MathDialog editor={editor} request={math} onClose={() => setMath(undefined)} />
       </Suspense>}
       <div className="editor-page-scroll" ref={pageScrollRef}>
         <div className="editor-page">

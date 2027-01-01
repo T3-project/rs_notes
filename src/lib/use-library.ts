@@ -13,10 +13,11 @@ import type {
   SaveStatus,
 } from '../types';
 import { cardLayout, tagIndex, type ListPosition } from './card-layout';
+import { normalizeTags } from './tag-groups';
 import { SaveQueue } from './save-queue';
 import { setImageDimensions } from './rich-nodes';
 
-const empty: LibraryInfo = { folders: [], tags: [], live: 0, archived: 0, untagged: 0, pinned: 0 };
+const empty: LibraryInfo = { folders: [], tags: [], live: 0, archived: 0, pinned: 0 };
 const PAGE = 100;
 export function useLibrary(
   q: NoteQuery,
@@ -190,6 +191,7 @@ export function useLibrary(
     }
 
     const note = { ...newNote(folderId), tagIds };
+    normalizeTags(note,info.tagGroups??[]);
     await request({ op: 'create', note });
     // A second click can arrive before the refreshed list has loaded.
     if (native) await task('claim', { id: note.id });

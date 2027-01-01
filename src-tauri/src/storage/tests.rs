@@ -1,4 +1,10 @@
 use super::*;
+// Reconstruct actual legacy schemas, before defaults and clocks existed.
+fn remove_progress(c: &Connection) -> Result<()> {
+    c.execute_batch("DROP TABLE note_sessions; DROP TABLE note_sprints; DROP TABLE cycle_options;
+        DELETE FROM tags WHERE id LIKE 'builtin:%'; DELETE FROM tag_groups WHERE group_key LIKE char(1)||'%';")?;
+    Ok(())
+}
 fn note(id: &str) -> Value {
     json!({"id":id,"title":"Đề mục","createdAt":now(),"updatedAt":now(),"pinned":true,"folderId":QUICK,"content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Tiếng Việt nhiều dấu ".repeat(90)}]}]}})
 }
@@ -288,7 +294,9 @@ fn tag_groups_survive_transfers_and_do_not_override_local_tags() -> Result<()> {
     )?;
     assert_eq!(query::info(&c, false)?["tags"][0]["group"], "Tiến độ");
     command(&mut c, json!({"op":"removeTag","id":tag}))?;
-    assert!(!c.prepare("SELECT 1 FROM tag_details")?.exists([])?);
+    assert!(!c
+        .prepare("SELECT 1 FROM tag_details WHERE tag NOT LIKE 'builtin:%'")?
+        .exists([])?);
     assert_eq!(query::info(&c, false)?["live"], 1);
     Ok(())
 }
@@ -307,6 +315,8 @@ fn legacy_libraries_and_transfers_without_groups_still_work() -> Result<()> {
     n["tagIds"] = json!([tag]);
     command(&mut c, json!({"op":"create","note":n}))?;
     transfer::export(&c, &selection, Some(std::slice::from_ref(&id)))?;
+    remove_progress(&open(&selection, false)?)?;
+    remove_progress(&c)?;
     open(&selection, false)?
         .execute_batch("DROP TABLE tag_details; DROP TABLE folder_descriptions")?;
     c.execute_batch("DROP TABLE tag_details; DROP TABLE folder_descriptions")?;
@@ -317,7 +327,10 @@ fn legacy_libraries_and_transfers_without_groups_still_work() -> Result<()> {
         transfer::receive(c, &selection, None)?;
         assert_eq!(query::info(c, false)?["tags"][0]["count"], 2);
         transfer::receive(c, &backup, Some(&dir.path().join("safety.notesbackup")))?;
-        assert_eq!(query::get(c, &id)?.tag_ids, vec![tag.clone()]);
+        assert_eq!(
+            query::get(c, &id)?.tag_ids,
+            vec![tag.clone(), "builtin:time".into(), "builtin:todo".into()]
+        );
         command(
             c,
             json!({"op":"tag","id":tag,"name":"Old","color":1,"group":"Stage"}),
@@ -523,16 +536,33 @@ fn tag_types_preserve_old_assignments_and_enforce_exclusive_states() -> Result<(
         n["tagIds"] = json!([a, b]);
         command(&mut c, json!({"op":"create","note":n}))?;
     }
-    assert_eq!(query::info(&c, false)?["tagGroups"], json!([]));
+    assert_eq!(
+        query::info(&c, false)?["tagGroups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     let mut convert = first.clone();
     convert["policy"] = json!({"kind":"dynamic","order":[b,a],"cycle":true});
     assert!(command(&mut c, convert.clone()).is_err());
-    assert_eq!(query::get(&c, &x)?.tag_ids, vec![a.clone(), b.clone()]);
+    assert_eq!(
+        query::get(&c, &x)?.tag_ids,
+        vec![
+            a.clone(),
+            b.clone(),
+            "builtin:time".into(),
+            "builtin:todo".into()
+        ]
+    );
     command(&mut c, json!({"op":"assign","ids":[x,y],"remove":b}))?;
     command(&mut c, convert)?;
     command(&mut c, json!({"op":"assign","ids":[x,y],"add":b}))?;
     for id in [&x, &y] {
-        assert_eq!(query::get(&c, id)?.tag_ids, vec![b.clone()]);
+        assert_eq!(
+            query::get(&c, id)?.tag_ids,
+            vec![b.clone(), "builtin:time".into(), "builtin:draft".into()]
+        );
     }
     let mut invalid = note(&uuid());
     invalid["tagIds"] = json!([a, b]);
@@ -553,7 +583,7 @@ fn deadlines_are_per_note_and_travel_with_their_workflows() -> Result<()> {
     )?;
     command(
         &mut c,
-        json!({"op":"tag","id":b,"name":"Done","color":1,"group":"Flow"}),
+        json!({"op":"tag","id":b,"name":"Done","color":1,"group":"Flow","policy":{"kind":"dynamic","cycle":true}}),
     )?;
     command(
         &mut c,
@@ -593,7 +623,7 @@ fn deadlines_are_per_note_and_travel_with_their_workflows() -> Result<()> {
     let mut other = db();
     transfer::receive(&mut other, &path, None)?;
     let info = query::info(&other, false)?;
-    assert_eq!(info["tags"].as_array().unwrap().len(), 3);
+    assert_eq!(info["tags"].as_array().unwrap().len(), 7);
     assert_eq!(info["tagGroups"][0]["cycle"], true);
     let page = command(&mut other, filter("soon"))?;
     let item = &page["items"][0];
@@ -626,6 +656,8 @@ fn pre_type_backups_upgrade_as_static_without_rewriting_tags() -> Result<()> {
     n["tagIds"] = json!([b, a]);
     command(&mut c, json!({"op":"create","note":n}))?;
     transfer::export(&c, &selection, Some(std::slice::from_ref(&id)))?;
+    remove_progress(&open(&selection, false)?)?;
+    remove_progress(&c)?;
     let legacy = "DROP TABLE note_deadlines; DROP TABLE group_members; DROP TABLE tag_groups;";
     open(&selection, false)?.execute_batch(legacy)?;
     c.execute_batch(legacy)?;
@@ -633,17 +665,39 @@ fn pre_type_backups_upgrade_as_static_without_rewriting_tags() -> Result<()> {
     drop(c);
 
     Library::new(path).with(|c| {
-        assert_eq!(query::info(c, false)?["tagGroups"], json!([]));
-        assert_eq!(query::get(c, &id)?.tag_ids, vec![b.clone(), a.clone()]);
+        assert_eq!(
+            query::info(c, false)?["tagGroups"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            query::get(c, &id)?.tag_ids,
+            vec![
+                b.clone(),
+                a.clone(),
+                "builtin:time".into(),
+                "builtin:todo".into()
+            ]
+        );
         transfer::receive(c, &selection, None)?;
         assert_eq!(query::info(c, false)?["tags"][0]["count"], 2);
         transfer::receive(c, &backup, Some(&dir.path().join("before.notesbackup")))?;
         let info = query::info(c, false)?;
-        assert_eq!(info["tagGroups"], json!([]));
+        assert_eq!(info["tagGroups"].as_array().unwrap().len(), 2);
         assert_eq!(info["tags"][1]["description"], "Existing tag");
         assert_eq!(info["tags"][1]["group"], "Tech");
         let restored = query::get(c, &id)?;
-        assert_eq!(restored.tag_ids, vec![b.clone(), a.clone()]);
+        assert_eq!(
+            restored.tag_ids,
+            vec![
+                b.clone(),
+                a.clone(),
+                "builtin:time".into(),
+                "builtin:todo".into()
+            ]
+        );
         assert_eq!(restored.content, n["content"]);
         assert_eq!(restored.revision, 1);
         Ok(())
@@ -673,7 +727,7 @@ fn starter_is_atomic_and_preserves_user_content() -> Result<()> {
     assert!(command(&mut c, request.clone()).is_err());
     let info = query::info(&c, false)?;
     assert_eq!(info["folders"].as_array().unwrap().len(), 1);
-    assert_eq!(info["tags"], json!([]));
+    assert_eq!(info["tags"].as_array().unwrap().len(), 4);
     request["note"]["id"] = json!(id);
     command(&mut c, request.clone())?;
     assert!(command(&mut c, request).is_err());
@@ -681,7 +735,10 @@ fn starter_is_atomic_and_preserves_user_content() -> Result<()> {
     assert_eq!(info["folders"][0]["description"], "Mine");
     assert_eq!(info["live"], 2);
     assert_eq!(info["tagGroups"][0]["order"], json!([tag]));
-    assert_eq!(query::get(&c, &id)?.tag_ids, vec![tag]);
+    assert_eq!(
+        query::get(&c, &id)?.tag_ids,
+        vec![tag, "builtin:time".into(), "builtin:draft".into()]
+    );
     assert_eq!(query::get(&c, &original)?.title, "Đề mục");
     Ok(())
 }
@@ -739,7 +796,10 @@ fn convert_and_search() -> Result<()> {
     assert_eq!(command(&mut c, q.clone())?["total"], 1);
     let versions = command(&mut c, json!({"op":"toTemplate","ids":[id]}))?;
     assert_eq!(command(&mut c, q.clone())?["total"], 0);
-    assert_eq!(workspace::templates(&c)?[0]["tagIds"], n["tagIds"]);
+    assert_eq!(
+        workspace::templates(&c)?[0]["tagIds"],
+        json!([tag, "builtin:todo", "builtin:draft"])
+    );
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("backup");
     transfer::export(&c, &path, None)?;
@@ -799,4 +859,240 @@ fn restoring_previous_template_schema_preserves_custom_names() -> Result<()> {
     assert_eq!(templates[0]["tagIds"], json!([]));
     assert_eq!(workspace::content(&c, &id)?, item["content"]);
     Ok(())
+}
+
+#[test]
+fn tracking_is_atomic_and_portable() -> Result<()> {
+    let mut c = db();
+    let (id, backlog, doing, done) = (uuid(), uuid(), uuid(), uuid());
+    for (state, name) in [(&backlog, "Backlog"), (&doing, "Doing"), (&done, "Done")] {
+        command(
+            &mut c,
+            json!({"op":"tag","id":state,"name":name,"group":"Ship","color":1}),
+        )?;
+    }
+    command(
+        &mut c,
+        json!({"op":"tag","id":done,"name":"Done","group":"Ship","color":1,"policy":{
+        "kind":"dynamic","order":[backlog,doing,done],"cycle":true,"cycleStartTagId":doing,"countSprints":true}}),
+    )?;
+    command(&mut c, json!({"op":"create","note":note(&id)}))?;
+    assert_eq!(
+        query::get(&c, &id)?.tag_ids,
+        ["builtin:time", "builtin:todo", "builtin:draft"]
+    );
+    assert!(command(&mut c, json!({"op":"removeTag","id":"builtin:draft"})).is_err());
+    command(&mut c, json!({"op":"assign","ids":[id],"add":done}))?;
+    let step = json!({"op":"advance","tag":done,"ids":[id]});
+    command(&mut c, step.clone())?;
+    assert!(command(&mut c, step).is_err());
+    let n = query::get(&c, &id)?;
+    assert_eq!(n.sprints["ship"], 1);
+    assert!(n.tag_ids.contains(&doing));
+    let timer = "builtin:time";
+    command(
+        &mut c,
+        json!({"op":"timer","action":"start","ids":[id],"tag":timer}),
+    )?;
+    let start = query::get(&c, &id)?.timers[timer]["started"].clone();
+    for action in ["mark", "stop"] {
+        command(
+            &mut c,
+            json!({"op":"timer","action":action,"ids":[id],"tag":timer,"started":start,"name":"UI"}),
+        )?;
+    }
+    assert_eq!(
+        command(
+            &mut c,
+            json!({"op":"page","filters":{"deadline":"stopped"}})
+        )?["total"],
+        1
+    );
+    let versions = command(&mut c, json!({"op":"toTemplate","ids":[id]}))?;
+    command(
+        &mut c,
+        json!({"op":"toNote","ids":[id],"versions":versions}),
+    )?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("progress.notes");
+    transfer::export(&c, &path, Some(std::slice::from_ref(&id)))?;
+    let mut other = db();
+    transfer::receive(&mut other, &path, None)?;
+    let imported = command(&mut other, json!({"op":"page"}))?["items"][0].clone();
+    assert_eq!(imported["sprints"]["ship"], 1);
+    let log = command(
+        &mut other,
+        json!({"op":"history","id":imported["id"],"tag":timer}),
+    )?;
+    assert_eq!(log[0]["markers"][0]["name"], "UI");
+    let flow = groups::policies(&other)?
+        .into_iter()
+        .find(|p| p.key == "ship")
+        .unwrap();
+    assert_eq!(flow.cycle_start_tag_id, Some(flow.order[1].clone()));
+    let imported_id = string(&imported["id"])?;
+    command(
+        &mut other,
+        json!({"op":"resetSprints","ids":[imported_id],"tag":flow.order[1]}),
+    )?;
+    assert!(query::get(&other, imported_id)?.sprints.is_empty());
+    command(&mut other, json!({"op":"removeTag","id":flow.order[1]}))?;
+    let policy = groups::policies(&other)?
+        .into_iter()
+        .find(|p| p.key == "ship")
+        .unwrap();
+    assert!(policy.cycle && policy.cycle_start_tag_id.is_none());
+    command(&mut other, json!({"op":"removeTag","id":flow.order[0]}))?;
+    assert!(
+        !groups::policies(&other)?
+            .into_iter()
+            .find(|p| p.key == "ship")
+            .unwrap()
+            .cycle
+    );
+    let invalid = open(&path, false)?;
+    invalid.execute("UPDATE note_sessions SET markers='[{}]'", [])?;
+    drop(invalid);
+    assert!(transfer::receive(&mut other, &path, None).is_err());
+    assert_eq!(query::info(&other, false)?["live"], 1);
+    Ok(())
+}
+
+#[test]
+fn archived_legacy_progress_and_duplicate_names_survive_upgrade_and_restore() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("library.sqlite3");
+    let backup = dir.path().join("legacy.notesbackup");
+    let mut c = create(&path, "library")?;
+    let (id, empty, draft, done, review, due) = (uuid(), uuid(), uuid(), uuid(), uuid(), uuid());
+    for (tag, name, group, kind) in [
+        (&draft, "Draft", "Publication", "dynamic"),
+        (&done, "Done", "Workflow", "dynamic"),
+        (&review, "Review", "Workflow", "dynamic"),
+        (&due, "Due", "Time", "temporal"),
+    ] {
+        command(
+            &mut c,
+            json!({"op":"tag","id":tag,"name":name,"group":group,"color":3,"policy":{"kind":kind}}),
+        )?;
+    }
+    let mut original = note(&id);
+    original["tagIds"] = json!([draft, review]);
+    command(&mut c, json!({"op":"create","note":original}))?;
+    command(&mut c, json!({"op":"create","note":note(&empty)}))?;
+    let at = Utc::now().timestamp_millis() + 3600000;
+    command(
+        &mut c,
+        json!({"op":"assign","ids":[id],"add":due,"deadline":{"dueAt":at,"mode":"countdown","finishTag":done}}),
+    )?;
+    command(&mut c, json!({"op":"archive","ids":[id,empty]}))?;
+    remove_progress(&c)?;
+    let old = query::get(&c, &id)?;
+    transfer::export(&c, &backup, None)?;
+    drop(c);
+    let check = |db: &Connection| -> Result<()> {
+        let n = query::get(db, &id)?;
+        assert_eq!(
+            n.tag_ids,
+            [
+                draft.clone(),
+                review.clone(),
+                due.clone(),
+                "builtin:draft".into()
+            ]
+        );
+        assert_eq!(n.content, old.content);
+        assert_eq!(n.created_at, old.created_at);
+        assert_eq!(n.updated_at, old.updated_at);
+        assert_eq!(n.archived_at, old.archived_at);
+        assert_eq!(json!(n.deadlines), json!(old.deadlines));
+        assert_eq!(
+            query::get(db, &empty)?.tag_ids,
+            ["builtin:time", "builtin:todo", "builtin:draft"]
+        );
+        Ok(())
+    };
+    Library::new(path).with(|db| check(db))?;
+    let mut restored = db();
+    transfer::receive(
+        &mut restored,
+        &backup,
+        Some(&dir.path().join("safety.notesbackup")),
+    )?;
+    check(&restored)
+}
+
+#[test]
+fn running_session_survives_reopen_and_is_never_cloned() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("library.sqlite3");
+    let mut c = create(&path, "library")?;
+    let (id, custom) = (uuid(), uuid());
+    let tag = "builtin:time";
+    command(&mut c, json!({"op":"create","note":note(&id)}))?;
+    let start = json!({"op":"timer","action":"start","ids":[id],"tag":tag});
+    command(&mut c, start.clone())?;
+    let first = query::get(&c, &id)?.timers[tag]["started"].clone();
+    command(
+        &mut c,
+        json!({"op":"tag","name":"Schedule","id":custom,"group":"Clock","color":1,"policy":{"kind":"temporal"}}),
+    )?;
+    command(&mut c, json!({"op":"assign","ids":[id],"add":custom}))?;
+    assert!(command(&mut c, json!({"op":"assign","ids":[id],"remove":tag})).is_err());
+    let copy = command(&mut c, json!({"op":"duplicate","ids":[id]}))?;
+    assert!(query::get(&c, string(&copy)?)?.timers.is_empty());
+    drop(c);
+    Library::new(path).with(|c| {
+        assert_eq!(query::get(c, &id)?.timers[tag]["started"], first);
+        let stop = json!({"op":"timer","action":"stop","ids":[id],"tag":tag,"started":first});
+        command(c, stop.clone())?;
+        command(c, start)?;
+        assert!(command(c, stop).is_err());
+        let versions = command(c, json!({"op":"toTemplate","ids":[id]}))?;
+        command(c, json!({"op":"toNote","ids":[id],"versions":versions}))?;
+        let log = command(c, json!({"op":"history","id":id,"tag":tag}))?;
+        assert_eq!(log.as_array().unwrap().len(), 2);
+        assert!(log[0]["ended"].is_null() && log[1]["ended"].is_number());
+        Ok(())
+    })
+}
+
+#[test]
+fn two_windows_cannot_count_the_same_sprint_twice() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let library = Library::new(dir.path().join("windows.sqlite3"));
+    let (id, doing, done) = (uuid(), uuid(), uuid());
+    library.with(|c| {
+        for (tag, name) in [(&doing, "Doing"), (&done, "Done")] {
+            command(
+                c,
+                json!({"op":"tag","id":tag,"name":name,"group":"Flow","color":2,
+                "policy":{"kind":"dynamic","cycle":true,"countSprints":true}}),
+            )?;
+        }
+        let mut n = note(&id);
+        n["tagIds"] = json!([done]);
+        command(c, json!({"op":"create","note":n}))?;
+        Ok(())
+    })?;
+    let gate = std::sync::Barrier::new(2);
+    let advance = || {
+        gate.wait();
+        library
+            .with(|c| command(c, json!({"op":"advance","ids":[id],"tag":done})))
+            .is_ok()
+    };
+    std::thread::scope(|scope| {
+        let first = scope.spawn(advance);
+        let second = scope.spawn(advance);
+        assert_ne!(first.join().unwrap(), second.join().unwrap());
+    });
+    library.with(|c| {
+        command(c, json!({"op":"assign","ids":[id],"add":done}))?;
+        command(c, json!({"op":"assign","ids":[id],"add":doing}))?;
+        let n = query::get(c, &id)?;
+        assert_eq!(n.sprints["flow"], 1);
+        assert!(n.tag_ids.contains(&doing));
+        Ok(())
+    })
 }

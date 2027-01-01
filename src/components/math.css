@@ -1,20 +1,18 @@
 .math-dialog {
   box-sizing: border-box;
-  width: min(532px, 94vw);
-  max-width: 94vw;
-  max-height: 90vh;
-  padding: 18px 20px 20px;
+  width: 100%;
+  margin: 8px 0 14px;
+  padding: 12px;
+  white-space: normal;
+  text-align: left;
   border: 1px solid var(--border);
   border-radius: 14px;
   color: var(--text);
   background: var(--raised);
   font: 400 var(--p-font-size)/1.4 var(--p-font-family, system-ui);
-  box-shadow: 0 14px 54px #10102a26;
-  overscroll-behavior: contain;
 }
-.math-dialog::backdrop {
-  background: rgb(20 20 45 / 22%);
-}
+.math-widget { display: block; container-type: inline-size; min-width: 0; }
+.math-dialog :is(header,footer,.math-options,.math-switch) { flex-wrap:wrap; }
 .math-dialog button {
   cursor: pointer;
   border: none;
@@ -148,7 +146,7 @@
   color: var(--muted);
   display: grid;
   align-items: center;
-  min-height: 84px;
+  min-height: 52px;
   max-height: 25vh;
   overflow: auto;
   border-radius: 8px;
@@ -170,15 +168,15 @@
   margin-top: 16px;
 }
 .math-dialog .math-apply {
-  background: var(--accent);
-  color: white;
+  background: var(--p-accent-ui);
+  color: var(--p-on-accent);
   padding-inline: 14px;
 }
 .math-dialog .math-apply:enabled:hover {
-  background: var(--accent);
+  background: var(--p-accent-ui);
   filter: brightness(1.08);
 }
-@media (max-width: 500px) {
+@container (max-width: 500px) {
   .math-dialog {
     padding: 12px;
   }
@@ -188,4 +186,18 @@
   .math-snippets {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
+}
+
+/* Keep the expression, preview and confirmation together on short screens. */
+@media (max-height: 800px) {
+  .math-dialog { position: relative; padding: 8px; margin-block: 4px; }
+  .math-dialog:has(.math-tabs) header { position: absolute; right: 8px; top: 10px; }
+  .math-dialog:has(.math-tabs) header > :not(button) { display: none; }
+  .math-dialog .math-tabs { margin-right: 36px; }
+  .math-dialog :is(.math-tabs,.math-switch,footer) button { padding-block: 3px; }
+  .math-dialog .math-options { margin-block: 6px; }
+  .math-snippets button { height: 27px; font-size: 15px; }
+  .math-dialog textarea { margin-block: 6px; height: 54px; min-height: 54px; padding: 5px 8px; }
+  .math-preview { min-height: 38px; padding-block: 3px; }
+  .math-dialog footer { margin-top: 6px; }
 }

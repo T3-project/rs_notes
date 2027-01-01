@@ -73,7 +73,7 @@ test('command previews, completion, creation and filters use the same catalog', 
   await expect(page.locator('.editor-title')).toBeFocused();
   await page.locator('.editor-title').fill('Sổ tay');
   await (await palette(page, 'create tag "Doing" group:Status type:dynamic')).press('Enter');
-  await expect(page.locator('.tag-list .lucide-circle-dot')).toBeVisible();
+  await expect(page.locator('.tag-list [data-hint-tag]:not([data-hint-tag^="builtin:"]) .lucide-circle-dot')).toBeVisible();
   await page.locator('.editor-add-tag').click();
   await page.getByRole('menuitem', { name: 'Doing' }).click();
   await expect(page.locator('.note-tags')).toContainText('Doing');
@@ -231,7 +231,7 @@ test('narrow dark editor at 150% keeps the picker, find and command palette on s
   await page.keyboard.press('Escape');
   const input = await palette(page, 'find tag type:temporal');
   await expect(input).toBeInViewport({ ratio: 0.99 });
-  await expect(page.locator('.palette .lucide-calendar-clock')).toBeVisible();
+  await expect(page.locator('.palette .lucide-calendar-clock').first()).toBeVisible();
 });
 
 test('deadline and tag creation keep one chooser and Back restores the draft', async ({page}) => {

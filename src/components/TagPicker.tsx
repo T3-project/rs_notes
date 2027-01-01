@@ -98,7 +98,7 @@ export function TagPicker({
                       role="menuitem"
                       key={tag.id}
                       data-hint-tag={tag.id}
-                      aria-label={tag.name}
+                      aria-label={tag.id.startsWith('builtin:')?tag.group+' · '+tag.name:tag.name}
                       aria-current={n === total}
                       aria-description={n + ' / ' + total}
                       onClick={(event) => {

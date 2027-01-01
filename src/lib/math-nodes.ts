@@ -11,9 +11,10 @@ export function validLatex(source: unknown): source is string {
 export function isMath(name?: string) {
   return name === 'mathInline' || name === 'mathBlock';
 }
-export function openMath(editor: Editor) {
+export type MathRequest = { source?: string; snippet?: number };
+export function openMath(editor: Editor, detail: MathRequest = {}) {
   if (editor.isEditable && !editor.isDestroyed && !editor.view.composing)
-    editor.view.dom.dispatchEvent(new CustomEvent('notes:math'));
+    editor.view.dom.dispatchEvent(new CustomEvent('notes:math', { detail }));
 }
 export function selectedFormula(editor: Editor) {
   const { selection } = editor.state;

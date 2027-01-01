@@ -31,7 +31,7 @@ export default function AdvancedSearch({
       className="advanced"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!invalid) apply(scope, scope === 'untagged' ? { ...draft, deadline: undefined, tags: [] } : draft, text.trim());
+        if (!invalid) apply(scope, draft, text.trim());
       }}
     >
       <input
@@ -54,7 +54,6 @@ export default function AdvancedSearch({
         >
           <option value="all">{t('All notes', 'Tất cả ghi chú')}</option>
           <option value="pinned">{t('Pinned', 'Đã ghim')}</option>
-          <option value="untagged">{t('Uncategorized', 'Chưa phân loại')}</option>
           <option value="archive">{t('Archive', 'Kho lưu trữ')}</option>
           {workspace.folders.map((f) => (
             <option key={f.id} value={'folder:' + f.id}>
@@ -75,7 +74,7 @@ export default function AdvancedSearch({
           <option value="body">{t('Body only', 'Chỉ nội dung')}</option>
         </select>
       </label>
-      {!!workspace.tags?.length && scope !== 'untagged' && (
+      {!!workspace.tags?.length && (
         <div role="group" aria-label={t('Match all tags', 'Có đủ các thẻ')}>
           <TagSections sections={groupTags(workspace.tags, workspace.tagGroups)}>
             {(tag, kind) => (
@@ -93,12 +92,15 @@ export default function AdvancedSearch({
           </TagSections>
         </div>
       )}
-      {scope !== 'untagged' && (draft.deadline || workspace.tagGroups?.some((g) => g.kind === 'temporal')) && (
+      {(draft.deadline || workspace.tagGroups?.some((g) => g.kind === 'temporal')) && (
         <label>
           {t('Deadline', 'Hạn')}
           <select value={draft.deadline ?? ''}
             onChange={(e) => setDraft({ ...draft, deadline: (e.target.value || undefined) as Filters['deadline'] })}>
             <option value="">{t('Any', 'Tất cả')}</option>
+            <option value="unlimited">{t('No deadline','Vô thời hạn')}</option>
+            <option value="running">{t('Running','Đang đếm xuôi')}</option>
+            <option value="stopped">{t('Stopped','Đã dừng')}</option>
             <option value="open">{t('Incomplete', 'Chưa hoàn thành')}</option>
             <option value="soon">{t('Due in 24 hours', 'Đến hạn trong 24 giờ')}</option>
             <option value="overdue">{t('Overdue', 'Quá hạn')}</option>

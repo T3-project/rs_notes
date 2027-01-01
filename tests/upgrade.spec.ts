@@ -136,8 +136,7 @@ test('diagrams keep their toolbar immediately above the canvas, support selectin
   await page.keyboard.press('Control+n');
   await page.locator('.editor-title').fill('Sơ đồ thử');
   await page.locator('.moc-document').click();
-  await page.getByRole('button', { name: 'Chèn nhanh' }).click();
-  await page.getByRole('menuitem', { name: 'Sơ đồ' }).click();
+  await page.locator('.editor-toolbar').getByRole('button', { name: 'Sơ đồ',exact:true }).click();
   const stage = page.locator('.diagram-stage');
   await expect(stage).toBeVisible();
   const toolbar = page.locator('.diagram-tools');

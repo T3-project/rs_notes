@@ -1,3 +1,5 @@
+import { t } from './i18n';
+import { groupKey } from './tag-groups';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { LibraryInfo, NotePage, NoteQuery, NoteSummary, OpenNote } from '../types';
 import { validateRichDocument } from './schema';
@@ -5,9 +7,18 @@ export const native = isTauri();
 export const QUICK = 'quicknotes';
 type Request = { op: string; [key: string]: unknown };
 export async function request<T = unknown>(request: Request): Promise<T> {
-  if (native) return invoke<T>('library', { request });
-  const { preview } = await import('./preview');
-  return preview(request) as T;
+  const result= native ? await invoke<T>('library',{request}) : (await import('./preview')).preview(request) as T;
+  if(request.op==='info') {
+    const info=result as LibraryInfo;
+    // The invisible separator keeps built-in groups distinct from same-named custom groups.
+    const labels = new Map([['\x01time',t('Time','Thời gian')],['\x01state',t('Status','Trạng thái')],['\x01category',t('Category','Phân loại')]]);
+    for(const tag of info.tags) {
+      if(tag.id==='builtin:time') tag.name=t('No deadline','Vô thời hạn');
+      if(tag.group && labels.has(tag.group)) tag.group='\u2063Notes · '+labels.get(tag.group);
+    }
+    for(const group of info.tagGroups??[]) if(labels.has(group.key)) group.key=groupKey('\u2063Notes · '+labels.get(group.key));
+  }
+  return result;
 }
 export function exchange<T = string | null>(request: Request) {
   return invoke<T>('exchange', { request });

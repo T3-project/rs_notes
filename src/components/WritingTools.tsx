@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import type { Editor } from '@tiptap/core';
+import type { ChainedCommands, Editor } from '@tiptap/core';
 import { isMath, openMath } from '../lib/math-nodes';
 import { NodeSelection } from '@tiptap/pm/state';
 import {
   Highlighter,
   Baseline,
-  ImagePlus,
+  ImagePlus, Paperclip, Sigma, Workflow, Minus,
   Link,
   Table,
   Plus,
@@ -28,7 +28,9 @@ import { getNote, queryPage } from '../lib/storage';
 import type { NoteSummary as Note } from '../types';
 import type { Action } from './ActionMenu';
 
+export type NoteAction = { label: string; run: () => Promise<boolean> };
 export interface WritingTools {
+  noteActions?: (name:string,arg:string)=>NoteAction[];
   notes: Note[];
   templates: {id:string; name:string}[];
   folders: Map<string, string>;
@@ -49,7 +51,7 @@ type Suggestion = Point & {
   limit?: number;
   manual?: boolean;
 };
-type Entry = { kind: 'caption' | 'url'; value: string };
+type Entry = { replace?:boolean; kind: 'caption' | 'url'; value: string };
 const titleOf = (n: Note) => n.title || t('New note', 'Ghi chú mới');
 
 function anchor(editor: Editor, width: number): Point {
@@ -83,7 +85,7 @@ function candidates(tools: WritingTools, id: string, s: Suggestion) {
   return { options: matches.slice(0, limit), more: matches.length > limit };
 }
 
-export function useWritingTools(editor: Editor | null, tools: WritingTools, id: string) {
+export function useWritingTools(editor: Editor | null, tools: WritingTools, id: string, chooseTable:()=>void) {
   const file = useRef<HTMLInputElement>(null);
   const [entryError, setEntryError] = useState(false);
   const [suggest, setSuggest] = useState<Suggestion | null>(null);
@@ -361,24 +363,27 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
     },
   ];
   const insertions = editor ? [
-    { label: t('Local file…','Tệp trên máy…'), keys:'file tep', disabled: !native, run: () => pickFile(editor).catch(warn) },
-    { label: t('Math','Toán học'), keys:'math toan', run: () => openMath(editor) },
-    { label: t('Diagram','Sơ đồ'), keys:'diagram so do', run: () => insertDiagram(editor) },
+    { label: t('Local file…','Tệp trên máy…'), keys:'file tep', icon:Paperclip, disabled: !native, run: () => pickFile(editor).catch(warn) },
+    { label: t('Math','Toán học'), keys:'math toan', icon:Sigma, run: () => openMath(editor) },
+    { label: t('Diagram','Sơ đồ'), keys:'diagram sodo so do', icon:Workflow, run: () => insertDiagram(editor) },
     { label: t('Image…','Hình ảnh…'), keys:'image anh', icon: ImagePlus, run: () => file.current?.click() },
-    { label: t('Note link','Liên kết ghi chú'), keys:'note link ghi chu', icon: FileText, shortcut:'[[', run: askLink },
-    { label: t('Web link…','Liên kết web…'), keys:'url web link', icon: Link, run: () => setEntry({kind:'url',value:''}) },
+    { label: t('Note link','Liên kết ghi chú'), keys:'link note ghichu', icon: FileText, shortcut:'[[', run: askLink },
+    { label: t('Web link…','Liên kết web…'), keys:'url web', icon: Link, run: () => setEntry({kind:'url',value:'',replace:editor.state.doc.textBetween(editor.state.selection.from,editor.state.selection.to).startsWith('/')}) },
     { label: t('Table','Bảng'), keys:'table bang', icon: Table, run: () => editor.chain().focus().insertTable({rows:3,cols:3,withHeaderRow:true}).run() },
-    { label: t('Horizontal divider','Đường phân cách'), keys:'divider ke ngang', run: () => editor.chain().focus().setHorizontalRule().run() },
+    { label: t('Horizontal divider','Đường phân cách'), keys:'divider ke ngang', icon:Minus, run: () => editor.chain().focus().setHorizontalRule().run() },
   ] : [];
-  const blocks = editor ? [
-    ...([1,2,3] as const).map(level=>({ label:t('Heading ','Tiêu đề ')+level, keys:'h'+level+' heading tieu de',
-      run:()=>editor.chain().focus().setHeading({level}).run() })),
-    {label:t('Task list','Danh sách đánh dấu'), keys:'check task viec', run:()=>editor.chain().focus().toggleTaskList().run()},
-    {label:t('Bulleted list','Danh sách gạch đầu dòng'),keys:'bullet list gach',run:()=>editor.chain().focus().toggleBulletList().run()},
-    {label:t('Numbered list','Danh sách đánh số'),keys:'number list so',run:()=>editor.chain().focus().toggleOrderedList().run()},
-    {label:t('Quote','Trích dẫn'), keys:'quote trich',run:()=>editor.chain().focus().toggleBlockquote().run()},
-    {label:t('Code block','Khối mã'), keys:'code ma',run:()=>editor.chain().focus().toggleCodeBlock().run()},
-  ] : [];
+  const block = (label: string, keys: string, applyBlock: (chain: ChainedCommands) => boolean) => ({
+    label, keys, applyBlock, run: () => editor && applyBlock(editor.chain().focus()),
+  });
+  const blocks = [
+    ...([1,2,3] as const).map(level => block(t('Heading ','Tiêu đề ')+level, 'h'+level+' heading tieu de',
+      chain => chain.setHeading({level}).run())),
+    block(t('Task list','Danh sách đánh dấu'), 'check task viec', chain => chain.toggleTaskList().run()),
+    block(t('Bulleted list','Danh sách gạch đầu dòng'), 'list bullet gach', chain => chain.toggleBulletList().run()),
+    block(t('Numbered list','Danh sách đánh số'), 'number list so', chain => chain.toggleOrderedList().run()),
+    block(t('Quote','Trích dẫn'), 'quote trich', chain => chain.toggleBlockquote().run()),
+    block(t('Code block','Khối mã'), 'code ma', chain => chain.toggleCodeBlock().run()),
+  ];
   const listType = editor?.isActive('taskItem') ? 'taskItem' : 'listItem';
   const indent = (out: boolean) => out ? editor?.chain().focus().liftListItem(listType).run()
     : editor?.chain().focus().sinkListItem(listType).run();
@@ -633,7 +638,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
           e.target.value = '';
         }}
       />
-      {editor.isEditable && <SlashMenu editor={editor} commands={[...blocks,...insertions]} />}
+      {editor.isEditable && <SlashMenu editor={editor} chooseTable={chooseTable} blocks={blocks} insertions={insertions} tools={tools} />}
       {suggest && editor.isEditable && (
         <div
           ref={suggestions}
@@ -746,7 +751,7 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
                   if (!/^https?:\/\/[^\s]+$/i.test(entry.value))
                     return setEntryError(true);
                   const chain = editor.chain().focus().extendMarkRange('link');
-                  if (editor.state.selection.empty && !editor.isActive('link'))
+                  if (entry.replace || (editor.state.selection.empty && !editor.isActive('link')))
                     chain
                       .insertContent({
                         type: 'text',
@@ -808,59 +813,184 @@ export function useWritingTools(editor: Editor | null, tools: WritingTools, id: 
 
 }
 
-type SlashAction = { label: string; keys: string; disabled?: boolean; run: () => unknown };
-function SlashMenu({ editor, commands }: { editor: Editor; commands: SlashAction[] }) {
-  const [query, setQuery] = useState<(Point & { from: number; to: number; term: string })>();
-  const [index, setIndex] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
-  const matches = query ? commands.filter(c=>!c.disabled && normalizeSearch(c.label+' '+c.keys).includes(query.term)) : [];
-  const select = (item: SlashAction) => {
-    if (!query || editor.view.composing) return;
-    setQuery(undefined);
-    editor.chain().focus().deleteRange({from:query.from,to:query.to}).run();
-    item.run();
+
+type SlashAction = {
+  label:string; keys:string; disabled?:boolean; run:()=>unknown;
+  section?:string; note?:boolean; target?:boolean;
+  applyBlock?:(chain:ChainedCommands)=>boolean;
+};
+const recentKey = 'notes.slash.recent';
+function recentKeys():string[] {
+  try {
+    const value=JSON.parse(localStorage.getItem(recentKey) ?? '[]');
+    return Array.isArray(value) ? value.slice(0,5) : [];
+  } catch { return []; }
+}
+function score(c:SlashAction,term:string) {
+  const words=normalizeSearch(c.keys+' '+c.label).split(/\s+/);
+  if (words.includes(term)) return 0;
+  if (words.some(w=>w.startsWith(term))) return 1;
+  if (words.join(' ').includes(term)) return 2;
+  if (term.length>=3 && words.some(word=>{
+    let i=0;
+    for(const letter of word) if(term[i]===letter) i++;
+    return i===term.length;
+  })) return 3;
+  return Infinity;
+}
+function SlashMenu({ editor, blocks, insertions, tools, chooseTable }: {
+  chooseTable:()=>void;
+  editor:Editor; blocks:SlashAction[]; insertions:SlashAction[]; tools:WritingTools;
+}) {
+  const [query,setQuery]=useState<(Point & { from:number; to:number; raw:string; start:boolean })>();
+  const [index,setIndex]=useState(0);
+  const [choices,setChoices]=useState<SlashAction[]>();
+  const list=useRef<HTMLDivElement>(null);
+  const busy=useRef(false);
+  const matchesFor = (q:NonNullable<typeof query>) => {
+    const term=normalizeSearch(q.raw)
+      .replace(/^trang thai\b/,'trangthai').replace(/^bat dau\b/,'batdau')
+      .replace(/^phan so\b/,'phanso').replace(/^ma tran\b/,'matran');
+    const [first]=term.split(/\s+/);
+    const arg=q.raw.trimStart().split(/\s+/).slice(/^(trang thai|bat dau|phan so|ma tran)\b/.test(normalizeSearch(q.raw)) ? 2 : 1).join(' ');
+    const date=()=>creationTime(new Date().toISOString()).split(' ');
+    const content=t('Insert','Chèn');
+    const actions:SlashAction[]=[
+      ...(q.start ? blocks.map(c=>({...c,section:t('Blocks','Kiểu đoạn')})) : []),
+      ...insertions.filter(c=>!c.disabled).map(c=>({...c,section:content})),
+      ...[
+        ['frac phanso',t('Fraction','Phân số'),0],['sqrt can',t('Square root','Căn bậc hai'),3],
+        ['matrix matran',t('Matrix','Ma trận'),10]
+      ].map(([keys,label,snippet])=>({keys:String(keys),label:String(label),section:t('Math','Toán học'),
+        run:()=>openMath(editor,{source:'',snippet:Number(snippet)})})),
+      {keys:'date ngay',label:t('Today','Ngày hôm nay'),section:content,run:()=>editor.commands.insertContent(date()[1])},
+      {keys:'time gio',label:t('Current time','Giờ hiện tại'),section:content,run:()=>editor.commands.insertContent(date()[0])},
+    ];
+    if(tools.noteActions) for(const [keys,label] of [
+      ['tag the',t('Add tag','Gắn thẻ')],['status trangthai',t('Change state','Đổi trạng thái')],
+      ['next tiep',t('Next state','Bước tiếp theo')],['due han',t('Set deadline','Đặt hạn')+' · /due 3d'],
+      ['start batdau',t('Start timer','Bắt đầu đếm')],['stop dung',t('Stop timer','Dừng đếm')],
+      ['milestone moc',t('Add milestone','Ghi mốc')]
+    ]) actions.push({keys,label,section:t('Current note','Ghi chú hiện tại'),note:true,run:()=>{}});
+    if(!term) {
+      const recent=recentKeys().flatMap(key=>actions.filter(c=>c.keys===key));
+      return [...recent.map(c=>({...c,section:t('Recent','Gần đây')})),...actions.filter(c=>!recent.includes(c))];
+    }
+    const exact=actions.find(c=>c.keys.split(' ').includes(first));
+    if(exact) {
+      const key=exact.keys.split(' ')[0];
+      if(key==='math') return [exact];
+      if(key==='table') {
+        const grid={...exact,label:t('Choose table size','Chọn kích thước bảng'),run:chooseTable};
+        if(!arg) return [exact,grid];
+        const dims=/^([1-9]\d?)\s*[x×]\s*([1-9]\d?)$/i.exec(arg);
+        if(!dims) return [];
+        const rows=Number(dims[1]),cols=Number(dims[2]);
+        return [{...exact,label:exact.label+' · '+rows+' × '+cols,
+          run:()=>editor.chain().focus().insertTable({rows,cols,withHeaderRow:true}).run()},grid];
+      }
+      if(exact.note && (arg || q.raw.endsWith(' '))) return targets(exact,arg);
+    }
+    return actions.filter(c=>Number.isFinite(score(c,term))).sort((a,b)=>score(a,term)-score(b,term));
   };
-  const live = useRef({matches,index,select});
-  live.current={matches,index,select};
-  useEffect(()=>list.current?.querySelector('.current')?.scrollIntoView({block:'nearest'}),[index]);
+  function targets(action:SlashAction,arg:string):SlashAction[] {
+    return (tools.noteActions?.(action.keys.split(' ')[0],arg)??[]).map(item=>({
+      ...item, keys:action.keys, section:action.label, note:true, target:true,
+    }));
+  }
+  const matches=query ? choices ?? matchesFor(query) : [];
+  const select=async(item:SlashAction)=>{
+    if(!query || editor.view.composing || busy.current) return;
+    const {from,to,raw}=query;
+    const {doc}=editor.state;
+    if(doc.textBetween(from,to)!=='/'+raw) return;
+    const name=item.keys.split(' ')[0];
+    if(item.note && !item.target) {
+      const values=targets(item,'');
+      if(!values.length) {
+        if(name==='due') editor.commands.insertContentAt({from,to},'/due ');
+        else tools.warn(t('No matching tag','Không có thẻ phù hợp'));
+        return;
+      }
+      if(values.length>1 || name==='tag' || name==='status') { setChoices(values);setIndex(0);return; }
+      item=values[0];
+    }
+    busy.current=true;
+    setQuery(undefined);
+    try {
+      if(item.note) {
+        if(!await item.run() || editor.isDestroyed || editor.state.doc!==doc) return;
+        editor.chain().focus().deleteRange({from,to}).run();
+      } else if(item.applyBlock) {
+        // Validate first, then replace the trigger and change the block in one transaction.
+        if(!item.applyBlock(editor.can().chain().deleteRange({from,to}))) return;
+        item.applyBlock(editor.chain().focus().deleteRange({from,to}));
+      } else {
+        // Preserve the literal command until the picker or insertion replaces its selection.
+        editor.commands.setTextSelection({from,to});
+        if(name==='math') openMath(editor,{source:raw.replace(/^\S+\s*/,'')});
+        else if(await item.run()===false) return;
+      }
+      try { localStorage.setItem(recentKey,JSON.stringify([item.keys,...recentKeys().filter(k=>k!==item.keys)].slice(0,5))); } catch { /* optional */ }
+    } catch(e) { tools.warn(String(e)); }
+    finally { busy.current=false; }
+  };
+  const live=useRef({matches,index,select,query});
+  live.current={matches,index,select,query};
+  useEffect(() => {
+    list.current?.querySelector('.current')?.scrollIntoView({block:'nearest'});
+  }, [index, choices]);
   useEffect(()=>{
     const dom=editor.view.dom;
-    const close=()=>setQuery(undefined);
+    const close=()=>{setQuery(undefined);setChoices(undefined)};
     const update=()=>{
-      if (editor.isDestroyed || editor.view.composing) return;
+      if(editor.isDestroyed || editor.view.composing || busy.current) return close();
       const {empty,$from,from}=editor.state.selection;
-      if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code || $from.parentOffset>40) return close();
-      const prefix=$from.parent.textBetween(0,$from.parentOffset,'','\ufffc');
-      if (!/^\/[\p{L}\p{M}\d -]*$/u.test(prefix)) return close();
-      setQuery({...anchor(editor,320),from:from-prefix.length,to:from,term:normalizeSearch(prefix.slice(1))});
+      if(!empty || !$from.parent.isTextblock || $from.parent.type.spec.code || editor.isActive('code') || editor.isActive('link')) return close();
+      const prefix=$from.parent.textBetween(0,$from.parentOffset,'\n','\ufffc');
+      const m=/(?:^|\s)\/([^\n\ufffc]*)$/u.exec(prefix);
+      if(!m || (!/^(math|toan)\s/i.test(m[1]) && /[\\/:]/.test(m[1]))) return close();
+      const raw=m[1];
+      setChoices(undefined);
+      setQuery({...anchor(editor,320),from:from-raw.length-1,to:from,raw,start:prefix.length===raw.length+1});
       setIndex(0);
     };
     const key=(e:KeyboardEvent)=>{
-      const {matches,index,select}=live.current;
-      if (!matches.length || e.isComposing || e.keyCode===229 || editor.view.composing) return;
-      if (!['Escape','Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
+      const {matches,index,select,query}=live.current;
+      if(!query || !matches.length || e.isComposing || e.keyCode===229 || editor.view.composing) return;
+      if(!['Escape','Enter','Tab','ArrowDown','ArrowUp'].includes(e.key)) return;
       e.stopImmediatePropagation(); e.preventDefault();
-      if (e.key==='Escape') close();
-      else if (e.key==='Enter') select(matches[index] ?? matches[0]);
-      else setIndex((index+(e.key==='ArrowDown'?1:-1)+matches.length)%matches.length);
+      const item=matches[index] ?? matches[0];
+      if(e.key==='Escape') close();
+      else if(e.key==='Enter') void select(item);
+      else if(e.key==='Tab') {
+        const {from,to,raw}=query;
+        const rest=raw.includes(' ')?raw.slice(raw.indexOf(' ')):'';
+        editor.commands.insertContentAt({from,to},'/'+item.keys.split(' ')[0]+rest);
+      } else setIndex((index+(e.key==='ArrowDown'?1:-1)+matches.length)%matches.length);
     };
     const parent=dom.closest('.editor-page-scroll');
     editor.on('update',update).on('selectionUpdate',update).on('blur',close);
     const composed=()=>requestAnimationFrame(update);
+    dom.addEventListener('compositionstart',close);
     dom.addEventListener('compositionend',composed);
     dom.addEventListener('keydown',key,true);
     parent?.addEventListener('scroll',close);
     return ()=>{
       editor.off('update',update).off('selectionUpdate',update).off('blur',close);
+      dom.removeEventListener('compositionstart',close);
       dom.removeEventListener('compositionend',composed);
       dom.removeEventListener('keydown',key,true);
       parent?.removeEventListener('scroll',close);
     };
   },[editor]);
-  if (!query || !matches.length) return null;
+  if(!query || !matches.length) return null;
   return <div className="writing-popover suggestions slash" role="listbox" aria-label={t('Insert','Chèn')}
     ref={list} style={{left:query.left,top:query.top}} onMouseDown={e=>e.preventDefault()}>
-    {matches.map((c,i)=><button role="option" aria-selected={i===index} className={i===index?'current':''}
-      key={c.keys} onClick={()=>select(c)}><span>{c.label}</span><kbd>/{c.keys.split(' ')[0]}</kbd></button>)}
+    {matches.map((c,i)=><div key={c.keys+i}>
+      {(!query.raw || choices) && matches[i-1]?.section!==c.section && <div className="section-title">{c.section}</div>}
+      <button role="option" aria-selected={i===index} className={i===index?'current':''}
+        style={{width:'100%'}} onClick={()=>void select(c)}><span>{c.label}</span><kbd>/{c.keys.split(' ')[0]}</kbd></button>
+    </div>)}
   </div>;
 }

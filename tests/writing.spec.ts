@@ -63,7 +63,7 @@ test('New note here respects the target folder and never reuses an archived blan
 });
 
 test('click a tag below the title to replace just that tag and keep the note open', async ({ page }) => {
-  const chips = page.locator('.note-tags button:not([aria-label])');
+  const chips = page.locator('.note-tags [data-hint-tag]:not([data-hint-tag^="builtin:"])');
   const original = await title(page).innerText();
   for (const name of ['Todo', 'Project', 'Done']) {
     await page.locator('.editor-meta').getByLabel('Assign tags').click();
@@ -152,7 +152,8 @@ test('tag assignment, batch selection, edit, filters and deletion retain notes',
   await page.getByLabel('Tag name').fill('Xong');
   await button(page, 'Green').click();
   await button(page, 'Save').click();
-  await page.locator('.tag-list').getByText('Uncategorized').click();
+  await expect(page.getByText('Uncategorized')).toHaveCount(0);
+  await page.locator('.tag-list [data-hint-tag="builtin:draft"]').click();
   await expect(cards).toHaveCount(2);
   await page.locator('.tag-list').getByText('Xong').click({ button: 'right' });
   await action(page, 'Delete tag');

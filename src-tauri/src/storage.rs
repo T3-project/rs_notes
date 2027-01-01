@@ -12,6 +12,7 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 mod groups;
+mod progress;
 mod query;
 pub mod transfer;
 mod workspace;
@@ -77,7 +78,7 @@ impl Library {
                 open(&self.path, false)?
             };
             check_header(&db, "library")?;
-            if !new && !workspace::exists(&db)? {
+            if !new && (!workspace::exists(&db)? || !progress::exists(&db)?) {
                 let prior = self
                     .path
                     .with_file_name(format!("before-workspace-{}.notesbackup", uuid()));
@@ -143,6 +144,10 @@ pub struct Note {
     tag_ids: Vec<String>,
     #[serde(default)]
     deadlines: HashMap<String, groups::Deadline>,
+    #[serde(default)]
+    timers: HashMap<String, Value>,
+    #[serde(default)]
+    sprints: HashMap<String, i64>,
     #[serde(default)]
     revision: i64,
     #[serde(default)]
@@ -399,6 +404,7 @@ fn save(c: &Connection, n: &Note, insert: bool) -> Result<i64> {
             )?;
         }
         groups::insert(c, n)?;
+        progress::normalize(c, Some(&n.id))?;
         1
     } else {
         if c.execute("UPDATE notes SET title=?,folded=?,preview=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND archived IS NULL",params![n.title,folded(&n.title),preview,n.updated_at,n.id,n.revision])?!=1 {return Err("Stale, archived or missing note".into())}
@@ -593,6 +599,14 @@ fn catalog(c: &Connection, r: &Value) -> Result<()> {
             }
         }
         "removeTag" => {
+            if id.starts_with("builtin:") {
+                return Err("Protected tag".into());
+            }
+            if c.prepare_cached("SELECT 1 FROM note_sessions WHERE tag=? AND ended IS NULL")?
+                .exists([id])?
+            {
+                return Err("Stop the timer first".into());
+            }
             c.execute("DELETE FROM tags WHERE id=?", [id])?;
             groups::prune(c)?;
         }
@@ -657,6 +671,8 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
                     params![r["value"].as_bool(), id],
                 )?;
             }
+            "advance" | "resetSprints" => progress::advance(c, &id, r)?,
+            "timer" => progress::timer(c, &id, r)?,
             "assign" | "tag" => groups::assign(c, &id, r)?,
             "delete" => {
                 let mut stmt = c.prepare_cached("SELECT asset FROM note_assets WHERE note=?")?;
@@ -676,6 +692,7 @@ fn batch(c: &Connection, r: &Value) -> Result<Value> {
 pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
     let op = string(&r["op"])?;
     match op {
+        "history" => return progress::history(c, &r),
         "templates" => return workspace::templates(c),
         "templateContent" => {
             let id = string(&r["id"])?;
@@ -851,6 +868,9 @@ pub fn command(c: &mut Connection, r: Value) -> Result<Value> {
         }
         "folder" | "removeFolder" | "tag" | "removeTag" => {
             catalog(&tx, &r)?;
+            if matches!(op, "tag" | "removeTag") {
+                progress::repair(&tx)?;
+            }
             if op == "tag" && r["ids"].is_array() {
                 batch(&tx, &r)?;
             }

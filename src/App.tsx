@@ -26,8 +26,8 @@ import { insertDiagram, pickFile } from './lib/extra-nodes';
 import './workspace.css';
 import { version as appVersion } from '../package.json';
 import { defaultTagColor, tagPalette, tagSwatch } from './lib/palette';
-import { assignTag, groupKey, nextState, toggleFilter } from './lib/tag-groups';
-import { DeadlineForm, GroupFields, readPolicy, TagChip } from './components/TagControls';
+import { durationMs, builtin, assignTag, groupKey, nextState, toggleFilter } from './lib/tag-groups';
+import { TimePanel, GroupFields, readPolicy, TagChip } from './components/TagControls';
 import { groupTags, TagBrowser, TagSections, tagIcons, KindIcon } from './components/TagGroups';
 import { LibraryTooltip } from './components/LibraryTooltip';
 import { TagPicker } from './components/TagPicker';
@@ -59,7 +59,7 @@ import {
   List,
   ArrowLeftRight,
   Columns3,
-  PanelRight,
+  PanelRight, PanelRightOpen, PanelRightClose, PanelLeftOpen, PanelLeftClose,
   Tags,
   Pencil,
   ChevronDown,
@@ -118,7 +118,7 @@ import { addStarter, initial, native, request, exchange, queryIds, QUICK, getNot
 import { normalizeSearch, newNote, creationTime, type Filters, type SortOrder } from './lib/model';
 import { tagRows, type ListPosition } from './lib/card-layout';
 import { useLibrary } from './lib/use-library';
-import { useNoteDrag } from './lib/use-note-drag';
+import { useNoteDrag, useTagDrag } from './lib/use-note-drag';
 import type { NoteSummary as Note, Folder as FolderData, Tag, Deadline, View, BatchOperation, Move } from './types';
 import type { PrintOptions } from './components/ExportPanel';
 import './library.css';
@@ -143,6 +143,7 @@ type Modal =
   | { type: 'deleteFolder'; id: string }
   | TagDraft
   | { type: 'deadline'; previous?: TagDraft; tag: Tag; value?: Deadline; request: { op: string; ids: string[]; [key: string]: unknown } }
+  | { type:'resetSprints'; note:string; tag:Tag }
   | { type: 'removeTag'; tag: Tag }
   | { type: 'restore' | 'settings' }
   | { type: 'folder'; description?:string; id?: string; name: string; icon: FolderIconId; iconOnly: boolean }
@@ -160,6 +161,7 @@ function getPreferences(): {
   accent: string;
   theme: 'dark' | 'light';
   folders: boolean;
+  tagsOpen: boolean;
   zoom: number;
   panelOrder: PanelOrder;
   columnWidths: ColumnWidths;
@@ -175,6 +177,7 @@ function getPreferences(): {
             ? 'dark'
             : 'light',
       folders: p.folders !== false,
+      tagsOpen: p.tagsOpen !== false,
       zoom: normalizeZoom(p.zoom),
       panelOrder: readPanelOrder(p.panelOrder),
       columnWidths: normalizeColumnWidths(p.columnWidths),
@@ -184,6 +187,7 @@ function getPreferences(): {
       accent: 'pleiades',
       theme: 'dark',
       folders: true,
+      tagsOpen: true,
       zoom: 1,
       panelOrder: 'folder-list-editor-tags',
       columnWidths: { ...DEFAULT_COLUMN_WIDTHS },
@@ -336,11 +340,14 @@ function NotesWorkspace({
   const [statsEditor, setStatsEditor] = useState<Editor | null>(null);
   const pendingCursor = useRef<{ id: string; pos?: number } | null>(null);
   const [foldersOpen, setFoldersOpen] = useState(preferences.folders);
+  const [tagsOpen, setTagsOpen] = useState(preferences.tagsOpen);
+  const [compactTagsOpen, setCompactTagsOpen] = useState(false);
   const [panelOrder, setPanelOrder] = useState(preferences.panelOrder);
   const [columnWidths, setColumnWidths] = useState(preferences.columnWidths);
   const [shell, setShell] = useState<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: document.documentElement.clientWidth,
+    innerWidth: document.documentElement.clientWidth,
     height: document.documentElement.clientHeight,
   }));
   const [focus, setFocus] = useState(startup.has('note'));
@@ -396,9 +403,11 @@ function NotesWorkspace({
     const frame = shell.closest<HTMLElement>('.window-frame') ?? shell;
     const measure = () => {
       const width = frame.offsetWidth;
+      const innerWidth = shell.clientWidth;
       const height = shell.clientHeight;
       setViewport((previous) =>
-        previous.width === width && previous.height === height ? previous : { width, height }
+        previous.width === width && previous.innerWidth === innerWidth && previous.height === height
+          ? previous : { width, innerWidth, height }
       );
     };
     measure();
@@ -423,11 +432,12 @@ function NotesWorkspace({
     if (!narrow) setListRequested(false);
   }, [narrow]);
   const automatic = automaticWidths(viewport.width);
-  const layout = fitColumnWidths(viewport.width, columnWidths, { foldersOpen, focus: hideNavigation });
+  const columns = { foldersOpen, innerWidth: viewport.innerWidth, tagsOpen: browseFolders ? compactTagsOpen : tagsOpen };
+  const layout = fitColumnWidths(viewport.width, columnWidths, { ...columns, focus: hideNavigation });
   // Off-screen panels retain their fitted widths so closing a clamped column
   // starts at the same position it had while visible.
   const listLayout = hideNavigation
-    ? fitColumnWidths(viewport.width, columnWidths, { foldersOpen, focus: false })
+    ? fitColumnWidths(viewport.width, columnWidths, { ...columns, focus: false })
     : layout;
   const showFolders = listLayout.foldersFull;
   const showNotes = layout.notesVisible || listOnly;
@@ -656,6 +666,10 @@ function NotesWorkspace({
     if (message.includes('Multiple states in one group')) {
       onWindowError(t('Keep just one tag from this group on each note before switching to Dynamic.',
         'Hãy giữ tối đa một thẻ của nhóm trên mỗi ghi chú trước khi đổi sang Dynamic.'));
+    } else if (message.includes('A timer still uses this group')) {
+      onWindowError(t('This group still has timer history.', 'Nhóm này vẫn còn lịch sử đếm giờ.'));
+    } else if (message.includes('Stop the timer first')) {
+      onWindowError(t('Stop the timer first.', 'Hãy dừng đồng hồ trước.'));
     } else if (message.includes('A deadline still uses this group')) {
       onWindowError(t('Remove deadlines or unlink their completion states before changing this group.',
         'Hãy gỡ hạn hoặc bỏ liên kết trạng thái hoàn thành trước khi đổi nhóm này.'));
@@ -679,6 +693,7 @@ function NotesWorkspace({
       theme,
       accent,
       folders: foldersOpen,
+      tagsOpen,
       starterAdded,
       folderIcons,
       panelOrder,
@@ -719,6 +734,7 @@ function NotesWorkspace({
     theme,
     accent,
     foldersOpen,
+    tagsOpen,
     folderIcons,
     panelOrder,
     columnWidths,
@@ -791,6 +807,7 @@ function NotesWorkspace({
       if (value.zoom) setZoom(value.zoom);
       if ('print' in value) setPrint(value.print);
       if ('folders' in value) setFoldersOpen(value.folders);
+      if ('tagsOpen' in value) setTagsOpen(value.tagsOpen);
     } else {
       if (['saveTemplate', 'deleteTemplate', 'toTemplate','toNote','removeTag','removeFolder', 'import'].includes(op)) void refreshTemplates();
       if (!detached && op !== 'saveTemplate' && op !== 'deleteTemplate') reload(true);
@@ -882,7 +899,7 @@ function NotesWorkspace({
     reveal();
   }
   function toggleTag(id: string) {
-    changeView(view === 'untagged' || templateView ? 'all' : view, { ...filters, tags: toggleFilter(filters.tags, workspace.tagGroups, id) }, query);
+    changeView(templateView ? 'all' : view, { ...filters, tags: toggleFilter(filters.tags, workspace.tagGroups, id) }, query);
   }
   const mutate = (r: BatchOperation | { op: string; [key: string]: unknown }, done?: (data: any) => void) =>
     void run(async () => {
@@ -891,7 +908,7 @@ function NotesWorkspace({
       if (modal?.type === 'deadline' || modal?.type === 'tag') closePopup();
       setModal(null);
       if (r.op === 'removeFolder' || r.op === 'removeTag') await refreshTemplates();
-      reload(r.op === 'pin' || r.op === 'assign' || r.op === 'tag');
+      reload(['pin','assign','tag','timer','advance','resetSprints'].includes(r.op));
       if (r.op === 'archive' || r.op === 'delete' || r.op === 'removeFolder') {
         setTimeout(() => {
           if (!queue.dragging && !queue.pending) void request({ op: 'idle' }).catch(report);
@@ -1019,6 +1036,15 @@ function NotesWorkspace({
       setModal({ type: 'deadline', tag, value: note?.deadlines?.[tag.id], request });
     } else mutate(request);
   };
+  const dragTag = useTagDrag(queue, (id, tag) => {
+    if (current?.template && current.id === id) {
+      changeTags(new Set([id]), undefined, tag);
+    } else {
+      // Drop on just this note, even when several cards are selected.
+      // A time tag starts without a deadline until its chip is configured.
+      mutate({ op: 'assign', ids: [id], add: tag });
+    }
+  });
   const patchNotes = (keys: Set<string>, patch: { pinned: boolean }) =>
     mutate({ op: 'pin', ids: [...keys], value: patch.pinned });
   const restoreNotes = (keys: Set<string>) =>
@@ -1300,9 +1326,9 @@ function NotesWorkspace({
       const policy=workspace.tagGroups?.find(p=>p.key===key);
       const kind=(cmd.type??policy?.kind??'static') as import('./types').TagKind;
       const draft={id:'',name,description:desc,group:groupName(group),...defaultTagColor(tags.length)};
-      if(!name || name.length>64 || tags.some(tag=>groupKey(tag.name)===groupKey(name)) || (!key && kind!=='static'))
+      if(!name || name.length>64 || tags.some(tag=>!builtin(tag.id) && groupKey(tag.name)===groupKey(name)) || (!key && kind!=='static'))
         return setModal({type:'tag',draft,kind,newGroup:group&&!tagGroups.some(g=>groupKey(g.name)===key)?group:kind!=='static'&&!key?'':undefined});
-      return mutate({op:'tag',...draft,id,description:desc??'',policy:{key,kind,cycle:policy?.cycle??false,order:[...(policy?.order??[]),id]}});
+      return mutate({op:'tag',...draft,id,description:desc??'',policy:{...policy,key,kind,cycle:kind==='dynamic' && !!policy?.cycle,order:[...(policy?.order??[]),id]}});
     }
     const dest=cmd.folder?.id??currentFolder;
     if(cmd.template)return useTemplate(cmd.template,dest,name);
@@ -1423,7 +1449,7 @@ function NotesWorkspace({
   ];
   const tags = workspace.tags;
   const tagSections = useMemo(() => groupTags(tags, workspace.tagGroups), [tags, workspace.tagGroups, language]);
-  const tagGroups = tagSections.filter((section) => section.name);
+  const tagGroups = tagSections.filter(section => section.name && !builtin(section.tags[0].id));
   const groupName = (name?: string | null) =>
     tagGroups.find((section) => groupKey(section.name) === groupKey(name))?.name ?? name?.trim().normalize();
   const tagDraft = modal?.type === 'tag' ? modal : modal?.type === 'deadline' ? modal.previous : undefined;
@@ -1437,7 +1463,7 @@ function NotesWorkspace({
         : {
             id: '',
             name,
-            group: replace ? groupName(tagIndex.get(replace)?.tag?.group) : null,
+            group: replace && !builtin(replace) ? groupName(tagIndex.get(replace)?.tag?.group) : null,
             ...defaultTagColor(tags.length),
           },
       targets,
@@ -1445,7 +1471,7 @@ function NotesWorkspace({
     });
   };
 
-  const manageTag = (tag: Tag): Action[] => [
+  const manageTag = (tag: Tag): Action[] => builtin(tag.id) ? [] : [
     { label: t('Edit tag', 'Sửa thẻ'), icon: Pencil, run: () => editTag(tag) },
     {
       label: t('Delete tag', 'Xoá thẻ'),
@@ -1477,7 +1503,7 @@ function NotesWorkspace({
   ];
   const tagMenuItem = (tag: Tag) => ({
     tagGroup: tag.group ?? undefined,
-    label: tag.name,
+    label: builtin(tag.id) ? tag.group+' · '+tag.name : tag.name,
     tagId: tag.id,
     icon: tagIcons[tagIndex.get(tag.id)?.kind ?? 'static'],
     color: tagSwatch(tag).tone,
@@ -1493,6 +1519,7 @@ function NotesWorkspace({
     const choice = (other: Tag): Action | undefined => {
       const checked = note.tagIds.includes(other.id);
       if (other.id === tag.id || (checked && !includeAssigned)) return;
+      if(builtin(other.id) && !builtin(tag.id)) return;
       return { ...tagMenuItem(other), checked, run: () => changeTags(keys, tag.id, other.id) };
     };
     const quick = tag.group && !includeAssigned;
@@ -1532,6 +1559,9 @@ function NotesWorkspace({
         icon: Pencil,
         run: () => changeTags(keys, undefined, tag.id),
       }] : []),
+      ...(tagIndex.get(tag.id)?.group?.countSprints ? [{
+        label:t('Reset Sprint Count','Đặt lại Sprint Count'),run:()=>setModal({type:'resetSprints',tag,note:note.id})
+      }]:[]),
       { label: t('Remove from note', 'Gỡ khỏi ghi chú'), icon: X, run: () => changeTags(keys, tag.id) },
       ...manageTag(tag),
     ];
@@ -1555,10 +1585,11 @@ function NotesWorkspace({
     }}
     create={name=>editTag(undefined,pickerKeys,undefined,name)}/>;
   const deadline = modal?.type === 'deadline' ? modal : undefined;
+  const timedNote=deadline && deadline.request.ids.length===1 ? (selected?.id===deadline.request.ids[0] ? selected : notes.find(n=>n.id===deadline.request.ids[0])) : undefined;
   const tagPanel = (deadline || tagDraft) && (
     <InlinePanel floating={!pickerKeys} anchor={popup?.trigger} close={closePanel}
       back={deadline?.previous ? () => setModal(deadline.previous!) : pickerKeys ? () => setModal(null) : undefined}
-      title={deadline ? t('Set deadline', 'Đặt hạn') + ' · ' + deadline.tag.name
+      title={deadline ? t('Time', 'Thời gian') + (builtin(deadline.tag.id) ? '' : ' · ' + deadline.tag.name)
         : tagDraft?.draft.id ? t('Edit tag', 'Sửa thẻ') : t('New tag', 'Thẻ mới')}>
       {tagDraft && (
             <form hidden={!!deadline}
@@ -1568,7 +1599,7 @@ function NotesWorkspace({
                 const name = tagDraft.draft.name.trim();
                 if (
                   !name ||
-                  tags.some((x) => x.id !== tagDraft.draft.id && x.name.toLowerCase() === name.toLowerCase())
+                  tags.some((x) => !builtin(x.id) && x.id !== tagDraft.draft.id && x.name.toLowerCase() === name.toLowerCase())
                 ) {
                   setFieldError({ field: 'tag', message: t('Choose a unique tag name', 'Hãy đặt tên thẻ chưa sử dụng') });
                   return;
@@ -1670,7 +1701,14 @@ function NotesWorkspace({
               </div>
             </form>
       )}
-      {deadline && <DeadlineForm value={deadline.value} count={deadline.request.ids.length} cancel={closePanel}
+      {deadline && <TimePanel key={deadline.tag.id} tag={deadline.tag} noteId={deadline.request.ids[0]}
+        timer={timedNote?.timers?.[deadline.tag.id]} attached={!!timedNote?.tagIds.includes(deadline.tag.id)}
+        change={(action,options)=>{
+          if(action==='unlimited') mutate({...deadline.request,unlimited:true});
+          else if(action==='start' && !timedNote?.tagIds.includes(deadline.tag.id)) mutate({...deadline.request,startTimer:true});
+          else mutate({op:'timer',ids:deadline.request.ids,tag:deadline.tag.id,action,...options});
+        }}
+        value={deadline.value} count={deadline.request.ids.length} cancel={closePanel}
         states={tagSections.flatMap(section => section.tags).filter(tag => tagIndex.get(tag.id)?.kind === 'dynamic')}
         save={value => mutate({ ...deadline.request, deadline: value })} />}
     </InlinePanel>
@@ -1681,7 +1719,8 @@ function NotesWorkspace({
     return (
       <TagChip key={tag.id} tag={tag} onCard={onCard} archived={!!note.archivedAt}
         kind={group?.kind} deadline={note.deadlines?.[tag.id]} next={next ? tagIndex.get(next)?.tag : undefined}
-        advance={() => changeTags(new Set([note.id]), tag.id, next)}
+        timer={note.timers?.[tag.id]} rounds={group?.cycle && group.countSprints ? note.sprints?.[group.key]??0 : undefined}
+        advance={() => mutate({op:'advance',ids:[note.id],tag:tag.id})}
         click={(e) => {
           if (note.archivedAt) return changeView('all', { tags: [tag.id] });
           if (group?.kind === 'temporal') {
@@ -1709,8 +1748,10 @@ function NotesWorkspace({
   });
   const cardDetails = (note: Note) => {
     const grouped = tagRows(note.tagIds, tagIndex);
+    // Keep user labels and active clocks visible before unused defaults in compact summaries.
+    const fallback=(tag:Tag)=>Number(builtin(tag.id) && !note.timers?.[tag.id] && !note.deadlines?.[tag.id] && tag.id!=='builtin:done');
     const lines = display.allRows || !grouped.length ? grouped :
-      [{ kind: 'summary', tags: grouped.flatMap(row => row.tags) }];
+      [{ kind: 'summary', tags: grouped.flatMap(row => row.tags).sort((a,b)=>fallback(a)-fallback(b)) }];
     const keys = ids.has(note.id) ? ids : new Set([note.id]);
     const label = t('Tags for', 'Thẻ của') + ' ' + (note.title || t('New note', 'Ghi chú mới'));
     const open = (e: React.MouseEvent<HTMLElement>) => assignTags(e, keys);
@@ -1828,9 +1869,8 @@ function NotesWorkspace({
     );
     openActions(event, group ? countLabel : note.title || t('New note', 'Ghi chú mới'), actions);
   };
-  const { live: liveCount, pinned: pinnedCount, archived: archiveCount, untagged: noTags } = workspace;
+  const { live: liveCount, pinned: pinnedCount, archived: archiveCount } = workspace;
   const folder = view.startsWith('folder:') ? workspace.folders.find((f) => f.id === view.slice(7)) : null;
-  const untagged = t('Uncategorized', 'Chưa phân loại');
   const hasAdvancedFilters = filters.expression ||
     filters.deadline ||
     filters.pinned ||
@@ -1841,7 +1881,7 @@ function NotesWorkspace({
     filters.updatedFrom ||
     filters.updatedTo;
   const viewName =
-    session ? t('Search results','Kết quả tìm kiếm') : view === 'untagged' ? untagged
+    session ? t('Search results','Kết quả tìm kiếm')
     : view === 'all' ? t('All notes', 'Tất cả ghi chú')
     : view === 'pinned' ? t('Pinned', 'Đã ghim')
     : view === 'archive' ? t('Archive', 'Kho lưu trữ')
@@ -2033,6 +2073,11 @@ function NotesWorkspace({
         ? t('Saving…', 'Đang lưu…')
         : t('Unsaved', 'Chưa lưu');
 
+  const TagPanelIcon = panels.tagsRight
+    ? layout.tagsVisible ? PanelRightClose : PanelRightOpen
+    : layout.tagsVisible ? PanelLeftClose : PanelLeftOpen;
+  const tagToggleLabel = layout.tagsVisible ? t('Hide tags panel', 'Ẩn cột thẻ') : t('Show tags panel', 'Hiện cột thẻ');
+  const toggleTags = browseFolders ? setCompactTagsOpen : setTagsOpen;
   const folderButton = !focus && (
     <div className="menu-anchor" data-browse data-menu-anchor>
       <IconButton
@@ -2091,10 +2136,6 @@ function NotesWorkspace({
             </button>
           ))}
           <hr />
-          <button role="menuitem" onClick={() => changeView(view === 'untagged' || templateView ? 'all' : 'untagged')}>
-            <Tags size={16} />
-            {untagged}
-          </button>
           <TagSections sections={tagSections}>
             {(tag) => (
               <button
@@ -2792,6 +2833,7 @@ function NotesWorkspace({
                       note && (
                         <section
                           className="note-group"
+                          data-tag-target={note.archivedAt ? undefined : note.id}
                           key={note.id}
                           style={{
                             position: 'absolute',
@@ -2896,6 +2938,7 @@ function NotesWorkspace({
 
         <main
           className="editor-panel"
+          data-tag-target={current && !current.archivedAt && !listOnly ? current.id : undefined}
           inert={listOnly}
           {...panels.attributes('editor')}
           style={{ order: panels.order('editor') }}
@@ -2958,6 +3001,41 @@ function NotesWorkspace({
                 )}
                 tools={{
                   notes,templates,
+                  noteActions:current.template ? undefined : (name,arg)=>{
+                    const actions=(label:string, op:string, data:Record<string,unknown>)=>({
+                      label,run:async()=>{
+                        let success=false;
+                        await run(async()=>{
+                          await request({op,ids:[current.id],...data});
+                          success=true;
+                        });
+                        if(success) setTimeout(()=>reload(true),0);
+                        return success;
+                      }
+                    });
+                    const needle=normalizeSearch(arg);
+                    const label=(tag:Tag)=>[tag.group,tag.name].filter(Boolean).join(' · ');
+                    if(name==='tag'||name==='status') return tags.filter(tag=>
+                      (name==='tag'||tagIndex.get(tag.id)?.kind==='dynamic') &&
+                      normalizeSearch(label(tag)).includes(needle) && !current.tagIds.includes(tag.id)
+                    ).map(tag=>actions(label(tag),'assign',{add:tag.id}));
+                    const items=current.tagIds.flatMap(id=>tagIndex.get(id)??[]);
+                    if(name==='next') return items.flatMap(({tag,group})=>{
+                      const next=nextState(group,tag.id);
+                      return next?[actions(label(tag)+' → '+tagIndex.get(next)?.tag.name,'advance',{tag:tag.id})]:[];
+                    });
+                    return items.filter(item=>item.kind==='temporal').flatMap(({tag})=>{
+                      const timer=current.timers?.[tag.id];
+                      const running=timer?.ended===null;
+                      if(name==='due') {
+                        const delta=durationMs(arg);
+                        if(!delta || running || Date.now()+delta>253402300799999) return [];
+                        return [actions(label(tag)+' · '+arg,'assign',{add:tag.id,deadline:{...current.deadlines?.[tag.id],mode:'countdown',dueAt:Date.now()+delta,completedAt:null}})];
+                      }
+                      if((name==='start')===running) return [];
+                      return [actions(label(tag)+(arg?' · '+arg:''),'timer',{tag:tag.id,action:name==='milestone'?'mark':name,started:timer?.started,name:arg})];
+                    });
+                  },
                   folders: folderNames,
                   warn: onWindowError,
                   menu: openActions,
@@ -3070,7 +3148,6 @@ function NotesWorkspace({
               { label: t('Add tag', 'Thêm thẻ'), icon: Plus, run: () => editTag() },
               { label: t('Clear tag filters', 'Bỏ lọc thẻ'), disabled: !filters.tags.length,
                 run: () => changeView(view, { ...filters, tags: [] }, query) },
-              { label: untagged, icon: Tags, run: () => changeView('untagged') },
             ]);
           }}
         >
@@ -3079,17 +3156,6 @@ function NotesWorkspace({
               add={<IconButton label={t('Add tag', 'Thêm thẻ')} onClick={() => editTag()}>
                 <Plus size={17} />
               </IconButton>}
-              uncategorized={
-                <button
-                  className="nav-item"
-                  aria-current={view === 'untagged' ? 'page' : undefined}
-                  onClick={() => changeView(view === 'untagged' || templateView ? 'all' : 'untagged')}
-                >
-                  <Tags size={16} />
-                  <span data-hint-text={untagged}>{untagged}</span>
-                  <small>{noTags}</small>
-                </button>
-              }
             >
               {(tag) => (
                 <div
@@ -3101,6 +3167,7 @@ function NotesWorkspace({
                     className="nav-item"
                     aria-pressed={filters.tags.includes(tag.id)}
                     data-hint-tag={tag.id}
+                    onPointerDown={e => dragTag(e, tag)}
                     onClick={() => toggleTag(tag.id)}
                   >
                     <KindIcon kind={tagIndex.get(tag.id)?.kind} tag={tag} />
@@ -3154,6 +3221,13 @@ function NotesWorkspace({
             </Dialog>
           )}
         </Suspense>
+        {modal?.type==='resetSprints' && <Dialog title={t('Reset Sprint Count?','Đặt lại Sprint Count?')} onClose={()=>setModal(null)}>
+          <p>{modal.tag.group} · {t('This note only','Chỉ ghi chú này')}</p>
+          <div className="dialog-actions">
+            <Button onClick={()=>setModal(null)}>{t('Cancel','Hủy')}</Button>
+            <Button onClick={()=>mutate({op:'resetSprints',ids:[modal.note],tag:modal.tag.id})}>{t('Reset','Đặt lại')}</Button>
+          </div>
+        </Dialog>}
         {modal?.type === 'removeTag' && (
           <Dialog
             title={t('Delete tag', 'Xoá thẻ') + ' “' + modal.tag.name + '”'}
@@ -3585,6 +3659,14 @@ function NotesWorkspace({
       </span>
           {notification}
           {statsEditor && !focus && <DocumentStats editor={statsEditor} />}
+          {layout.notesVisible && !focus && !detached && (
+            <button type="button" className="tags-toggle" data-edge={panels.tagsRight ? 'right' : 'left'}
+              aria-expanded={layout.tagsVisible} aria-controls="tags-panel"
+              aria-label={tagToggleLabel} data-hint-text={tagToggleLabel}
+              onClick={() => toggleTags(open => !open)}>
+              <TagPanelIcon size={16} aria-hidden="true" />
+            </button>
+          )}
         </footer>
         <LibraryTooltip library={workspace} />
       </div>

@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { createPortal } from 'react-dom';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { MathRequest } from '../lib/math-nodes';
+import { Plugin, PluginKey, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Editor } from '@tiptap/core';
 import { Sigma, X } from 'lucide-react';
@@ -54,15 +57,23 @@ const snippets = [
   ['Cases', 'Hệ phương trình', '{⋯', '\\begin{cases}x+y=2 \\\\ x-y=0\\end{cases}', 'x+y=2'],
 ] as const;
 
-export default function MathDialog({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+const key = new PluginKey('inline-math');
+export default function MathDialog({ editor, request, onClose }: { editor: Editor; request: MathRequest; onClose: () => void }) {
+  const [host] = useState(() => {
+    const el = document.createElement('div');
+    el.className = 'math-widget';
+    el.contentEditable = 'false';
+    return el;
+  });
   const field = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const [initial] = useState(() => ({ node: selectedFormula(editor), state: editor.state }));
   const editing = !!initial.node;
-  const [formula, setFormula] = useState(editing);
+  const [formula, setFormula] = useState(!initial.state.selection.$from.parent.type.spec.code);
   const [display, setDisplay] = useState(initial.node?.type.name === 'mathBlock');
-  const [source, setSource] = useState<string>(initial.node?.attrs.latex ?? '');
+  const { from, to, $from } = initial.state.selection;
+  const [source, setSource] = useState<string>(initial.node?.attrs.latex ?? request.source ??
+    initial.state.doc.textBetween(from,to,' ').slice(0,latexLimit));
   const [group, setGroup] = useState(0);
   const [valid, setValid] = useState(false);
   const [error, setError] = useState('');
@@ -70,10 +81,24 @@ export default function MathDialog({ editor, onClose }: { editor: Editor; onClos
   const code = initial.state.selection.$from.parent.type.spec.code;
 
   useLayoutEffect(() => {
-    const modal = dialog.current!;
-    modal.showModal();
-    return () => modal.close();
-  }, []);
+    const pos = $from.parent.isTextblock ? $from.after() : to;
+    const widget = Decoration.widget(pos,host,{stopEvent:()=>true,ignoreSelection:true});
+    const decorations = DecorationSet.create(initial.state.doc,[widget]);
+    editor.registerPlugin(new Plugin({key, props:{
+      decorations: state=>state.doc===initial.state.doc ? decorations : null
+    }}));
+    const changed = () => { if(editor.state.doc!==initial.state.doc) onClose(); };
+    editor.on('update',changed);
+    host.scrollIntoView({block:'nearest'});
+    if(request.snippet !== undefined) {
+      const snippet = snippets[request.snippet];
+      addSnippet(snippet[3],snippet[4]);
+    }
+    return () => {
+      editor.off('update',changed);
+      if(!editor.isDestroyed) editor.unregisterPlugin(key);
+    };
+  }, [editor,host,initial]);
   useLayoutEffect(() => {
     if (formula) field.current?.focus();
   }, [formula]);
@@ -84,7 +109,7 @@ export default function MathDialog({ editor, onClose }: { editor: Editor; onClos
   }, [formula, latex, display]);
 
   function close() {
-    dialog.current?.close();
+
     onClose();
     if (!editor.isDestroyed) editor.view.focus();
   }
@@ -130,24 +155,33 @@ export default function MathDialog({ editor, onClose }: { editor: Editor; onClos
     const { selectionStart: start, selectionEnd: end } = input;
     if (source.length - (end - start) + text.length > latexLimit) return;
     setSource(source.slice(0, start) + text + source.slice(end));
-    const offset = start + text.indexOf(operand);
+    const offset = start + text.indexOf(operand, text.match(/^\\[a-zA-Z]+/)?.[0].length ?? 0);
     requestAnimationFrame(() => {
       input.focus();
       input.setSelectionRange(offset, offset + operand.length);
     });
   }
 
-  return (
-    <dialog
+  return createPortal(
+    <section role="group"
       className="math-dialog"
-      ref={dialog}
       aria-label={t('Math', 'Toán học')}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        event.stopPropagation();
+        if(event.key==='Escape') { event.preventDefault(); close(); }
+        if(event.key==='Tab' && event.target===field.current && source) {
+          const input=field.current!;
+          // Ignore macro names and environment names while preserving their offsets.
+          const operands=source.replace(/\\(?:begin|end)\{[^}]*\}|\\[a-zA-Z]+/g,word=>' '.repeat(word.length));
+          const parts=Array.from(operands.matchAll(/[a-zA-Z0-9]+/g));
+          const part=event.shiftKey ? parts.reverse().find(p=>p.index!<input.selectionStart)
+            : parts.find(p=>p.index!>=input.selectionEnd);
+          if(part) {
+            event.preventDefault();
+            input.setSelectionRange(part.index!,part.index!+part[0].length);
+          }
+        }
         if (formula && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault();
           insert();
@@ -234,7 +268,7 @@ export default function MathDialog({ editor, onClose }: { editor: Editor; onClos
                 )}
           </div>
           <footer>
-            <button onClick={close}>{t('Cancel', 'Hủy')}</button>
+            <button onClick={close} title="Esc">{t('Cancel', 'Hủy')}</button>
             <button className="math-apply" disabled={!valid} onClick={() => insert()} title="Ctrl + Enter">
               {editing ? t('Update', 'Cập nhật') : t('Insert formula', 'Chèn công thức')}
             </button>
@@ -242,6 +276,6 @@ export default function MathDialog({ editor, onClose }: { editor: Editor; onClos
         </>
       )}
       {error && <span role="alert">{error}</span>}
-    </dialog>
+    </section>, host
   );
 }

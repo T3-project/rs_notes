@@ -28,7 +28,7 @@ export const fields: Record<string, string[]> = {
   'create tag': ['name', 'group', 'type', 'desc'],
 };
 const types = ['temporal', 'dynamic', 'static'];
-const deadlines = ['open', 'soon', 'overdue', 'completed'];
+const deadlines = ['open', 'soon', 'overdue', 'completed', 'unlimited', 'running', 'stopped'];
 const eq = (a: string, b: string) => a.normalize().toLowerCase() === b.normalize().toLowerCase();
 function resolve<T extends { name: string }>(list: T[], value: string) {
   const exact = list.filter((x) => eq(x.name, value));
@@ -117,7 +117,7 @@ export function parseCommand(raw: string, lib: LibraryInfo, templates: Template[
   if (clauses.tag)
     filters.tagSets = clauses.tag.map((set) =>
       set
-        .map((name) => resolve(lib.tags, name))
+        .map((name) => resolve(tags.some(tag=>fold(tag.name)===fold(name)) ? tags : lib.tags, name))
         .filter((tag) => tags.includes(tag))
         .map((tag) => tag.id)
     );

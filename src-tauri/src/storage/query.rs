@@ -18,6 +18,8 @@ fn row(r: &Row) -> rusqlite::Result<Note> {
             .map(|s| s.split(',').map(String::from).collect())
             .unwrap_or_default(),
         deadlines: HashMap::new(),
+        timers: HashMap::new(),
+        sprints: HashMap::new(),
         content: Value::Null,
     })
 }
@@ -52,7 +54,7 @@ pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
         "SELECT t.id,t.name,t.color,t.shade,g.group_name,coalesce(g.description,''),
          (SELECT count(*) FROM note_tags JOIN notes ON notes.id=note
           WHERE tag=t.id AND (archived IS NOT NULL)=?1)
-         FROM tags t LEFT JOIN tag_details g ON g.tag=t.id ORDER BY t.rowid",
+         FROM tags t LEFT JOIN tag_details g ON g.tag=t.id ORDER BY t.id LIKE 'builtin:%',t.rowid",
     )?;
     for row in s.query_map([archive], |r| {
         Ok(json!({
@@ -64,9 +66,9 @@ pub(super) fn info(c: &Connection, archive: bool) -> Result<Value> {
     })? {
         tags.push(row?);
     }
-    let (live,pinned,archived,untagged):(i64,i64,i64,i64)=c.query_row("SELECT (SELECT count(*) FROM notes WHERE archived IS NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND pinned=1),(SELECT count(*) FROM notes WHERE archived IS NOT NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=id))",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+    let (live,pinned,archived):(i64,i64,i64)=c.query_row("SELECT (SELECT count(*) FROM notes WHERE archived IS NULL),(SELECT count(*) FROM notes WHERE archived IS NULL AND pinned=1),(SELECT count(*) FROM notes WHERE archived IS NOT NULL)",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
     Ok(
-        json!({"folders":folders,"tags":tags,"tagGroups":groups::policies(c)?,"live":live,"pinned":pinned,"archived":archived,"untagged":untagged}),
+        json!({"folders":folders,"tags":tags,"tagGroups":groups::policies(c)?,"live":live,"pinned":pinned,"archived":archived}),
     )
 }
 fn pattern(s: &str) -> String {
@@ -96,9 +98,6 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
     let mut args = Vec::<String>::new();
     if v == "pinned" || f["pinned"] == true {
         cond.push_str(" AND pinned=1")
-    }
-    if v == "untagged" {
-        cond.push_str(" AND NOT EXISTS(SELECT 1 FROM note_tags WHERE note=n.id)")
     }
     if let Some(id) = v
         .strip_prefix("folder:")
@@ -156,6 +155,21 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
         let mut choices = Vec::new();
         for choice in &set {
             let filter = choice.as_str();
+            if filter == "unlimited" {
+                choices.push("EXISTS(SELECT 1 FROM note_tags t JOIN group_members m USING(tag) JOIN tag_groups USING(group_key)
+                  WHERE t.note=n.id AND kind='temporal' AND NOT EXISTS(SELECT 1 FROM note_deadlines d WHERE d.note=t.note AND d.tag=t.tag)
+                  AND NOT EXISTS(SELECT 1 FROM note_sessions s WHERE s.note=t.note AND s.tag=t.tag AND current=1))".to_string());
+                continue;
+            }
+            if matches!(filter, "running" | "stopped") {
+                let op = if filter == "running" {
+                    "IS NULL"
+                } else {
+                    "IS NOT NULL"
+                };
+                choices.push(format!("EXISTS(SELECT 1 FROM note_sessions WHERE note=n.id AND current=1 AND ended {op})"));
+                continue;
+            }
             let condition = match filter {
                 "completed" => "completed_at IS NOT NULL",
                 "open" => "completed_at IS NULL",
@@ -169,15 +183,14 @@ pub(super) fn page(c: &Connection, q: &Value) -> Result<Value> {
                 }
                 _ => return Err("Unknown deadline filter".into()),
             };
-            choices.push(format!("({condition})"));
+            choices.push(format!(
+                "EXISTS(SELECT 1 FROM note_deadlines WHERE note=n.id AND ({condition}))"
+            ));
         }
         if choices.is_empty() {
             return Err("Empty deadline filter".into());
         }
-        cond.push_str(&format!(
-            " AND EXISTS(SELECT 1 FROM note_deadlines WHERE note=n.id AND ({}))",
-            choices.join(" OR ")
-        ));
+        cond.push_str(&format!(" AND ({})", choices.join(" OR ")));
     }
     for (col, field, op) in [
         ("created", "createdFrom", ">="),
